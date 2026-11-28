@@ -29,7 +29,8 @@ func TestProxyTestResultPaintsItsStatusDot(t *testing.T) {
 			return ProxyTestResult{OK: true, Message: "代理连通"}, nil
 		},
 	}
-	page := ui.NewPage(ui.PageConfig{View: func(c ui.C) { model.View(c, spec) }})
+	model.SetSpecSource(func() Spec { return spec })
+	page := ui.NewPage(ui.PageConfig{View: model.View})
 	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
 	if err != nil {
 		t.Fatal(err)

@@ -29,6 +29,7 @@ import (
 	"transactions/internal/components/typography"
 	"transactions/internal/domain"
 	"transactions/internal/icons"
+	"transactions/internal/pages/page"
 	"transactions/internal/repository"
 )
 
@@ -123,6 +124,13 @@ type Repository interface {
 	KeyEventRecords(ctx context.Context, date string) ([]repository.RecordEntry, error)
 	Ledgers(ctx context.Context) ([]domain.Ledger, error)
 }
+
+var (
+	_ page.Page          = (*Model)(nil)
+	_ page.EnterReloader = (*Model)(nil)
+	_ page.Keyer         = (*Model)(nil)
+	_ page.Overlayer     = (*Model)(nil)
+)
 
 // Model is the 事件 page's state.
 type Model struct {
@@ -897,3 +905,6 @@ func linkedTitle(record domain.TransactionRecord) string {
 	}
 	return "交易"
 }
+
+// ReloadOnEnter rereads the section when the shell enters it.
+func (m *Model) ReloadOnEnter() { m.Reload() }

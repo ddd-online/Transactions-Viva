@@ -22,6 +22,7 @@ import (
 	"transactions/internal/pages/diary"
 	"transactions/internal/pages/events"
 	"transactions/internal/pages/notes"
+	"transactions/internal/pages/page"
 	"transactions/internal/pages/settings"
 	"transactions/internal/pages/stock"
 	"transactions/internal/pages/todo"
@@ -94,6 +95,10 @@ type Model struct {
 	notes    *notes.Model
 	settings *settings.Model
 	backups  *backup.Service
+
+	// pages is each section's page contract, resolved once when the shell was
+	// built: View plus the optional capabilities the section declares.
+	pages map[Section]page.Set
 
 	// workspace is the open SQLite workspace; nil means the user still has to
 	// choose one. workspaceErr is the last open failure, shown by the gate.
@@ -191,11 +196,21 @@ func NewWithConfig(cfg config.AppConfig, store *config.Store) *Model {
 	m.events.SetLinksOpen(cfg.KeyEventLinkedOpen)
 	m.events.SetCommands(m.eventCommands())
 	m.notes.SetCommands(m.notesCommands())
+	m.settings.SetSpecSource(m.settingsSpec)
+	m.pages = map[Section]page.Set{
+		SectionAccounting: page.New(m.accounting),
+		SectionStock:      page.New(m.stock),
+		SectionTodo:       page.New(m.todo),
+		SectionEvents:     page.New(m.events),
+		SectionDiary:      page.New(m.diary),
+		SectionNotes:      page.New(m.notes),
+		SectionSettings:   page.New(m.settings),
+	}
 	m.refreshTheme()
 	m.section = m.firstEnabledSection()
 	if m.section != SectionSettings {
 		m.expanded = m.section
-		m.expandedOpen = len(m.pageTabs(m.section)) > 0
+		m.expandedOpen = len(m.pageFor(m.section).Tabs()) > 0
 	}
 	// The development reload host names its window buttons in a tree of its
 	// own; its first feature is the buttons, at scope 2. Keep this page's
@@ -318,47 +333,19 @@ func newConfig(m *Model) app.Config {
 	return config
 }
 
-// key gives the records page's canvas controls (the tags multi-select) the
-// keys the page itself did not take.
+// key gives the visible section the keys the page itself did not take.
 func (m *Model) key(event gfx.KeyEvent) gfx.EventResult {
-	switch m.section {
-	case SectionAccounting:
-		return m.accounting.Key(event)
-	case SectionStock:
-		return m.stock.Key(event)
-	case SectionTodo:
-		return m.todo.Key(event)
-	case SectionEvents:
-		return m.events.Key(event)
-	case SectionSettings:
-		return m.settings.Key(event)
-	}
-	return gfx.EventResult{}
+	return m.pageFor(m.section).Key(event)
 }
 
-// pointer gives the analysis chart the pointer over its plot: the chart is
-// painted by a component that registers a hit region, and the page turns the
-// pointer over it into the hovered point.
+// pointer gives the visible section the pointer over its own hit regions.
 func (m *Model) pointer(event gfx.PointerEvent) gfx.EventResult {
-	if m.section == SectionAccounting {
-		return m.accounting.Pointer(event)
-	}
-	if m.section == SectionStock {
-		return m.stock.Pointer(event)
-	}
-	return gfx.EventResult{}
+	return m.pageFor(m.section).Pointer(event)
 }
 
-// scroll gives the records page's tags popup the wheel, and the notes page the
-// wheel of its body: the note keeps that area's offset itself.
+// scroll gives the visible section the wheel over its own scroll areas.
 func (m *Model) scroll(event gfx.ScrollEvent) gfx.EventResult {
-	switch m.section {
-	case SectionAccounting:
-		return m.accounting.Scroll(event)
-	case SectionNotes:
-		return m.notes.Scroll(event)
-	}
-	return gfx.EventResult{}
+	return m.pageFor(m.section).Scroll(event)
 }
 
 // textInput supplies the native editor of the tags multi-select; the page
@@ -502,22 +489,7 @@ func (m *Model) content(c ui.C) {
 				m.workspaceGate(c)
 				return
 			}
-			switch m.section {
-			case SectionAccounting:
-				m.accounting.View(c)
-			case SectionStock:
-				m.stock.View(c)
-			case SectionTodo:
-				m.todo.View(c)
-			case SectionEvents:
-				m.events.View(c)
-			case SectionDiary:
-				m.diary.View(c)
-			case SectionNotes:
-				m.notes.View(c)
-			case SectionSettings:
-				m.settings.View(c, m.settingsSpec())
-			}
+			m.pageFor(m.section).View(c)
 		})
 	m.closeModal(c)
 }

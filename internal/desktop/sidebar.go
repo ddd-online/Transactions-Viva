@@ -60,7 +60,7 @@ func (m *Model) navList(c ui.C) {
 		// no wash of its own. Only a section without children (事件 / 日记) is
 		// filled as the page it opens.
 		current := m.section == entry.section
-		filled := current && len(m.pageTabs(entry.section)) == 0
+		filled := current && len(m.pageFor(entry.section).Tabs()) == 0
 		row := m.navRow(c, int(entry.section), entry.label, entry.icon, current, filled)
 		if row.Clicked() {
 			m.openSection(entry.section)
@@ -71,11 +71,11 @@ func (m *Model) navList(c ui.C) {
 		if !m.expandedOpen || m.expanded != entry.section {
 			continue
 		}
-		labels := m.pageTabs(entry.section)
+		labels := m.pageFor(entry.section).Tabs()
 		if len(labels) == 0 {
 			continue
 		}
-		section, selected := entry.section, m.pageTab(entry.section)
+		section, selected := entry.section, m.pageFor(entry.section).Tab()
 		// The list is keyed apart from the rows and the settings entry, so
 		// opening another section does not hand its state to this column.
 		c.KeyInt(len(navSections)*2 + int(section))

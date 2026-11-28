@@ -25,6 +25,7 @@ import (
 	"transactions/internal/config"
 	"transactions/internal/domain"
 	"transactions/internal/icons"
+	"transactions/internal/pages/page"
 	"transactions/internal/pages/settings/controls"
 )
 
@@ -264,11 +265,20 @@ var featureRows = [...]struct {
 	{config.FeatureNotes, "笔记"},
 }
 
+var (
+	_ page.Page  = (*Model)(nil)
+	_ page.Keyer = (*Model)(nil)
+)
+
 // Model is the settings page's state: the chosen section, kept while the shell
 // shows another page and back, and the toast a failed write reports.
 type Model struct {
 	tab     tab
 	toaster ui.Toaster
+
+	// specSource is what the shell binds the page to: the current values and
+	// the commands, read once per paint. The page owns no configuration.
+	specSource func() Spec
 
 	// pageScroll is the keyboard's handle on the section's scroller: PageUp and
 	// PageDown move it, so the controls below the fold are reachable without a
@@ -428,8 +438,16 @@ func (m *Model) Key(event gfx.KeyEvent) gfx.EventResult {
 	return m.pageScroll.Key(event)
 }
 
+// SetSpecSource binds the page to the shell's current values and commands. The
+// shell calls it once when it builds the page; a test passes its own snapshot.
+func (m *Model) SetSpecSource(source func() Spec) { m.specSource = source }
+
 // View declares the page: the category list, a divider and the chosen section.
-func (m *Model) View(c ui.C, spec Spec) {
+func (m *Model) View(c ui.C) {
+	spec := Spec{}
+	if m.specSource != nil {
+		spec = m.specSource()
+	}
 	// The update's work is declared here and by the shell on every paint, so
 	// switching sections does not cancel a download (see KeepUpdate).
 	m.KeepUpdate(c)

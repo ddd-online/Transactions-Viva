@@ -22,6 +22,7 @@ import (
 	"transactions/internal/pages/accounting/tags"
 	tpl "transactions/internal/pages/accounting/template"
 	"transactions/internal/pages/accounting/templates"
+	"transactions/internal/pages/page"
 )
 
 type tab uint8
@@ -64,6 +65,15 @@ type Sources struct {
 	Templates templates.Repository
 	Analysis  analysis.Repository
 }
+
+var (
+	_ page.Page      = (*Model)(nil)
+	_ page.Keyer     = (*Model)(nil)
+	_ page.Scroller  = (*Model)(nil)
+	_ page.Pointer   = (*Model)(nil)
+	_ page.Tabs      = (*Model)(nil)
+	_ page.Overlayer = (*Model)(nil)
+)
 
 // Model is the 记账 page's state. The chosen tab is the section's second-level
 // selection; the shell's Sidebar draws and changes it.

@@ -29,6 +29,7 @@ import (
 	"transactions/internal/components/typography"
 	"transactions/internal/domain"
 	"transactions/internal/icons"
+	"transactions/internal/pages/page"
 	"transactions/internal/repository"
 )
 
@@ -63,6 +64,12 @@ type Repository interface {
 	SaveDiary(ctx context.Context, bookID, date, content, mood string) (domain.DiaryEntry, error)
 	DeleteDiary(ctx context.Context, bookID, date string) error
 }
+
+var (
+	_ page.Page      = (*Model)(nil)
+	_ page.Page      = (*Model)(nil)
+	_ page.Overlayer = (*Model)(nil)
+)
 
 // Model is the 日记 page's state.
 type Model struct {

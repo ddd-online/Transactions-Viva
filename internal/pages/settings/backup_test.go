@@ -26,10 +26,11 @@ func TestBackupPickerOpensAfterThePaint(t *testing.T) {
 			return nil
 		},
 	}
+	model.SetSpecSource(func() Spec { return spec })
 	page := ui.NewPage(ui.PageConfig{View: func(c ui.C) {
 		declaring = true
 		defer func() { declaring = false }()
-		model.View(c, spec)
+		model.View(c)
 	}})
 	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1100, Height: 1600}), nil)
 	if err != nil {

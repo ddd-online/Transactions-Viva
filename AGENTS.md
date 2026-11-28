@@ -24,6 +24,7 @@ main.go                  入口：解析 -dev 后调用 desktop.Run
 internal/desktop/        应用外壳：窗口、自绘标题栏、Sidebar、主题、设置页、工作空间与更新
 internal/icons/          由 SVG 编译出的矢量图标
 internal/pages/          功能页：accounting、stock、todo、events、diary、settings
+  page/                  外壳与页面之间的契约（View 与可选能力）
   accounting/records/    记录页（表格 / 工具栏 / 分页 / 空态 / 行操作）
   accounting/records/composer/  记录弹窗
   accounting/ledger/     记账各页共享的账本列表与当前账本
@@ -62,7 +63,8 @@ main → desktop → pages → components
 config 不依赖 UI；domain 不依赖 UI、数据库或操作系统；repository 只依赖 domain。
 ```
 
-规则：页面只 import `ui`（以及本工程的 `components` / `domain` / `icons` / `repository`）；页面
+规则：页面只 import `ui`（以及本工程的 `components` / `domain` / `icons` / `repository` /
+`pages/page`）；页面
 不直接 import `internal/store`，也不持有 `ui.C`、`ui.Box` 或 `gfx.Canvas`；页面与调用工作空间的
 服务包各自声明它实际读写的仓储方法，不依赖某个功能的并集接口；后台工作走 `ui.Effect`
 或 `Invalidator`，不从页面函数里起 goroutine；坐标与像素只交给布局，不手算 `gfx.Rect`。打开系统

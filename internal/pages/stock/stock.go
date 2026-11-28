@@ -10,6 +10,7 @@ import (
 	"github.com/vivaui/viva/ui"
 
 	"transactions/internal/domain"
+	"transactions/internal/pages/page"
 	"transactions/internal/stocklimit"
 	"transactions/internal/stockquote"
 )
@@ -70,6 +71,15 @@ type Sources struct {
 	Lessons       lessonsRepository
 	Statistics    statisticsRepository
 }
+
+var (
+	_ page.Page          = (*Model)(nil)
+	_ page.EnterReloader = (*Model)(nil)
+	_ page.Keyer         = (*Model)(nil)
+	_ page.Pointer       = (*Model)(nil)
+	_ page.Tabs          = (*Model)(nil)
+	_ page.Overlayer     = (*Model)(nil)
+)
 
 // Model is the 股票 page's state.
 type Model struct {
@@ -457,3 +467,6 @@ func (m *Model) View(c ui.C) {
 	}
 	ui.Toasts(c, &m.toaster)
 }
+
+// ReloadOnEnter rereads the section when the shell enters it.
+func (m *Model) ReloadOnEnter() { m.Reload() }

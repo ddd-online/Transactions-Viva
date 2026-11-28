@@ -29,6 +29,7 @@ import (
 	"transactions/internal/components/typography"
 	"transactions/internal/domain"
 	"transactions/internal/icons"
+	"transactions/internal/pages/page"
 )
 
 // saveDelay is how long the editor waits after the last keystroke before it
@@ -136,6 +137,13 @@ type WindowState interface {
 	NoteRailHidden(ctx context.Context) (bool, error)
 	SetNoteRailHidden(ctx context.Context, hidden bool) error
 }
+
+var (
+	_ page.Page          = (*Model)(nil)
+	_ page.EnterReloader = (*Model)(nil)
+	_ page.Scroller      = (*Model)(nil)
+	_ page.Overlayer     = (*Model)(nil)
+)
 
 // Model is the 笔记 page's state.
 type Model struct {
@@ -1569,3 +1577,6 @@ func containsString(list []string, value string) bool {
 	}
 	return false
 }
+
+// ReloadOnEnter rereads the section when the shell enters it.
+func (m *Model) ReloadOnEnter() { m.Reload() }

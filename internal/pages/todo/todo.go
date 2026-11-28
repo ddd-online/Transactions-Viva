@@ -16,6 +16,7 @@ import (
 	"transactions/internal/components/typography"
 	"transactions/internal/domain"
 	"transactions/internal/icons"
+	"transactions/internal/pages/page"
 )
 
 type tab uint8
@@ -52,6 +53,13 @@ type Repository interface {
 	SetTodoProgressDone(ctx context.Context, progressID string, done bool) error
 	DeleteTodoProgress(ctx context.Context, progressID string) error
 }
+
+var (
+	_ page.Page      = (*Model)(nil)
+	_ page.Keyer     = (*Model)(nil)
+	_ page.Tabs      = (*Model)(nil)
+	_ page.Overlayer = (*Model)(nil)
+)
 
 // Model is the 待办 page's state.
 type Model struct {
