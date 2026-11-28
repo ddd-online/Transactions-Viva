@@ -39,11 +39,11 @@ func (m *Model) footer(c ui.C) {
 // on every paint: a note is walked once per write, not once per frame.
 func (m *Model) countNote() {
 	m.chars, m.words, m.images = 0, 0, 0
-	for _, line := range m.document.lines {
+	for _, line := range m.draft.document.lines {
 		m.chars += utf8.RuneCountInString(line)
 		m.words += domain.NoteWordCount(line)
 	}
-	for _, block := range m.document.blocks {
+	for _, block := range m.draft.document.blocks {
 		if block.Kind == domain.NoteBlockImage {
 			m.images++
 		}

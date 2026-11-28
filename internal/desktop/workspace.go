@@ -75,6 +75,9 @@ func (m *Model) openWorkspaceWith(directory string, remember, backup bool) error
 	if err != nil {
 		return err
 	}
+	// Every page holding a draft writes it to the workspace that is still bound
+	// before the new bindings replace it.
+	m.leavePages()
 	previous := m.workspace
 	if err := m.bindWorkspace(workspace); err != nil {
 		_ = workspace.Close()
@@ -143,11 +146,23 @@ func (m *Model) bindWorkspace(workspace *storepkg.Workspace) error {
 
 // closeWorkspace releases the SQLite connection when the application exits.
 func (m *Model) closeWorkspace() {
+	m.leavePages()
 	if m.workspace == nil {
 		return
 	}
 	_ = m.workspace.Close()
 	m.workspace = nil
+}
+
+// leavePages commits every page's draft before a workspace is replaced or the
+// app exits. A page without unsaved work does nothing.
+func (m *Model) leavePages() {
+	for _, section := range []Section{
+		SectionAccounting, SectionStock, SectionTodo, SectionEvents,
+		SectionDiary, SectionNotes, SectionSettings,
+	} {
+		m.pageFor(section).Leave()
+	}
 }
 
 // workspaceGate is the content shown while no workspace is open: the app cannot

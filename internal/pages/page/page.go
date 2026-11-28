@@ -1,7 +1,7 @@
 // Package page is the shell's contract with one section. Every section
 // declares View; a section that can also take keys, the wheel, the pointer,
-// second-level tabs or a floating overlay declares that capability as the small
-// interface below. The shell resolves the capabilities once, when it is built,
+// second-level tabs, a floating overlay or unsaved work to commit on leaving
+// declares that capability as the small interface below. The shell resolves the capabilities once, when it is built,
 // so a paint never asserts on a page and a missing capability is simply quiet.
 package page
 
@@ -20,6 +20,12 @@ type Page interface {
 // entry without forcing every page to expose a reload it never wants.
 type EnterReloader interface {
 	ReloadOnEnter()
+}
+
+// Leaver commits a page's unsaved work before the shell hides it or swaps the
+// workspace. A page that keeps no unsaved work simply omits it.
+type Leaver interface {
+	Leave()
 }
 
 // Keyer takes the keys the page itself did not consume.
@@ -55,6 +61,7 @@ type Overlayer interface {
 type Set struct {
 	page      Page
 	enter     EnterReloader
+	leaver    Leaver
 	keyer     Keyer
 	scroller  Scroller
 	pointer   Pointer
@@ -66,6 +73,7 @@ type Set struct {
 func New(p Page) Set {
 	set := Set{page: p}
 	set.enter, _ = p.(EnterReloader)
+	set.leaver, _ = p.(Leaver)
 	set.keyer, _ = p.(Keyer)
 	set.scroller, _ = p.(Scroller)
 	set.pointer, _ = p.(Pointer)
@@ -89,6 +97,13 @@ func (s Set) Bound() bool { return s.page != nil }
 func (s Set) ReloadOnEnter() {
 	if s.enter != nil {
 		s.enter.ReloadOnEnter()
+	}
+}
+
+// Leave commits the section's draft when it implements Leaver.
+func (s Set) Leave() {
+	if s.leaver != nil {
+		s.leaver.Leave()
 	}
 }
 

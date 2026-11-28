@@ -197,9 +197,6 @@ type Model struct {
 	titleText string
 	titleID   gfx.ID
 
-	// The body editor. document owns the text, the blocks and the line index;
-	// the page reads them and sends structural edits through its methods.
-	document   document
 	bodyKey    gfx.ID
 	bodyDraw   func(*ui.DrawContext)
 	bodyInput  ui.Handlers
@@ -218,14 +215,8 @@ type Model struct {
 	// selectedImage is the picture block the user clicked, or -1.
 	selectedImage int
 
-	history  []snapshot
-	histAt   time.Duration
-	histOpen bool
-
-	// save state
-	phase    savePhase
-	dirty    bool
-	editedAt time.Duration
+	// draft owns the save state and undo history for the document.
+	draft draft
 	// chars, words and images are what the footer reads, kept from the last change:
 	// countsDirty says a write happened since, so the paint recounts once instead of
 	// walking the whole note every frame.
@@ -322,7 +313,7 @@ func New() *Model {
 		blockMenu:     blockMenuState{block: -1},
 		resize:        resizeState{block: -1},
 		imageMenu:     imageMenuState{block: -1},
-		document:      newDocument(),
+		draft:         newDraft(),
 		viewer:        imageviewer.New(),
 		split:         ui.SplitterState{Pos: layout.RailWidth},
 	}
@@ -367,17 +358,16 @@ func (m *Model) SetDataSource(sources Sources) {
 	m.node, m.selected = "", ""
 	m.titleText = ""
 	m.focusTitle = false
-	m.phase, m.dirty = saveSaved, false
+	m.draft.reset()
 	m.errorMessage = ""
 	// The tree's width belongs to the workspace that was open, so another one
 	// starts at the default until its own width is read.
 	m.railLoaded, m.railDragged = false, false
 	m.railHidden = false
 	m.split.Pos = layout.RailWidth
-	m.history = nil
 	m.noteImages = map[string]gfx.Bitmap{}
 	if m.repo == nil {
-		m.document.clear()
+		m.draft.document.clear()
 		m.bodyLayout = bodyLayout{}
 	}
 }
@@ -427,8 +417,8 @@ func (m *Model) Reload() {
 	m.selected = ""
 	m.titleText = ""
 	m.focusTitle = false
-	m.document.clear()
-	m.history = nil
+	m.draft.document.clear()
+	m.draft.open()
 	m.rebuildRows()
 	if m.window != nil {
 		if last, err := m.window.LastNoteID(context.Background()); err == nil && last != "" {
@@ -472,10 +462,9 @@ func (m *Model) Read() {
 	m.rowsDirty = true
 }
 
-// CloseOverlays writes the draft and closes everything floating, as the shell
-// leaves the section.
+// CloseOverlays closes everything floating, as the shell leaves the section.
+// The draft itself is committed by Leave.
 func (m *Model) CloseOverlays() {
-	m.flush()
 	m.form.open = false
 	m.remove.open = false
 	m.closeLightbox()
@@ -487,6 +476,10 @@ func (m *Model) View(c ui.C) {
 		m.Reload()
 	}
 	m.now = c.Canvas().Now()
+	// Events have no timestamp of their own; the canvas clock is read when the
+	// event arrives, so its time is the edit's, not the last frame's.
+	canvas := c.Canvas()
+	m.draft.clock = func() time.Time { return time.Unix(0, int64(canvas.Now())) }
 	if m.selected != "" && !m.bodyKey.IsZero() && c.Canvas().Focused() == m.bodyKey {
 		if ui.Shortcut(c, ui.Primary, "z") && m.undoneAt != m.now {
 			m.undo()
@@ -494,7 +487,7 @@ func (m *Model) View(c ui.C) {
 		}
 		m.blockShortcuts(c)
 	}
-	m.noticeEdits(m.now)
+	m.noticeEdits()
 	m.settleDraft(c)
 	// The grip's menu is Viva's, which closes itself on a choice, on Escape and on
 	// a press outside: its rows go away with the keyboard. The note takes the
@@ -1068,7 +1061,7 @@ func (m *Model) titleField(c ui.C) {
 func (m *Model) saveState(c ui.C) {
 	theme := c.Theme()
 	label, color := "已保存", theme.MutedForeground
-	switch m.phase {
+	switch m.draft.phase {
 	case savePending:
 		label = "未保存"
 	case saveFailed:
@@ -1189,8 +1182,7 @@ func (m *Model) openNote(id string) {
 	m.title.SetText(m.titleText)
 	m.focusTitle = false
 	m.loadBlocks(note.Blocks)
-	m.history = nil
-	m.phase, m.dirty = saveSaved, false
+	m.draft.open()
 	m.bodyKey = gfx.ID{}
 	m.bodyLayout = bodyLayout{}
 	m.area = nil
@@ -1211,7 +1203,7 @@ func (m *Model) openNote(id string) {
 // in doc and the block attributes beside it, one block per line.
 func (m *Model) loadBlocks(blocks []domain.NoteBlock) {
 	m.countsDirty = true
-	m.document.load(blocks)
+	m.draft.document.load(blocks)
 	m.bodyLayout = bodyLayout{}
 }
 
@@ -1418,9 +1410,7 @@ func (m *Model) confirmDelete() {
 		m.selected = ""
 		m.titleText = ""
 		m.focusTitle = false
-		m.document.clear()
-		m.history = nil
-		m.phase, m.dirty = saveSaved, false
+		m.draft.reset()
 	}
 	if m.node == id {
 		m.node = ""
@@ -1441,7 +1431,7 @@ func (m *Model) subtreeContains(root, target string) bool {
 
 // noticeEdits reads the title and the body and marks the draft dirty when they
 // changed since the last frame.
-func (m *Model) noticeEdits(now time.Duration) {
+func (m *Model) noticeEdits() {
 	if m.selected == "" || m.repo == nil {
 		return
 	}
@@ -1453,28 +1443,25 @@ func (m *Model) noticeEdits(now time.Duration) {
 			m.nodes[m.selected] = node
 			m.rowsDirty = true
 		}
-		m.markEdited(now)
+		m.edited()
 	}
 }
 
-// markEdited records a change that waits for the pause.
-func (m *Model) markEdited(now time.Duration) {
-	m.phase, m.dirty = savePending, true
-	m.editedAt = now
+// edited records a change for the draft and recounts the footer.
+func (m *Model) edited() {
+	m.draft.touch()
 	m.countsDirty = true
 }
 
-// markDirty marks a change for the next flush.
-func (m *Model) markDirty() {
-	m.phase, m.dirty = savePending, true
-}
+// markDirty records a change that has no undo step of its own, such as a rename.
+func (m *Model) markDirty() { m.edited() }
 
 // settleDraft writes the draft when the pause elapsed.
 func (m *Model) settleDraft(c ui.C) {
-	if !m.dirty {
+	if !m.draft.dirty {
 		return
 	}
-	wait := saveDelay - (c.Canvas().Now() - m.editedAt)
+	wait := saveDelay - m.draft.now().Sub(m.draft.editedAt)
 	if wait > 0 {
 		c.Canvas().RequestFrameIn(wait)
 		return
@@ -1484,22 +1471,21 @@ func (m *Model) settleDraft(c ui.C) {
 
 // flush writes the open note. A failed write keeps the draft and reports it.
 func (m *Model) flush() {
-	if m.repo == nil || m.selected == "" || !m.dirty {
+	if m.repo == nil || m.selected == "" || !m.draft.dirty {
 		return
 	}
-	m.document.commit()
+	m.draft.document.commit()
 	node := m.nodes[m.selected]
 	node.Title = m.titleText
-	blocks := m.document.noteBlocks(m.selected)
+	blocks := m.draft.document.noteBlocks(m.selected)
 	saved, err := m.repo.SaveNote(context.Background(), domain.Note{Node: node, Blocks: blocks})
 	if err != nil {
-		m.phase = saveFailed
+		m.draft.failed()
 		m.report(err)
 		return
 	}
-	m.phase, m.dirty = saveSaved, false
+	m.draft.saved(saved.Blocks)
 	m.nodes[m.selected] = saved.Node
-	m.document.relabel(saved.Blocks)
 	m.rowsDirty = true
 }
 
@@ -1529,3 +1515,10 @@ func containsString(list []string, value string) bool {
 
 // ReloadOnEnter rereads the section when the shell enters it.
 func (m *Model) ReloadOnEnter() { m.Reload() }
+
+// Leave writes the open note before the shell hides the section or swaps the
+// workspace.
+func (m *Model) Leave() {
+	m.noticeEdits()
+	m.flush()
+}

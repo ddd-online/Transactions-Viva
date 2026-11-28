@@ -45,6 +45,9 @@ func (m *Model) pageFor(section Section) page.Set { return m.pages[section] }
 // second-level entries and closes the list of the section that was open.
 func (m *Model) openSection(section Section) {
 	previous, tab := m.section, m.pageFor(m.section).Tab()
+	if previous != section {
+		m.pageFor(previous).Leave()
+	}
 	m.section = section
 	if len(m.pageFor(section).Tabs()) > 0 {
 		// A section with sub-functions opens them and closes any other
@@ -67,6 +70,9 @@ func (m *Model) openSection(section Section) {
 // openTab shows one of the expanded section's sub-functions.
 func (m *Model) openTab(section Section, index int) {
 	previous, tab := m.section, m.pageFor(m.section).Tab()
+	if previous != section {
+		m.pageFor(previous).Leave()
+	}
 	m.section = section
 	m.pageFor(section).SelectTab(index)
 	m.closeLeft(previous, tab)

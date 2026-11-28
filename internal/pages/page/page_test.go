@@ -17,6 +17,7 @@ type withCapabilities struct {
 	viewOnly
 	closed   int
 	entered  int
+	left     int
 	scrolled int
 	pointed  int
 	tab      int
@@ -24,6 +25,7 @@ type withCapabilities struct {
 
 func (p *withCapabilities) CloseOverlays()      { p.closed++ }
 func (p *withCapabilities) ReloadOnEnter()      { p.entered++ }
+func (p *withCapabilities) Leave()              { p.left++ }
 func (p *withCapabilities) Tabs() []string      { return []string{"一", "二"} }
 func (p *withCapabilities) Tab() int            { return 1 }
 func (p *withCapabilities) SelectTab(index int) { p.tab = index }
@@ -48,6 +50,7 @@ func TestSetAnswersForAPageWithoutOptionalCapabilities(t *testing.T) {
 		t.Fatalf("view-only page handled a key: %+v", got)
 	}
 	set.ReloadOnEnter()
+	set.Leave()
 	set.CloseOverlays()
 	set.SelectTab(2)
 }
@@ -81,6 +84,10 @@ func TestSetDispatchesTheCapabilitiesThePageDeclares(t *testing.T) {
 	set.ReloadOnEnter()
 	if p.entered != 1 {
 		t.Fatalf("ReloadOnEnter calls = %d, want 1", p.entered)
+	}
+	set.Leave()
+	if p.left != 1 {
+		t.Fatalf("Leave calls = %d, want 1", p.left)
 	}
 	if got := set.Tabs(); len(got) != 2 || got[1] != "二" {
 		t.Fatalf("Tabs = %v", got)

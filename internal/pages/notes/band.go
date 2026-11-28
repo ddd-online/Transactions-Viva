@@ -86,7 +86,7 @@ func (m *Model) typeButton(c ui.C, kind string, level int, icon gfx.Icon, size f
 	theme := c.Theme()
 	active := false
 	if index := m.caretBlock(); index >= 0 {
-		block := m.document.blocks[index]
+		block := m.draft.document.blocks[index]
 		active = block.Kind == kind && (kind != domain.NoteBlockHeading || block.Level == level)
 	}
 	button := ui.ButtonBase(c, label).Size(bandControlHeight, bandControlHeight).
@@ -119,29 +119,28 @@ func (m *Model) typeButton(c ui.C, kind string, level int, icon gfx.Icon, size f
 // focus ring on a button the writer then types into.
 func (m *Model) setBlockType(kind string, level int) {
 	index := m.caretBlock()
-	if index < 0 || index >= len(m.document.blocks) {
+	if index < 0 || index >= len(m.draft.document.blocks) {
 		return
 	}
 	m.focusBody = true
-	block := m.document.blocks[index]
+	block := m.draft.document.blocks[index]
 	if block.Kind == kind && block.Level == level {
 		return
 	}
-	m.newHistoryStep()
-	m.document.setKind(index, kind, level)
+	m.draft.step()
+	m.draft.document.setKind(index, kind, level)
 	m.bodyLayout = bodyLayout{}
 	m.selectedImage = -1
-	m.markEdited(m.now)
-	m.flush()
+	m.edited()
 }
 
 // caretBlock is the block the caret is in, or -1 when no body holds a caret.
 func (m *Model) caretBlock() int {
-	if m.document.editor == nil || len(m.document.blocks) == 0 {
+	if m.draft.document.editor == nil || len(m.draft.document.blocks) == 0 {
 		return -1
 	}
-	index, _ := m.document.position(m.document.editor.ByteOffset(m.document.editor.Caret()))
-	if index < 0 || index >= len(m.document.blocks) {
+	index, _ := m.draft.document.position(m.draft.document.editor.ByteOffset(m.draft.document.editor.Caret()))
+	if index < 0 || index >= len(m.draft.document.blocks) {
 		return -1
 	}
 	return index

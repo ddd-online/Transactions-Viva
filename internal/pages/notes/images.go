@@ -60,11 +60,11 @@ func (m *Model) openImageMenu(block int, at gfx.Point) {
 // any application's Paste inserts it, the way copying one from a photo viewer does.
 func (m *Model) copyImage(block int) {
 	m.imageMenu = imageMenuState{block: -1}
-	if block < 0 || block >= len(m.document.blocks) || m.document.blocks[block].Kind != domain.NoteBlockImage ||
+	if block < 0 || block >= len(m.draft.document.blocks) || m.draft.document.blocks[block].Kind != domain.NoteBlockImage ||
 		m.cmds.CopyImage == nil {
 		return
 	}
-	if err := m.cmds.CopyImage(m.document.blocks[block].ImagePath); err != nil {
+	if err := m.cmds.CopyImage(m.draft.document.blocks[block].ImagePath); err != nil {
 		m.report(err)
 		return
 	}

@@ -18,8 +18,8 @@ config 不依赖 UI；domain 不依赖 UI、数据库或操作系统；repositor
 - `internal/desktop`：窗口、自绘标题栏、Sidebar、主题、设置页、工作空间与备份 / 更新编排。
 - `internal/pages`：各功能页；页面只 import `ui` 与本工程的 components / domain / icons /
   repository / pages/page（股票页另有 `stockquote` / `stocklimit` / `ladderdoc`）。
-- `internal/pages/page`：外壳与页面之间的契约。`View` 必需，重载、按键、滚轮、指针、页签、
-  浮层是可选能力；外壳在构造时解析一次，绘制与输入都只经这一处分发。
+- `internal/pages/page`：外壳与页面之间的契约。`View` 必需，重载、离开保存、按键、滚轮、指针、
+  页签、浮层是可选能力；外壳在构造时解析一次，绘制与输入都只经这一处分发。
 - `internal/components`：共享 UI，包括 `layout` 页面壳与表头、`datepicker`、`pagination`、
   `selectbox`、`semantic`、`chartanim`、`tagpicker`。
 - `internal/ladderdoc`：纯天梯文档，页面与导出的 HTML 共用摘要、状态、卡片与色调。
