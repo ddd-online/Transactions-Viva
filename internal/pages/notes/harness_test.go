@@ -1,8 +1,17 @@
 package notes
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"image"
+	"image/draw"
+	"image/jpeg"
+	"image/png"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,23 +22,35 @@ import (
 	"transactions/internal/pages/pagetest"
 )
 
-// fakeRepository is one notes workspace in memory: a tree of folders and notes
-// and the blocks of every note. It stands in for the store so the page tests
-// need neither a database nor a shell; the page's first Reload creates 我的笔记
-// through CreateNoteNode, as it does in a new workspace.
+// fakeRepository is one notes workspace in memory: a tree of folders and notes,
+// the blocks of every note, and the pictures their blocks name. It stands in for
+// the store so the page tests need neither a database nor a shell; the page's
+// first Reload creates 我的笔记 through CreateNoteNode, as it does in a new
+// workspace.
 type fakeRepository struct {
 	nodes    map[string]domain.NoteNode
 	children map[string][]string
 	notes    map[string]domain.Note
+	images   *fakeImages
 	next     int
 }
 
-// newFakeRepository returns an empty notes tree.
+// fakeImages is the picture side of the fake workspace: the bytes of every
+// imported picture, the file the picker answers with, and the file a paste
+// would read.
+type fakeImages struct {
+	files map[string][]byte
+	pick  string
+	next  int
+}
+
+// newFakeRepository returns an empty notes tree and picture store.
 func newFakeRepository() *fakeRepository {
 	return &fakeRepository{
 		nodes:    map[string]domain.NoteNode{},
 		children: map[string][]string{},
 		notes:    map[string]domain.Note{},
+		images:   &fakeImages{files: map[string][]byte{}},
 	}
 }
 
@@ -247,17 +268,113 @@ func (w *fakeWindow) SetNoteRailHidden(_ context.Context, hidden bool) error {
 	return nil
 }
 
-// fakeImageCommands are the shell's picture capabilities in memory. The moved
-// editor tests do not use pictures; the harness carries them so the image tests
-// can share it without the shell.
-func fakeImageCommands() Commands {
+// commands are the shell's picture capabilities over the fake store: the picker
+// answers with images.pick, an imported picture is kept as the bytes of the
+// source file under notes/<noteID>/, and the clipboard is the driver's.
+func (r *fakeRepository) commands() Commands {
 	return Commands{
-		PickImage:   func() (string, error) { return "", nil },
-		ImportImage: func(string, string) (string, int, int, error) { return "notes/fake.png", 1, 1, nil },
-		PasteImage:  func(string) (string, int, int, error) { return "notes/fake.png", 1, 1, nil },
-		CopyImage:   func(string) error { return nil },
-		LoadImage:   func(string, int) (gfx.Bitmap, error) { return gfx.Bitmap{}, nil },
+		PickImage:   r.PickImage,
+		ImportImage: r.ImportImage,
+		CopyImage:   r.CopyImage,
+		LoadImage:   r.LoadImage,
+		LoadView:    r.LoadView,
 	}
+}
+
+func (r *fakeRepository) PickImage() (string, error) { return r.images.pick, nil }
+
+func (r *fakeRepository) ImportImage(noteID, source string) (string, int, int, error) {
+	data, err := os.ReadFile(source)
+	if err != nil {
+		return "", 0, 0, err
+	}
+	return r.storeImage(noteID, data, filepath.Ext(source))
+}
+
+// storeImage keeps one picture's bytes under notes/<noteID>/ and reports its
+// size, as the shell's import does.
+func (r *fakeRepository) storeImage(noteID string, data []byte, extension string) (string, int, int, error) {
+	picture, err := decodeImage(data)
+	if err != nil {
+		return "", 0, 0, err
+	}
+	if extension == "" {
+		extension = ".png"
+	}
+	r.images.next++
+	relative := path.Join("notes", noteID, fmt.Sprintf("picture-%d%s", r.images.next, extension))
+	r.images.files[relative] = data
+	bounds := picture.Bounds()
+	return relative, bounds.Dx(), bounds.Dy(), nil
+}
+
+func (r *fakeRepository) LoadImage(relative string, _ int) (gfx.Bitmap, error) {
+	return r.loadImage(relative)
+}
+
+func (r *fakeRepository) LoadView(relative string, _ int) (gfx.Bitmap, error) {
+	return r.loadImage(relative)
+}
+
+func (r *fakeRepository) loadImage(relative string) (gfx.Bitmap, error) {
+	data, ok := r.images.files[relative]
+	if !ok {
+		return gfx.Bitmap{}, fmt.Errorf("image %q not found", relative)
+	}
+	picture, err := decodeImage(data)
+	if err != nil {
+		return gfx.Bitmap{}, err
+	}
+	return bitmapOf(picture), nil
+}
+
+// CopyImage puts the stored picture on the driver's clipboard the way the
+// shell's copy does: a PNG goes as its stored bytes, anything else is decoded
+// and written once as PNG.
+func (r *fakeRepository) CopyImage(relative string) error {
+	data, ok := r.images.files[relative]
+	if !ok {
+		return fmt.Errorf("image %q not found", relative)
+	}
+	if bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) {
+		return app.SetClipboardImage(data)
+	}
+	picture, err := decodeImage(data)
+	if err != nil {
+		return err
+	}
+	var buffer bytes.Buffer
+	if err := png.Encode(&buffer, picture); err != nil {
+		return err
+	}
+	return app.SetClipboardImage(buffer.Bytes())
+}
+
+// decodeImage reads a stored PNG or JPEG, the two formats the fake keeps.
+func decodeImage(data []byte) (image.Image, error) {
+	if bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) {
+		return png.Decode(bytes.NewReader(data))
+	}
+	return jpeg.Decode(bytes.NewReader(data))
+}
+
+// bitmapOf converts a decoded picture into the canvas's premultiplied BGRA
+// pixels, the shape the page paints.
+func bitmapOf(picture image.Image) gfx.Bitmap {
+	rgba := image.NewRGBA(image.Rect(0, 0, picture.Bounds().Dx(), picture.Bounds().Dy()))
+	draw.Draw(rgba, rgba.Bounds(), picture, picture.Bounds().Min, draw.Src)
+	width, height := rgba.Rect.Dx(), rgba.Rect.Dy()
+	pixels := make([]byte, width*height*4)
+	for y := range height {
+		source := rgba.Pix[y*rgba.Stride:]
+		target := pixels[y*width*4:]
+		for x := range width {
+			s := source[x*4 : x*4+4]
+			d := target[x*4 : x*4+4]
+			d[0], d[1], d[2], d[3] = s[2], s[1], s[0], s[3]
+		}
+	}
+	return gfx.Bitmap{Pix: pixels, Width: width, Height: height, Stride: width * 4}
 }
 
 // newNotesPage drives the 笔记 page over an empty in-memory workspace. The page's
@@ -273,7 +390,7 @@ func newNotesPage(t *testing.T) (*app.Driver, *Model, *fakeRepository) {
 	repo := newFakeRepository()
 	model := New()
 	model.SetDataSource(Sources{Tree: repo, Window: &fakeWindow{}})
-	model.SetCommands(fakeImageCommands())
+	model.SetCommands(repo.commands())
 	driver := pagetest.RunWith(t, model.View, pagetest.Options{OnScroll: model.Scroll})
 	return driver, model, repo
 }
@@ -544,6 +661,114 @@ func writeLongNote(t *testing.T, driver *app.Driver, title string, lines int) {
 	if err := driver.Paint(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// footerReading reads the figure the note's footer paints after a label: the next
+// text on the label's own line.
+func footerReading(t *testing.T, driver *app.Driver, label string) string {
+	t.Helper()
+	var line gfx.Rect
+	found := false
+	for _, painted := range driver.Snapshot().Labels {
+		if painted.Value == label {
+			line, found = painted.Bounds, true
+		}
+	}
+	if !found {
+		t.Fatalf("the footer does not name %q", label)
+	}
+	value, valueX := "", float32(1e9)
+	for _, painted := range driver.Snapshot().Labels {
+		if painted.Bounds.Y-line.Y > 2 || line.Y-painted.Bounds.Y > 2 {
+			continue
+		}
+		if painted.Bounds.X < line.X+line.Width-1 || painted.Bounds.X >= valueX {
+			continue
+		}
+		value, valueX = painted.Value, painted.Bounds.X
+	}
+	if value == "" {
+		t.Fatalf("the footer paints no figure after %q", label)
+	}
+	return value
+}
+
+// windowState is the fake per-workspace view state the page was given.
+func windowState(t *testing.T, model *Model) *fakeWindow {
+	t.Helper()
+	window, ok := model.window.(*fakeWindow)
+	if !ok {
+		t.Fatalf("the notes page has window state %T, want *fakeWindow", model.window)
+	}
+	return window
+}
+
+// imageData is one stored picture's bytes, failing when the fake has no such file.
+func imageData(t *testing.T, repo *fakeRepository, relative string) []byte {
+	t.Helper()
+	data, ok := repo.images.files[relative]
+	if !ok {
+		t.Fatalf("no stored image %q in the fake workspace", relative)
+	}
+	return data
+}
+
+// imageSize decodes one stored picture and reports its pixel size.
+func imageSize(t *testing.T, repo *fakeRepository, relative string) (int, int) {
+	t.Helper()
+	picture, err := decodeImage(imageData(t, repo, relative))
+	if err != nil {
+		t.Fatalf("decode stored image %q: %v", relative, err)
+	}
+	bounds := picture.Bounds()
+	return bounds.Dx(), bounds.Dy()
+}
+
+// openRowMenu presses the actions button of the tree row named name, which the
+// row shows under the pointer: the pointer goes onto the row first, then onto
+// the button that appears at its right.
+func openRowMenu(t *testing.T, driver *app.Driver, name string) {
+	t.Helper()
+	row := noteControlBounds(t, driver, name)
+	if err := driver.Move(row.X+row.Width/2, row.Y+row.Height/2); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	click(t, driver, "更多操作 "+strings.TrimPrefix(name, "笔记 "))
+}
+
+// dragRow drags the row named from onto the row named to, at share down that
+// row: under half drops before it, over half after it.
+func dragRow(t *testing.T, driver *app.Driver, from, to string, share float32) {
+	t.Helper()
+	source := noteControlBounds(t, driver, from)
+	target := noteControlBounds(t, driver, to)
+	x, y := target.X+target.Width/2, target.Y+target.Height*share
+	if err := driver.Press(source.X+source.Width/2, source.Y+source.Height/2, gfx.PointerButtonPrimary); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := driver.Move(x, y); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := driver.Release(x, y, gfx.PointerButtonPrimary); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// insertPicture inserts a picture through the body's "/" menu, the only visible
+// insert command now that the page band is gone.
+func insertPicture(t *testing.T, driver *app.Driver) {
+	t.Helper()
+	click(t, driver, "笔记正文")
+	if err := driver.Type("/"); err != nil {
+		t.Fatal(err)
+	}
+	click(t, driver, "图片")
+	advance(t, driver)
 }
 
 // createNote makes a note in the selected folder through the column's 新建笔记
