@@ -1,7 +1,7 @@
 // Package tags is the 记账 · 标签 screen: the categories of a transaction type on
 // the left and the tags of the chosen category on the right, with add, delete
 // and drag reordering. It follows the application's category-tag page; the
-// rows come from internal/store through repository.Repository.
+// rows come from internal/store through Repository.
 package tags
 
 import (
@@ -85,6 +85,19 @@ const (
 	listRowHeight       = layout.RowHeight
 )
 
+// Repository is the workspace data the 标签 screen reads and writes: the
+// ledger's categories and tags with their counts, and the add / delete /
+// reorder commands of both.
+type Repository interface {
+	Labels(ctx context.Context, ledgerID string) (repository.LabelSnapshot, error)
+	CreateCategory(ctx context.Context, ledgerID, name, transactionType string) error
+	DeleteCategory(ctx context.Context, ledgerID, name, transactionType string) error
+	ReorderCategories(ctx context.Context, ledgerID, transactionType string, names []string) error
+	CreateTag(ctx context.Context, ledgerID, name, categoryTransactionType string) error
+	DeleteTag(ctx context.Context, ledgerID, name, categoryTransactionType string) error
+	ReorderTags(ctx context.Context, ledgerID, categoryTransactionType string, names []string) error
+}
+
 // Model is the 标签 screen's state: the chosen type, the categories and tags,
 // the two lists (selection and drag reordering), and the dialogs.
 type Model struct {
@@ -98,7 +111,7 @@ type Model struct {
 	// choice so a switch made on another page can clear the chosen category.
 	ledgers         *ledger.Store
 	ledgerID        string
-	repo            repository.Repository
+	repo            Repository
 	onLedgerChanged func()
 
 	categoryList ui.ListState
@@ -141,7 +154,7 @@ func NewWithLedger(ledgers *ledger.Store) *Model {
 }
 
 // SetDataSource connects the page to the workspace; Reload fills both columns.
-func (m *Model) SetDataSource(repo repository.Repository, onLedgerChanged func()) {
+func (m *Model) SetDataSource(repo Repository, onLedgerChanged func()) {
 	m.repo = repo
 	m.onLedgerChanged = onLedgerChanged
 	if repo == nil {

@@ -2,8 +2,8 @@
 // its pager and statistics, and the dialog a record is written in (the composer
 // subpackage). Its layout follows the reference application's hosts page.
 //
-// The rows come from internal/store through repository.Repository: a date
-// range is queried in SQL, then the page keeps its multi-column sorting,
+// The rows come from internal/store through Repository, the page's own seam: a
+// date range is queried in SQL, then the page keeps its multi-column sorting,
 // statistics and pagination in memory.
 package records
 
@@ -55,6 +55,22 @@ const (
 	recordDescriptionMin = float32(160)
 )
 
+// Repository is the workspace data the 记录 page reads and writes: one date
+// range of records, the ledger's labels and templates the composer offers, and
+// the writes the row actions and the composer make. The page declares it here
+// so a test can answer with a small fake instead of the workspace's whole
+// contract.
+type Repository interface {
+	Records(ctx context.Context, query repository.RecordQuery) ([]repository.RecordEntry, error)
+	Labels(ctx context.Context, ledgerID string) (repository.LabelSnapshot, error)
+	Templates(ctx context.Context, ledgerID string) ([]domain.TransactionTemplate, error)
+	CreateRecord(ctx context.Context, record domain.TransactionRecord, tags []string) (string, error)
+	UpdateRecord(ctx context.Context, record domain.TransactionRecord, tags []string) error
+	DeleteRecord(ctx context.Context, id string) error
+	SyncRecord(ctx context.Context, id, targetLedgerID string) error
+	CreateTemplate(ctx context.Context, template domain.TransactionTemplate) (string, error)
+}
+
 // record is one row of the table: the store's TransactionRecord folded with
 // its tag names for painting.
 type record struct {
@@ -98,7 +114,7 @@ type Model struct {
 	// page runs the onLedgerChanged callback, which reloads this page.
 	ledgers         *ledger.Store
 	ledgerID        string
-	repo            repository.Repository
+	repo            Repository
 	onLedgerChanged func()
 	labels          repository.LabelSnapshot
 
@@ -178,7 +194,7 @@ func NewWithStores(ledgers *ledger.Store, templates *tpl.Cache) *Model {
 
 // SetDataSource connects the page to the workspace. Reload fills the current
 // range and the composer's category/tag/template choices.
-func (m *Model) SetDataSource(repo repository.Repository, onLedgerChanged func()) {
+func (m *Model) SetDataSource(repo Repository, onLedgerChanged func()) {
 	m.repo = repo
 	m.onLedgerChanged = onLedgerChanged
 	if repo == nil {

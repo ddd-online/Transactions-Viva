@@ -7,7 +7,7 @@
 // and the linked panel shows the records of every ledger that name the day.
 //
 // The page owns no SQL and no files: a workspace reaches it as
-// repository.Repository through SetDataSource, and picking, storing and deleting
+// Repository through SetDataSource, and picking, storing and deleting
 // image files belongs to the shell through Commands.
 package events
 
@@ -113,9 +113,20 @@ type preview struct {
 	index int
 }
 
+// Repository is the workspace data the 事件 page reads and writes: a year's
+// events, one day's images and linked records, the ledger names the linked
+// rail shows, and the save command.
+type Repository interface {
+	KeyEventsByYear(ctx context.Context, year string) ([]domain.KeyEvent, error)
+	SaveKeyEvent(ctx context.Context, date, title, content, color string) (domain.KeyEvent, error)
+	KeyEventImages(ctx context.Context, date string) ([]domain.KeyEventImage, error)
+	KeyEventRecords(ctx context.Context, date string) ([]repository.RecordEntry, error)
+	Ledgers(ctx context.Context) ([]domain.Ledger, error)
+}
+
 // Model is the 事件 page's state.
 type Model struct {
-	repo repository.Repository
+	repo Repository
 	cmds Commands
 
 	// linksOpen is whether the linked-transactions rail shows. The shell keeps
@@ -200,7 +211,7 @@ func New() *Model {
 
 // SetDataSource connects the page to a workspace. A nil repository empties it,
 // as it does when the workspace closes.
-func (m *Model) SetDataSource(repo repository.Repository) {
+func (m *Model) SetDataSource(repo Repository) {
 	m.repo = repo
 	m.clearDetail()
 	m.events = nil

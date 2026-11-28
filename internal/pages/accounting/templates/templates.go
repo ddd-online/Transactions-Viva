@@ -19,6 +19,7 @@ import (
 	"transactions/internal/components/semantic"
 	"transactions/internal/components/tag"
 	"transactions/internal/components/typography"
+	"transactions/internal/domain"
 	"transactions/internal/icons"
 	"transactions/internal/pages/accounting/ledger"
 	tpl "transactions/internal/pages/accounting/template"
@@ -44,13 +45,23 @@ const (
 	descriptionWeight = float32(1.6)
 )
 
+// Repository is the workspace data the 模板 page reads and writes: the
+// ledger's labels, its templates, and the create / delete / reorder commands.
+type Repository interface {
+	Labels(ctx context.Context, ledgerID string) (repository.LabelSnapshot, error)
+	Templates(ctx context.Context, ledgerID string) ([]domain.TransactionTemplate, error)
+	CreateTemplate(ctx context.Context, template domain.TransactionTemplate) (string, error)
+	DeleteTemplate(ctx context.Context, id string) error
+	ReorderTemplates(ctx context.Context, ledgerID string, ids []string) error
+}
+
 // Model is the 模板 page's state: the shared store, the list, and the 新建模板
 // and delete dialogs.
 type Model struct {
 	cache           *tpl.Cache
 	ledgers         *ledger.Store
 	ledgerID        string
-	repo            repository.Repository
+	repo            Repository
 	onLedgerChanged func()
 	list            ui.ListState
 
@@ -146,7 +157,7 @@ func NewWithLedger(cache *tpl.Cache, ledgers *ledger.Store) *Model {
 
 // SetDataSource connects the page to the workspace. Reload fills the template
 // cache and the form's category/tag choices.
-func (m *Model) SetDataSource(repo repository.Repository, onLedgerChanged func()) {
+func (m *Model) SetDataSource(repo Repository, onLedgerChanged func()) {
 	m.repo = repo
 	m.onLedgerChanged = onLedgerChanged
 	if repo == nil {

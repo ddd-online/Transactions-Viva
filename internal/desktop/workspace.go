@@ -7,9 +7,22 @@ import (
 	"github.com/vivaui/viva/ui"
 
 	"transactions/internal/components/typography"
+	"transactions/internal/pages/accounting"
 
 	storepkg "transactions/internal/store"
 )
+
+// accountingSources is the 记账 section's seams over one workspace: the ledger
+// commands the section uses itself and the four pages' own contracts.
+func accountingSources(workspace *storepkg.Workspace) accounting.Sources {
+	return accounting.Sources{
+		Ledgers:   workspace,
+		Records:   workspace,
+		Tags:      workspace,
+		Templates: workspace,
+		Analysis:  workspace,
+	}
+}
 
 // openConfiguredWorkspace opens the workspace remembered in the configuration.
 // A missing or unopenable workspace leaves the model without one and records
@@ -36,7 +49,7 @@ func (m *Model) openConfiguredWorkspace() {
 // fails, the previous one is restored.
 func (m *Model) adoptWorkspace(workspace *storepkg.Workspace) error {
 	if workspace == nil {
-		m.accounting.SetRepository(nil)
+		m.accounting.SetRepository(accounting.Sources{})
 		m.todo.SetRepository(nil, nil)
 		m.diary.SetDataSource(nil)
 		m.events.SetDataSource(nil)
@@ -49,12 +62,12 @@ func (m *Model) adoptWorkspace(workspace *storepkg.Workspace) error {
 		}
 		return nil
 	}
-	if err := m.accounting.SetRepository(workspace); err != nil {
+	if err := m.accounting.SetRepository(accountingSources(workspace)); err != nil {
 		if workspace != m.workspace {
 			_ = workspace.Close()
 		}
 		if m.workspace != nil {
-			_ = m.accounting.SetRepository(m.workspace)
+			_ = m.accounting.SetRepository(accountingSources(m.workspace))
 			m.todo.SetRepository(m.workspace, m.workspace)
 			m.diary.SetDataSource(m.workspace)
 			m.events.SetDataSource(m.workspace)
@@ -75,7 +88,7 @@ func (m *Model) adoptWorkspace(workspace *storepkg.Workspace) error {
 	// account list and reads no ledger.
 	if err := m.stock.SetRepository(workspace); err != nil {
 		if m.workspace != nil {
-			_ = m.accounting.SetRepository(m.workspace)
+			_ = m.accounting.SetRepository(accountingSources(m.workspace))
 			m.todo.SetRepository(m.workspace, m.workspace)
 			m.diary.SetDataSource(m.workspace)
 			m.events.SetDataSource(m.workspace)

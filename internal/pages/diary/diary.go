@@ -4,7 +4,7 @@
 // dates come from internal/domain.
 //
 // The page owns no SQL and no files: a workspace reaches it as
-// repository.Repository through SetDataSource, and importing or exporting diary
+// Repository through SetDataSource, and importing or exporting diary
 // files belongs to the shell (internal/diary), so this page has no command for
 // them.
 package diary
@@ -50,9 +50,23 @@ const (
 	saveFailed
 )
 
+// Repository is the workspace data the 日记 page reads and writes: the
+// workspace's diary books, one book's dates, one day's entry, and the save /
+// delete commands.
+type Repository interface {
+	DiaryBooks(ctx context.Context) ([]domain.DiaryBook, error)
+	CreateDiaryBook(ctx context.Context, name, description string) (domain.DiaryBook, error)
+	UpdateDiaryBook(ctx context.Context, id, name, description string) error
+	DeleteDiaryBook(ctx context.Context, id string) error
+	DiaryDates(ctx context.Context, bookID string) ([]domain.DiaryDateItem, error)
+	DiaryEntry(ctx context.Context, bookID, date string) (domain.DiaryEntry, error)
+	SaveDiary(ctx context.Context, bookID, date, content, mood string) (domain.DiaryEntry, error)
+	DeleteDiary(ctx context.Context, bookID, date string) error
+}
+
 // Model is the 日记 page's state.
 type Model struct {
-	repo repository.Repository
+	repo Repository
 	// books are the workspace's diary books and bookID the one the editor shows.
 	// They belong to the workspace, not to a ledger: a diary is written into a
 	// book, and the ledger a workspace is reading has nothing to do with it.
@@ -126,7 +140,7 @@ func New() *Model {
 
 // SetDataSource connects the page to a workspace. The ledger comes from the
 // shared ledger.Store, so the diary follows the 账本 the 记账 pages show.
-func (m *Model) SetDataSource(repo repository.Repository) {
+func (m *Model) SetDataSource(repo Repository) {
 	m.repo = repo
 	m.bookID = ""
 	if repo == nil {

@@ -1,6 +1,7 @@
-// Package repository is the data contract between the accounting pages and the
-// workspace store. Pages depend on this package (and domain) only; the SQLite
-// implementation lives in internal/store, so no page contains SQL.
+// Package repository holds the data shapes, query parameters and error sentinels
+// the pages share with the workspace store. A page declares the few methods it
+// calls in its own package; the SQLite implementation lives in internal/store,
+// so no page contains SQL.
 package repository
 
 import (
@@ -121,9 +122,10 @@ type LabelSnapshot struct {
 	TagCounts      map[string]int
 }
 
-// Repository is the workspace data the 记账 section uses. Contexts are for
-// cancellation and future background loading; the local SQLite implementation
-// completes synchronously.
+// Repository is the wide workspace contract still shared by the pages that have
+// not declared their own seam. The 记账, 日记 and 事件 pages use the interfaces
+// they declare in their own packages. Contexts are for cancellation and future
+// background loading; the local SQLite implementation completes synchronously.
 type Repository interface {
 	Ledgers(ctx context.Context) ([]domain.Ledger, error)
 	// CreateLedger inserts a ledger and seeds its 19 default categories and 57

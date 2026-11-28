@@ -22,7 +22,6 @@ import (
 	"transactions/internal/pages/accounting/tags"
 	tpl "transactions/internal/pages/accounting/template"
 	"transactions/internal/pages/accounting/templates"
-	"transactions/internal/repository"
 )
 
 type tab uint8
@@ -45,6 +44,27 @@ var notes = [...]string{
 	"交易模板的列表、排序与编辑，用于快速记一笔。",
 }
 
+// LedgerRepository is the ledger list and its commands: the part of the
+// workspace the 记账 section uses itself, for the settings page's ledger rows.
+type LedgerRepository interface {
+	Ledgers(ctx context.Context) ([]domain.Ledger, error)
+	CreateLedger(ctx context.Context, name, description string) (domain.Ledger, error)
+	UpdateLedger(ctx context.Context, id, name, description string) error
+	DeleteLedger(ctx context.Context, id string) error
+}
+
+// Sources are the workspace seams the section hands to its four pages. The
+// shell passes one workspace as all five; a test can pass narrow fakes. The
+// section never keeps the five as one wide contract: it keeps only the ledger
+// seam and forwards each page its own.
+type Sources struct {
+	Ledgers   LedgerRepository
+	Records   records.Repository
+	Tags      tags.Repository
+	Templates templates.Repository
+	Analysis  analysis.Repository
+}
+
 // Model is the 记账 page's state. The chosen tab is the section's second-level
 // selection; the shell's Sidebar draws and changes it.
 type Model struct {
@@ -55,7 +75,7 @@ type Model struct {
 	templates *templates.Model
 	ledgers   *ledger.Store
 	cache     *tpl.Cache
-	repo      repository.Repository
+	repo      LedgerRepository
 }
 
 // New returns the empty accounting section over a ledger store of its own.
@@ -83,11 +103,12 @@ func NewWithLedgers(ledgers *ledger.Store) *Model {
 
 // SetRepository connects the section to a workspace. An empty workspace gets a
 // 「默认账本」 with the application's default categories and tags, so the
-// records page is usable immediately. Switching to nil clears the pages.
-func (m *Model) SetRepository(repo repository.Repository) error {
+// records page is usable immediately. Empty sources clear the pages.
+func (m *Model) SetRepository(sources Sources) error {
 	m.CloseOverlays()
 	m.repo = nil
 	m.cache.Clear()
+	repo := sources.Ledgers
 	if repo == nil {
 		m.ledgers.Reset(nil)
 		m.records.SetDataSource(nil, nil)
@@ -112,10 +133,10 @@ func (m *Model) SetRepository(repo repository.Repository) error {
 	}
 	m.ledgers.Reset(ledgers)
 	m.repo = repo
-	m.records.SetDataSource(repo, m.ledgerChanged)
-	m.analysis.SetDataSource(repo, m.ledgerChanged)
-	m.tags.SetDataSource(repo, m.ledgerChanged)
-	m.templates.SetDataSource(repo, m.ledgerChanged)
+	m.records.SetDataSource(sources.Records, m.ledgerChanged)
+	m.analysis.SetDataSource(sources.Analysis, m.ledgerChanged)
+	m.tags.SetDataSource(sources.Tags, m.ledgerChanged)
+	m.templates.SetDataSource(sources.Templates, m.ledgerChanged)
 	return nil
 }
 

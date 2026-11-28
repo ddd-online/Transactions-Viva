@@ -20,7 +20,8 @@ config 不依赖 UI；domain 不依赖 UI、数据库或操作系统；repositor
 - `internal/components`：共享 UI，包括 `layout` 页面壳与表头、`datepicker`、`pagination`、
   `selectbox`、`semantic`、`chartanim`。
 - `internal/domain`：纯领域规则与数据形状（金额、记录、账本、事件、日记、笔记、待办、股票）。
-- `internal/repository`：页面使用的数据契约；不依赖 SQLite。
+- `internal/repository`：页面共享的数据形状、查询参数与错误哨兵；它不依赖 SQLite。页面在自己
+  包里声明它实际读写的仓储方法（见下）。
 - `internal/store`：工作空间、schema、仓储与备份 / 恢复所需的数据库操作。
 - `internal/config`：配置形状、默认值、读写与归一化。
 - `internal/assets` / `internal/backup` / `internal/events` / `internal/diary` /
@@ -40,6 +41,10 @@ layout.Page(c, func(c ui.C) { /* toolbar */ }, func(c ui.C) { /* body */ })
 原生对话框放到 `c.After`。
 
 工作空间、股票账户、日记本、账本的选择器属于外壳 / 页面共享状态，不在页面里直接打开数据库。
+
+页面在自己包里声明它实际读写的仓储方法；`internal/repository` 只放共享的数据形状、查询参数与
+错误哨兵。两个页面用到同一组读时各自声明一次，这是有意的：缝声明在使用处，测试才能只假造它
+需要的那几个方法，而不是内嵌一份功能并集。
 
 ## 数据
 

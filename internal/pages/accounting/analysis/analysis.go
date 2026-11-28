@@ -55,9 +55,24 @@ var (
 	granularityValues = [...]string{granularityMonth, granularityYear}
 )
 
+// Repository is the workspace data the 分析 screen reads and writes: the
+// ledger's labels, its saved charts, the preset seeding, and the line / pie
+// aggregates over a range.
+type Repository interface {
+	Labels(ctx context.Context, ledgerID string) (repository.LabelSnapshot, error)
+	EnsureChartPresets(ctx context.Context, ledgerID string) error
+	Charts(ctx context.Context, ledgerID string) ([]domain.Chart, error)
+	CreateChart(ctx context.Context, chart domain.Chart) (string, error)
+	UpdateChart(ctx context.Context, chart domain.Chart) error
+	DeleteChart(ctx context.Context, chartID string) error
+	ReorderCharts(ctx context.Context, ledgerID string, ids []string) error
+	ChartData(ctx context.Context, query repository.ChartQuery) ([]repository.ChartLineData, repository.ChartStatistics, error)
+	ChartPie(ctx context.Context, query repository.ChartPieQuery) (repository.ChartPieResult, error)
+}
+
 // Model is the analysis page's state.
 type Model struct {
-	repo            repository.Repository
+	repo            Repository
 	ledgers         *ledger.Store
 	onLedgerChanged func()
 	ledgerID        string
@@ -143,7 +158,7 @@ func New(ledgers *ledger.Store) *Model {
 }
 
 // SetDataSource connects the page to the workspace.
-func (m *Model) SetDataSource(repo repository.Repository, onLedgerChanged func()) {
+func (m *Model) SetDataSource(repo Repository, onLedgerChanged func()) {
 	m.repo = repo
 	m.onLedgerChanged = onLedgerChanged
 	if repo == nil {
