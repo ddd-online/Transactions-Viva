@@ -244,10 +244,10 @@ func (m *Model) footer(c ui.C, chart *domain.Chart) {
 			}
 			return
 		}
-		layout.Reading(c, "收入", domain.CentsToYuan(m.stats.Income), "", theme.Success)
-		layout.Reading(c, "支出", domain.CentsToYuan(m.stats.Expense), "", theme.Danger)
-		layout.Reading(c, "转账", domain.CentsToYuan(m.stats.Transfer), "",
-			semantic.Kind(*theme, "transfer"))
+		layout.Reading(c, domain.KindIncome.Label(), domain.CentsToYuan(m.stats.Income), "", theme.Success)
+		layout.Reading(c, domain.KindExpense.Label(), domain.CentsToYuan(m.stats.Expense), "", theme.Danger)
+		layout.Reading(c, domain.KindTransfer.Label(), domain.CentsToYuan(m.stats.Transfer), "",
+			semantic.Kind(*theme, string(domain.KindTransfer)))
 	})
 }
 

@@ -192,14 +192,7 @@ func (m *Model) Reload() {
 		for _, category := range snapshot.Categories {
 			m.categories[category.TransactionType] = append(m.categories[category.TransactionType], category.Name)
 		}
-		for _, tag := range snapshot.Tags {
-			name, transactionType, ok := splitCategoryKey(tag.CategoryTransactionType)
-			if !ok {
-				continue
-			}
-			key := tagKey(transactionType, name)
-			m.tags[key] = append(m.tags[key], tag.Name)
-		}
+		m.tags = domain.TagsByCategory(snapshot.Tags)
 	} else {
 		m.toaster.Show("读取分类标签失败："+err.Error(), "", ui.ToastError)
 	}
@@ -341,7 +334,7 @@ func (m *Model) row(row ui.ListRow) {
 		Grow(nameWeight).Basis(0).MinWidth(120).Ellipsis()
 
 	ui.Row(row.C).Width(typeColumnWidth).Justify(ui.Center).Children(func() {
-		chip(row.C, tpl.KindLabel(one.Kind), kindColor(one.Kind, *theme))
+		chip(row.C, domain.TransactionKindLabel(one.Kind), kindColor(one.Kind, *theme))
 	})
 
 	// The category column is centred: a short, single value between two blocks
@@ -425,7 +418,7 @@ func (m *Model) closeForm() {
 }
 
 func (m *Model) resetForm() {
-	m.form = form{kind: tpl.KindExpense}
+	m.form = form{kind: string(domain.KindExpense)}
 	m.resetTagSelect()
 }
 
@@ -457,7 +450,7 @@ func (m *Model) tagOptions() []string {
 	if m.form.category == "" {
 		return nil
 	}
-	return m.tags[tagKey(m.form.kind, m.form.category)]
+	return m.tags[domain.LabelKey(m.form.category, domain.TransactionKind(m.form.kind))]
 }
 
 // save validates the form and appends the tpl. The dialog requires a
@@ -528,7 +521,7 @@ func (m *Model) formModal(c ui.C) {
 				ui.TextField(c, &m.form.name, "模板名称", "例如：工作日午餐").FillWidth()
 			})
 			ui.FormField(c, &m.fields.kind, "交易类型").FillWidth().Height(64).Children(func() {
-				if ui.Choice(c, &m.form.kind, tpl.Kinds[:], tpl.KindLabel).Changed() {
+				if ui.Choice(c, &m.form.kind, domain.KindValues(domain.TransactionKinds[:]), func(value string) string { return domain.TransactionKind(value).Label() }).Changed() {
 					m.changeKind()
 				}
 			})
@@ -691,14 +684,4 @@ func (m *Model) deleteModal(c ui.C) {
 			m.confirmDelete()
 		}
 	})
-}
-
-func tagKey(kind, category string) string { return kind + "\x00" + category }
-
-func splitCategoryKey(value string) (name, transactionType string, ok bool) {
-	index := strings.LastIndex(value, ":")
-	if index <= 0 || index == len(value)-1 {
-		return "", "", false
-	}
-	return value[:index], value[index+1:], true
 }

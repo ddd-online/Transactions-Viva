@@ -1,5 +1,7 @@
 package store
 
+import "transactions/internal/domain"
+
 // defaultCategory is one seeded category and its tags. The list is 19
 // categories and 57 tags. Changing it changes the data every new ledger starts
 // with, so it is a data contract, not a convenience.
@@ -13,7 +15,7 @@ var defaultGroups = []struct {
 	categories      []defaultCategory
 }{
 	{
-		transactionType: "expense",
+		transactionType: string(domain.KindExpense),
 		categories: []defaultCategory{
 			{name: "餐饮美食", tags: []string{"三餐", "零食", "商场", "外卖", "饮料", "奶茶", "咖啡", "水果", "茶叶", "买菜"}},
 			{name: "购物消费", tags: []string{"衣物", "数码", "家居", "书籍", "礼物", "玩具", "宠物", "游戏", "快递", "彩票", "电影", "运动", "酒店", "烟酒", "充值", "汽车", "还款"}},
@@ -27,7 +29,7 @@ var defaultGroups = []struct {
 		},
 	},
 	{
-		transactionType: "income",
+		transactionType: string(domain.KindIncome),
 		categories: []defaultCategory{
 			{name: "工资奖金", tags: []string{"工资", "奖金"}},
 			{name: "补贴补助"},
@@ -40,7 +42,7 @@ var defaultGroups = []struct {
 		},
 	},
 	{
-		transactionType: "transfer",
+		transactionType: string(domain.KindTransfer),
 		categories: []defaultCategory{
 			{name: "五险一金", tags: []string{"养老", "医疗", "失业", "住房"}},
 			{name: "税费党费", tags: []string{"团费", "交税"}},
@@ -50,9 +52,6 @@ var defaultGroups = []struct {
 
 // validTransactionType is the domain's three stored values.
 func validTransactionType(value string) bool {
-	switch value {
-	case "income", "expense", "transfer":
-		return true
-	}
-	return false
+	_, ok := domain.ParseTransactionKind(value)
+	return ok
 }

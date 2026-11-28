@@ -15,8 +15,10 @@ import (
 
 	"transactions/internal/components/emptystate"
 	"transactions/internal/components/layout"
+	"transactions/internal/components/semantic"
 	"transactions/internal/components/state"
 	"transactions/internal/components/typography"
+	"transactions/internal/domain"
 	"transactions/internal/icons"
 	"transactions/internal/pages/accounting/ledger"
 	"transactions/internal/repository"
@@ -34,37 +36,25 @@ const (
 
 var kinds = [kindCount]kind{kindExpense, kindIncome, kindTransfer}
 
-func (k kind) label() string {
+func (k kind) domainKind() domain.TransactionKind {
 	switch k {
 	case kindIncome:
-		return "收入"
+		return domain.KindIncome
 	case kindTransfer:
-		return "转账"
+		return domain.KindTransfer
+	default:
+		return domain.KindExpense
 	}
-	return "支出"
 }
+
+func (k kind) label() string { return k.domainKind().Label() }
 
 // value is the stored transaction type.
-func (k kind) value() string {
-	switch k {
-	case kindIncome:
-		return "income"
-	case kindTransfer:
-		return "transfer"
-	}
-	return "expense"
-}
+func (k kind) value() string { return string(k.domainKind()) }
 
-// color is the type's semantic hue, taken from the theme.
-func (k kind) color(theme gfx.Theme) gfx.Color {
-	switch k {
-	case kindIncome:
-		return theme.Success
-	case kindTransfer:
-		return theme.Primary
-	}
-	return theme.Danger
-}
+// color is the type's semantic hue, taken from the theme: the same blue the
+// amount text wears for a transfer.
+func (k kind) color(theme gfx.Theme) gfx.Color { return semantic.Kind(theme, k.value()) }
 
 // category is one category of a type, in display order.
 type category struct {
@@ -207,11 +197,11 @@ func (m *Model) Reload() {
 		})
 	}
 	for _, one := range snapshot.Tags {
-		name, transactionType, ok := splitCategoryKey(one.CategoryTransactionType)
+		name, transactionKind, ok := domain.ParseLabelKey(one.CategoryTransactionType)
 		if !ok {
 			continue
 		}
-		k, ok := kindOf(transactionType)
+		k, ok := kindOf(string(transactionKind))
 		if !ok {
 			continue
 		}
@@ -245,23 +235,19 @@ func (m *Model) categoryExists(name string) bool {
 }
 
 func kindOf(value string) (kind, bool) {
-	switch value {
-	case "expense":
+	parsed, ok := domain.ParseTransactionKind(value)
+	if !ok {
+		return 0, false
+	}
+	switch parsed {
+	case domain.KindExpense:
 		return kindExpense, true
-	case "income":
+	case domain.KindIncome:
 		return kindIncome, true
-	case "transfer":
+	case domain.KindTransfer:
 		return kindTransfer, true
 	}
 	return 0, false
-}
-
-func splitCategoryKey(value string) (name, transactionType string, ok bool) {
-	index := strings.LastIndex(value, ":")
-	if index <= 0 || index == len(value)-1 {
-		return "", "", false
-	}
-	return value[:index], value[index+1:], true
 }
 
 // View declares the page: the type cards, the two columns and the dialogs.
@@ -578,7 +564,7 @@ func (m *Model) moveTag(rows []int, to int) {
 	if len(rows) == 0 || m.selected == "" {
 		return
 	}
-	key := m.selected + ":" + m.kind.value()
+	key := domain.LabelKey(m.selected, m.kind.domainKind())
 	m.tags[m.kind][m.selected] = moveItem(m.currentTags(), rows[0], to)
 	if m.repo == nil {
 		return
@@ -693,7 +679,7 @@ func (m *Model) confirmTag() {
 		m.tagError = "还没有打开工作空间"
 		return
 	}
-	key := m.selected + ":" + m.kind.value()
+	key := domain.LabelKey(m.selected, m.kind.domainKind())
 	if err := m.repo.CreateTag(context.Background(), m.ledgerID, name, key); err != nil {
 		if errors.Is(err, repository.ErrDuplicate) {
 			m.tagError = "该标签已存在"
@@ -727,7 +713,7 @@ func (m *Model) confirmDelete() {
 		return
 	}
 	if m.deleteTag {
-		key := m.selected + ":" + m.kind.value()
+		key := domain.LabelKey(m.selected, m.kind.domainKind())
 		if err := m.repo.DeleteTag(context.Background(), m.ledgerID, m.deleteName, key); err != nil {
 			m.deleteOpen = false
 			m.toaster.Show("删除标签失败："+err.Error(), "", ui.ToastError)

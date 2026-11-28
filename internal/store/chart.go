@@ -51,9 +51,9 @@ func (w *Workspace) EnsureChartPresets(ctx context.Context, ledgerID string) err
 		}
 		for _, preset := range presets {
 			lines := []domain.ChartLine{
-				{Label: "支出", TransactionType: "expense", IncludeOutlier: preset.outlier, Conditions: []domain.QueryConditionItem{}},
-				{Label: "收入", TransactionType: "income", IncludeOutlier: preset.outlier, Conditions: []domain.QueryConditionItem{}},
-				{Label: "转账", TransactionType: "transfer", IncludeOutlier: preset.outlier, Conditions: []domain.QueryConditionItem{}},
+				{Label: domain.KindExpense.Label(), TransactionType: string(domain.KindExpense), IncludeOutlier: preset.outlier, Conditions: []domain.QueryConditionItem{}},
+				{Label: domain.KindIncome.Label(), TransactionType: string(domain.KindIncome), IncludeOutlier: preset.outlier, Conditions: []domain.QueryConditionItem{}},
+				{Label: domain.KindTransfer.Label(), TransactionType: string(domain.KindTransfer), IncludeOutlier: preset.outlier, Conditions: []domain.QueryConditionItem{}},
 			}
 			encoded, err := json.Marshal(lines)
 			if err != nil {

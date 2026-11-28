@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"transactions/internal/domain"
 	tpl "transactions/internal/pages/accounting/template"
 )
 
@@ -14,7 +15,7 @@ func TestTemplateAppliesToTheDraft(t *testing.T) {
 	state.Open(Draft{Kind: "收入", Amount: "12.00", Date: "2026-01-02"})
 	spec := Spec{Templates: func() []tpl.Template {
 		return []tpl.Template{{
-			ID: "t1", Name: "午餐", Kind: tpl.KindExpense, Category: "餐饮美食",
+			ID: "t1", Name: "午餐", Kind: string(domain.KindExpense), Category: "餐饮美食",
 			Description: "午餐", Tags: []string{"日常"},
 		}}
 	}}

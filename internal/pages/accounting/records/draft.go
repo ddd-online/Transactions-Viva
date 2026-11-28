@@ -34,7 +34,7 @@ func (m *Model) TagsEditor(id gfx.ID) *text.Editor { return m.form.Editor(id) }
 // openComposer starts a new record on the day the page is looking at.
 func (m *Model) openComposer() {
 	m.form.Open(composer.Draft{
-		Kind: "支出",
+		Kind: domain.KindExpense.Label(),
 		Date: m.composerDate(),
 	})
 }
@@ -108,7 +108,7 @@ func (m *Model) tagOptions(kind, category string) []string {
 	if category == "" {
 		return nil
 	}
-	key := category + ":" + kindValue(kind)
+	key := domain.LabelKey(category, domain.TransactionKind(kindValue(kind)))
 	values := m.tagList[:0]
 	for _, tag := range m.labels.Tags {
 		if tag.CategoryTransactionType == key {

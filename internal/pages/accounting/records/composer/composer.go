@@ -14,12 +14,13 @@ import (
 	"transactions/internal/components/layout"
 	"transactions/internal/components/selectbox"
 	"transactions/internal/components/typography"
+	"transactions/internal/domain"
 	tpl "transactions/internal/pages/accounting/template"
 )
 
 // kindLabels is the order of the 类型 choice; a record's stored kind is its value
 // in kindValue.
-var kindLabels = [...]string{"收入", "支出", "转账"}
+var kindLabels = domain.KindLabels(domain.TransactionKindChoices[:])
 
 // markOutlier is the 标记 value that marks a record as an outlier.
 const markOutlier = "离群值"
@@ -160,7 +161,7 @@ func (state *State) View(c ui.C, spec Spec) {
 						state.dateSpec("日期", "YYYY-MM-DD", &state.draft.Date, c.Bounds()))
 				})
 				state.formField(c, &state.fields.kind, "类型", func() {
-					ui.Choice(c, &state.draft.Kind, kindLabels[:], nil).Grow(1)
+					ui.Choice(c, &state.draft.Kind, kindLabels, nil).Grow(1)
 				})
 			})
 			ui.Row(c).Gap(12).Children(func() {
@@ -405,7 +406,7 @@ func (state *State) applyTemplate(spec Spec) {
 		if entry.ID != state.templateID {
 			continue
 		}
-		state.draft.Kind = tpl.KindLabel(entry.Kind)
+		state.draft.Kind = domain.TransactionKindLabel(entry.Kind)
 		state.draft.Category = entry.Category
 		state.draft.Description = entry.Description
 		state.setTags(entry.Tags)
@@ -425,7 +426,7 @@ func (state *State) saveTemplate(spec Spec) {
 	}
 	stored, err := spec.OnTemplate(tpl.Template{
 		Name:        name,
-		Kind:        tpl.KindValue(state.draft.Kind),
+		Kind:        string(domain.TransactionKindForLabel(state.draft.Kind)),
 		Category:    strings.TrimSpace(state.draft.Category),
 		Description: strings.TrimSpace(state.draft.Description),
 		Tags:        append([]string(nil), state.tags.state.Values()...),

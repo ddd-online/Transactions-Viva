@@ -11,39 +11,6 @@ import (
 	"transactions/internal/domain"
 )
 
-// Kind values are the transaction types a template belongs to. They are the
-// stored form; KindLabel is what the page shows.
-const (
-	KindExpense  = "expense"
-	KindIncome   = "income"
-	KindTransfer = "transfer"
-)
-
-// Kinds are the template form's types, in the form's order.
-var Kinds = [...]string{KindExpense, KindIncome, KindTransfer}
-
-// KindLabel is the Chinese label of a stored kind.
-func KindLabel(kind string) string {
-	switch kind {
-	case KindIncome:
-		return "收入"
-	case KindTransfer:
-		return "转账"
-	}
-	return "支出"
-}
-
-// KindValue is the stored kind of a Chinese label; an unknown label is 支出.
-func KindValue(label string) string {
-	switch label {
-	case "收入":
-		return KindIncome
-	case "转账":
-		return KindTransfer
-	}
-	return KindExpense
-}
-
 // Template is one shortcut for a record's repeating fields. The mark is stored
 // for the list, but applying a template leaves the draft's mark alone, as the
 // dialog does.

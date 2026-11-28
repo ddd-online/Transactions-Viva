@@ -57,8 +57,8 @@ func (m *Model) openCreate() {
 		chartType:   "折线图",
 		granularity: granularityYear,
 		groupField:  "分类",
-		groupKind:   "支出",
-		lineKind:    "支出",
+		groupKind:   domain.KindExpense.Label(),
+		lineKind:    domain.KindExpense.Label(),
 		linePolicy:  "任意",
 		lineOutlier: true,
 	}
@@ -72,7 +72,7 @@ func (m *Model) openRename(chart *domain.Chart) {
 
 func (m *Model) openLine(chart *domain.Chart, index int) {
 	m.form = form{
-		lineKind:    "支出",
+		lineKind:    domain.KindExpense.Label(),
 		linePolicy:  "任意",
 		lineOutlier: true,
 		editingLine: index,
@@ -117,7 +117,7 @@ func (m *Model) createChart() {
 			chart.Granularity = granularityMonth
 		}
 		chart.ChartLines = encodeLines([]domain.ChartLine{{
-			Label: "支出", TransactionType: "expense", IncludeOutlier: true, Conditions: []domain.QueryConditionItem{},
+			Label: domain.KindExpense.Label(), TransactionType: string(domain.KindExpense), IncludeOutlier: true, Conditions: []domain.QueryConditionItem{},
 		}})
 	} else {
 		field := groupFieldValue(m.form.groupField)
@@ -285,12 +285,7 @@ func (m *Model) normalizedCategory(kind, category string) string {
 }
 
 func (m *Model) lineKindValue() string {
-	for index, label := range lineTypeLabels {
-		if label == m.form.lineKind {
-			return lineTypeValues[index]
-		}
-	}
-	return "expense"
+	return string(domain.TransactionKindForLabel(m.form.lineKind))
 }
 
 func chartTypeValue(label string) string {
@@ -429,21 +424,11 @@ func (m *Model) lineFields(c ui.C) {
 }
 
 func (m *Model) lineKindValueForForm() string {
-	for index, label := range lineTypeLabels {
-		if label == m.form.lineKind {
-			return lineTypeValues[index]
-		}
-	}
-	return "expense"
+	return string(domain.TransactionKindForLabel(m.form.lineKind))
 }
 
 func (m *Model) groupKindValue() string {
-	for index, label := range lineTypeLabels {
-		if label == m.form.groupKind {
-			return lineTypeValues[index]
-		}
-	}
-	return "expense"
+	return string(domain.TransactionKindForLabel(m.form.groupKind))
 }
 
 func (m *Model) field(c ui.C, label string, value *string, placeholder string) {

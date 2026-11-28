@@ -148,7 +148,7 @@ func seedDefaults(ctx context.Context, tx *sql.Tx, ledgerID string) error {
 			if _, err := categoryStatement.ExecContext(ctx, ledgerID, category.name, group.transactionType); err != nil {
 				return fmt.Errorf("写入默认分类失败：%w", err)
 			}
-			key := category.name + ":" + group.transactionType
+			key := domain.LabelKey(category.name, domain.TransactionKind(group.transactionType))
 			for _, tag := range category.tags {
 				if _, err := tagStatement.ExecContext(ctx, ledgerID, tag, key); err != nil {
 					return fmt.Errorf("写入默认标签失败：%w", err)

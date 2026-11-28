@@ -27,11 +27,11 @@ func TestCacheKeepsOneListPerLedger(t *testing.T) {
 
 func TestDomainConversion(t *testing.T) {
 	stored := domain.TransactionTemplate{
-		TemplateID: "id", LedgerID: "ledger", TemplateName: "午餐", TransactionType: KindExpense,
+		TemplateID: "id", LedgerID: "ledger", TemplateName: "午餐", TransactionType: string(domain.KindExpense),
 		Category: "餐饮美食", Tags: `["三餐","外卖"]`, Flags: "outlier", Description: "午餐",
 	}
 	page := FromDomain(stored)
-	if page.ID != "id" || page.Name != "午餐" || page.Kind != KindExpense || page.Category != "餐饮美食" ||
+	if page.ID != "id" || page.Name != "午餐" || page.Kind != string(domain.KindExpense) || page.Category != "餐饮美食" ||
 		len(page.Tags) != 2 || !page.Outlier || page.Description != "午餐" {
 		t.Fatalf("page = %+v", page)
 	}
@@ -52,16 +52,5 @@ func TestDomainConversion(t *testing.T) {
 	}
 	if !OutlierOf("outlier") || !OutlierOf(`{"outlier":true}`) || OutlierOf("") || OutlierOf(`{"outlier":false}`) {
 		t.Fatal("OutlierOf did not read the stored flags")
-	}
-}
-
-func TestKindLabels(t *testing.T) {
-	for _, kind := range Kinds {
-		if got := KindValue(KindLabel(kind)); got != kind {
-			t.Fatalf("%q round-trips to %q", kind, got)
-		}
-	}
-	if KindLabel(KindTransfer) != "转账" || KindLabel(KindIncome) != "收入" {
-		t.Fatal("kind labels are wrong")
 	}
 }

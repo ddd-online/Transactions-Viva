@@ -7,11 +7,6 @@ const (
 	// All 是筛选器里「全部」的占位值。
 	All = "all"
 
-	// 交易类型。
-	TypeIncome   = "income"
-	TypeExpense  = "expense"
-	TypeTransfer = "transfer"
-
 	// 待办状态。
 	TodoDoing = "doing"
 	TodoDone  = "done"
@@ -22,9 +17,6 @@ const (
 	TradeReduce = "reduce"
 	TradeClose  = "close"
 )
-
-// TransactionTypes 是交易类型的可选值。
-var TransactionTypes = [...]string{TypeIncome, TypeExpense, TypeTransfer}
 
 // TodoStatuses 是待办状态的可选值。
 var TodoStatuses = [...]string{TodoDoing, TodoDone}

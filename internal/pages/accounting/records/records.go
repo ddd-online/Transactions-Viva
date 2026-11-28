@@ -33,9 +33,9 @@ import (
 )
 
 const (
-	kindExpense  = "expense"
-	kindIncome   = "income"
-	kindTransfer = "transfer"
+	kindExpense  = string(domain.KindExpense)
+	kindIncome   = string(domain.KindIncome)
+	kindTransfer = string(domain.KindTransfer)
 )
 
 // Column widths shared by the table header and its rows.
@@ -606,11 +606,11 @@ func (m *Model) thisYear() {
 func (m *Model) footer(c ui.C) {
 	theme := c.Theme()
 	layout.Footer(c, false, func() {
-		layout.Reading(c, "收入", domain.CentsToYuan(m.stats[0]), "",
+		layout.Reading(c, domain.KindIncome.Label(), domain.CentsToYuan(m.stats[0]), "",
 			kindColor(*theme, kindIncome))
-		layout.Reading(c, "支出", domain.CentsToYuan(m.stats[1]), "",
+		layout.Reading(c, domain.KindExpense.Label(), domain.CentsToYuan(m.stats[1]), "",
 			kindColor(*theme, kindExpense))
-		layout.Reading(c, "转账", domain.CentsToYuan(m.stats[2]), "",
+		layout.Reading(c, domain.KindTransfer.Label(), domain.CentsToYuan(m.stats[2]), "",
 			kindColor(*theme, kindTransfer))
 		ui.Spacer(c)
 		if m.notice != "" {
@@ -701,27 +701,14 @@ func (r record) signedAmount() string {
 }
 
 func kindLabel(kind string) string {
-	switch kind {
-	case kindIncome:
-		return "收入"
-	case kindExpense:
-		return "支出"
-	case kindTransfer:
-		return "转账"
+	if parsed, ok := domain.ParseTransactionKind(kind); ok {
+		return parsed.Label()
 	}
 	return kind
 }
 
 func kindValue(label string) string {
-	switch label {
-	case "收入":
-		return kindIncome
-	case "支出":
-		return kindExpense
-	case "转账":
-		return kindTransfer
-	}
-	return kindExpense
+	return string(domain.TransactionKindForLabel(label))
 }
 
 // kindColor and outlierColor are the theme's data tokens, reached through the

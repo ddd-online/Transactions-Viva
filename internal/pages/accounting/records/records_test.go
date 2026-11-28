@@ -175,7 +175,7 @@ func TestSaveTemplate(t *testing.T) {
 	m, _ := newTestModel(t)
 	before := len(m.templates.List(m.ledgerID))
 	template, err := m.saveTemplate(tpl.Template{
-		Name: "支出 · 测试", Kind: tpl.KindExpense, Category: "测试", Description: "测试",
+		Name: "支出 · 测试", Kind: string(domain.KindExpense), Category: "测试", Description: "测试",
 	})
 	if err != nil {
 		t.Fatalf("saveTemplate: %v", err)

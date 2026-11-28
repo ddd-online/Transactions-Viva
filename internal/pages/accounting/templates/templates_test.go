@@ -22,16 +22,16 @@ func TestNewDefaults(t *testing.T) {
 	if got := len(m.items()); got != 3 {
 		t.Fatalf("templates = %d, want 3", got)
 	}
-	if got := len(m.categories[tpl.KindExpense]); got != 9 {
+	if got := len(m.categories[string(domain.KindExpense)]); got != 9 {
 		t.Fatalf("expense categories = %d, want 9", got)
 	}
-	if got := len(m.categories[tpl.KindIncome]); got != 8 {
+	if got := len(m.categories[string(domain.KindIncome)]); got != 8 {
 		t.Fatalf("income categories = %d, want 8", got)
 	}
-	if got := len(m.categories[tpl.KindTransfer]); got != 2 {
+	if got := len(m.categories[string(domain.KindTransfer)]); got != 2 {
 		t.Fatalf("transfer categories = %d, want 2", got)
 	}
-	if got := len(m.tags[tagKey(tpl.KindExpense, "餐饮美食")]); got != 10 {
+	if got := len(m.tags[domain.LabelKey("餐饮美食", domain.KindExpense)]); got != 10 {
 		t.Fatalf("餐饮美食 tags = %d, want 10", got)
 	}
 }
@@ -39,7 +39,7 @@ func TestNewDefaults(t *testing.T) {
 func TestFormStartsOnExpenseAndResets(t *testing.T) {
 	m := New(tpl.NewCache())
 	m.openForm()
-	if !m.formOpen || m.form.kind != tpl.KindExpense || m.form.name != "" || m.form.category != "" {
+	if !m.formOpen || m.form.kind != string(domain.KindExpense) || m.form.name != "" || m.form.category != "" {
 		t.Fatalf("the new form is %+v", m.form)
 	}
 	m.form.name, m.form.category, m.form.err = "x", "餐饮美食", "错误"
@@ -76,11 +76,11 @@ func TestSaveRequiresNameAndCategory(t *testing.T) {
 		t.Fatalf("templates = %d, want %d", len(m.items()), before+1)
 	}
 	stored := m.items()[before]
-	if stored.Name != "咖啡外带" || stored.Kind != tpl.KindExpense ||
+	if stored.Name != "咖啡外带" || stored.Kind != string(domain.KindExpense) ||
 		stored.Description != "外带" || !stored.Outlier || len(stored.Tags) != 1 {
 		t.Fatalf("stored = %+v", stored)
 	}
-	if m.form.name != "" || m.form.kind != tpl.KindExpense || m.form.outlier {
+	if m.form.name != "" || m.form.kind != string(domain.KindExpense) || m.form.outlier {
 		t.Fatalf("the form did not reset: %+v", m.form)
 	}
 }

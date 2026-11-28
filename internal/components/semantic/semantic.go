@@ -16,13 +16,10 @@
 // written once and the pages still never name a colour.
 package semantic
 
-import "github.com/vivaui/viva/gfx"
+import (
+	"github.com/vivaui/viva/gfx"
 
-// The transaction types, spelled as the project stores them.
-const (
-	KindExpense  = "expense"
-	KindIncome   = "income"
-	KindTransfer = "transfer"
+	"transactions/internal/domain"
 )
 
 // Income is the money-in hue: a green that clears body-text contrast on paper
@@ -43,12 +40,12 @@ func Outlier(theme gfx.Theme) gfx.Color { return theme.Chart[3] }
 // Kind maps a transaction type to its hue. An unknown type takes the muted
 // foreground, the same quiet fallback the tables use for an empty cell.
 func Kind(theme gfx.Theme, kind string) gfx.Color {
-	switch kind {
-	case KindIncome:
+	switch domain.TransactionKind(kind) {
+	case domain.KindIncome:
 		return Income(theme)
-	case KindTransfer:
+	case domain.KindTransfer:
 		return Transfer(theme)
-	case KindExpense:
+	case domain.KindExpense:
 		return Expense(theme)
 	}
 	return theme.MutedForeground

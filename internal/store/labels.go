@@ -138,7 +138,7 @@ func (w *Workspace) DeleteCategory(ctx context.Context, ledgerID, name, transact
 		return err
 	}
 	return inTx(ctx, db, func(tx *sql.Tx) error {
-		key := name + ":" + transactionType
+		key := domain.LabelKey(name, domain.TransactionKind(transactionType))
 		if _, err := tx.ExecContext(ctx,
 			"DELETE FROM tag WHERE ledger_id = ? AND category_transaction_type = ?", ledgerID, key); err != nil {
 			return err
@@ -264,9 +264,6 @@ func rowExists(ctx context.Context, tx *sql.Tx, query string, args ...any) (bool
 // validCategoryTransactionType accepts the "分类名:交易类型" key shape used
 // by tag.category_transaction_type.
 func validCategoryTransactionType(value string) bool {
-	index := strings.LastIndex(value, ":")
-	if index <= 0 || index == len(value)-1 {
-		return false
-	}
-	return validTransactionType(value[index+1:])
+	_, _, ok := domain.ParseLabelKey(value)
+	return ok
 }

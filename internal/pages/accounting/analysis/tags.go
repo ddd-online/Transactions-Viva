@@ -7,6 +7,8 @@ import (
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/text"
 	"github.com/vivaui/viva/ui"
+
+	"transactions/internal/domain"
 )
 
 // tagSelect is the curve dialog's 标签 multi-select. The identities come from a
@@ -91,7 +93,7 @@ func (m *Model) lineTagOptions() []string {
 	kind := m.lineKindValue()
 	category := strings.TrimSpace(m.form.lineCategory)
 	if category != "" {
-		return m.tagKeyed[kind+"\x00"+category]
+		return m.tagKeyed[domain.LabelKey(category, domain.TransactionKind(kind))]
 	}
 	seen := map[string]bool{}
 	options := make([]string, 0, len(m.tagsByKind[kind]))
@@ -192,12 +194,4 @@ func (m *Model) TagsEditor(id gfx.ID) *text.Editor {
 		return nil
 	}
 	return &m.tagSelect.state.Query
-}
-
-func splitTagCategory(value string) (category, kind string, ok bool) {
-	index := strings.LastIndex(value, ":")
-	if index <= 0 || index == len(value)-1 {
-		return "", "", false
-	}
-	return value[:index], value[index+1:], true
 }

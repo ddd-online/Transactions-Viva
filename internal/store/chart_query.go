@@ -347,13 +347,8 @@ func chartSliceLabel(groupField, key string) string {
 			return "未加标签"
 		}
 	default:
-		switch key {
-		case "income":
-			return "收入"
-		case "expense":
-			return "支出"
-		case "transfer":
-			return "转账"
+		if kind, ok := domain.ParseTransactionKind(key); ok {
+			return kind.Label()
 		}
 	}
 	return key

@@ -44,8 +44,8 @@ var (
 	chartTypeLabels   = [...]string{"折线图", "饼图"}
 	groupLabels       = [...]string{"交易类型", "分类", "标签"}
 	granularityLabels = [...]string{"月", "年"}
-	lineTypeLabels    = [...]string{"支出", "收入", "转账"}
-	lineTypeValues    = [...]string{"expense", "income", "transfer"}
+	lineTypeLabels    = domain.KindLabels(domain.TransactionKinds[:])
+	lineTypeValues    = domain.KindValues(domain.TransactionKinds[:])
 	tagPolicyLabels   = [...]string{"任意", "全部"}
 	tagPolicyValues   = [...]string{"any", "all"}
 )
@@ -199,17 +199,8 @@ func (m *Model) Reload() {
 	}
 	if snapshot, err := m.repo.Labels(ctx, active); err == nil {
 		m.categories = snapshot.Categories
-		m.tagsByKind = map[string][]string{}
-		m.tagKeyed = map[string][]string{}
-		for _, tag := range snapshot.Tags {
-			category, kind, ok := splitTagCategory(tag.CategoryTransactionType)
-			if !ok {
-				continue
-			}
-			m.tagsByKind[kind] = append(m.tagsByKind[kind], tag.Name)
-			key := kind + "\x00" + category
-			m.tagKeyed[key] = append(m.tagKeyed[key], tag.Name)
-		}
+		m.tagsByKind = domain.TagsByKind(snapshot.Tags)
+		m.tagKeyed = domain.TagsByCategory(snapshot.Tags)
 	}
 	charts, err := m.repo.Charts(ctx, active)
 	if err != nil {
