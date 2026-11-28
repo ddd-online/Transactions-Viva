@@ -1237,7 +1237,7 @@ func assembleRecordHistory(
 				PnlRate:    rate,
 			}
 			if entry, ok := ledgerByRound[round.ID]; ok {
-				view := ledgerViewOf(entry, visible)
+				view := domain.StockLedgerView{Entry: entry, StockLedgerNumbers: domain.LedgerNumbersOf(visible)}
 				roundDetail.Ledger = &view
 			}
 			detail.Rounds = append(detail.Rounds, roundDetail)
@@ -1261,39 +1261,6 @@ func assembleRecordHistory(
 		return items[i].LastClosedAt > items[j].LastClosedAt
 	})
 	return items, details, summary
-}
-
-// ledgerViewOf derives the read-only ledger numbers from a round's fills.
-func ledgerViewOf(entry domain.StockLedgerEntry, trades []domain.StockTrade) domain.StockLedgerView {
-	view := domain.StockLedgerView{Entry: entry}
-	var buyAmount, buyShares, sellAmount, sellShares, buyCost, sellNet int64
-	for _, trade := range trades {
-		if trade.Shares <= 0 {
-			continue
-		}
-		switch {
-		case domain.IsBuy(trade.TradeType):
-			buyAmount += trade.AmountCents
-			buyShares += int64(trade.Shares)
-			buyCost += trade.AmountCents + trade.FeeCents
-		case domain.IsSell(trade.TradeType):
-			sellAmount += trade.AmountCents
-			sellShares += int64(trade.Shares)
-			sellNet += trade.AmountCents - trade.FeeCents
-		}
-	}
-	if buyShares > 0 {
-		view.BuyPriceMilli = int64(domain.RoundHalfAwayFromZero(
-			float64(buyAmount) / float64(buyShares) * 10))
-	}
-	view.BuyCostCents = buyCost
-	if sellShares > 0 {
-		price := int64(domain.RoundHalfAwayFromZero(
-			float64(sellAmount) / float64(sellShares) * 10))
-		net, pnl := sellNet, sellNet-buyCost
-		view.SellPriceMilli, view.SellNetCents, view.NetPnlCents = &price, &net, &pnl
-	}
-	return view
 }
 
 // historyDate / historyShortDateTime render Unix seconds in the local zone,

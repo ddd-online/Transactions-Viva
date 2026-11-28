@@ -118,7 +118,7 @@ func TestSettledRoundPnlIgnoresAnOpenReduction(t *testing.T) {
 	}
 	// The per-sale concept already counts this reduction: net proceeds minus
 	// the 40 shares' share of the 100010 cost.
-	if got := SellRealizedCents(100010, 40, 100, 48000, 5); got != 7991 {
+	if got := SellRealizedCents(CostBasisOf(100010, 40, 100), 48000, 5); got != 7991 {
 		t.Fatalf("sell realized = %d, want 7991", got)
 	}
 }
@@ -133,5 +133,39 @@ func TestSettledRoundPnlDoesNotDependOnOrder(t *testing.T) {
 	}
 	if got := SettledRoundPnl([]StockTrade{close, unclosed, open}); got != 19985 {
 		t.Fatalf("reverse settled = %d, want 19985", got)
+	}
+}
+
+func TestLedgerNumbersOfFoldsTheFiveNumbers(t *testing.T) {
+	trades := []StockTrade{
+		{TradeType: TradeOpen, Shares: 100, AmountCents: 100000, FeeCents: 10},
+		{TradeType: TradeReduce, Shares: 40, AmountCents: 48000, FeeCents: 5},
+		// A 0-share marker must not change the fold.
+		{TradeType: TradeReduce, Shares: 0, AmountCents: 0, FeeCents: 0},
+	}
+	numbers := LedgerNumbersOf(trades)
+	if numbers.BuyPriceMilli != 10000 || numbers.BuyCostCents != 100010 {
+		t.Fatalf("buy = %d / %d", numbers.BuyPriceMilli, numbers.BuyCostCents)
+	}
+	if numbers.SellPriceMilli == nil || *numbers.SellPriceMilli != 12000 {
+		t.Fatalf("sell price = %v", numbers.SellPriceMilli)
+	}
+	if numbers.SellNetCents == nil || *numbers.SellNetCents != 47995 {
+		t.Fatalf("sell net = %v", numbers.SellNetCents)
+	}
+	if numbers.NetPnlCents == nil || *numbers.NetPnlCents != -52015 {
+		t.Fatalf("net pnl = %v", numbers.NetPnlCents)
+	}
+}
+
+func TestLedgerNumbersOfWithoutASaleHasNoSellNumbers(t *testing.T) {
+	numbers := LedgerNumbersOf([]StockTrade{
+		{TradeType: TradeOpen, Shares: 100, AmountCents: 100000, FeeCents: 10},
+	})
+	if numbers.BuyCostCents != 100010 {
+		t.Fatalf("buy cost = %d", numbers.BuyCostCents)
+	}
+	if numbers.SellPriceMilli != nil || numbers.SellNetCents != nil || numbers.NetPnlCents != nil {
+		t.Fatalf("sell numbers appeared before a sale: %+v", numbers)
 	}
 }

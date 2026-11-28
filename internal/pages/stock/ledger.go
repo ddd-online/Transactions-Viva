@@ -84,23 +84,30 @@ func ledgerSheetOfView(view *domain.StockLedgerView) ledgerSheet {
 	if view == nil {
 		return ledgerSheet{}
 	}
+	return ledgerSheetOfNumbers(&view.Entry, view.StockLedgerNumbers, true)
+}
+
+// ledgerSheetOfNumbers is the one place a ledger's five numbers become the
+// strings both pages paint. Sell numbers appear only when the round is closed
+// and a sale exists.
+func ledgerSheetOfNumbers(entry *domain.StockLedgerEntry, numbers domain.StockLedgerNumbers, closed bool) ledgerSheet {
 	sheet := ledgerSheet{
-		Entry:    &view.Entry,
-		BuyPrice: domain.MilliToYuan(view.BuyPriceMilli),
-		BuyCost:  money(view.BuyCostCents),
-		Closed:   true,
+		Entry:    entry,
+		BuyPrice: domain.MilliToYuan(numbers.BuyPriceMilli),
+		BuyCost:  money(numbers.BuyCostCents),
 	}
-	if view.SellPriceMilli != nil {
-		sheet.SellPrice = domain.MilliToYuan(*view.SellPriceMilli)
+	if !closed {
+		return sheet
 	}
-	if view.SellNetCents != nil {
-		sheet.SellNet = money(*view.SellNetCents)
+	sheet.Closed = true
+	if numbers.SellPriceMilli == nil || numbers.SellNetCents == nil || numbers.NetPnlCents == nil {
+		return sheet
 	}
-	if view.NetPnlCents != nil {
-		sheet.NetPnl = money(*view.NetPnlCents)
-		sheet.NetCents = *view.NetPnlCents
-		sheet.HasNet = true
-	}
+	sheet.SellPrice = domain.MilliToYuan(*numbers.SellPriceMilli)
+	sheet.SellNet = money(*numbers.SellNetCents)
+	sheet.NetPnl = money(*numbers.NetPnlCents)
+	sheet.NetCents = *numbers.NetPnlCents
+	sheet.HasNet = true
 	return sheet
 }
 

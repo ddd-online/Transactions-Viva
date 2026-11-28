@@ -155,7 +155,7 @@ func (w *Workspace) CreateStockOrder(ctx context.Context, request repository.Sto
 				continue
 			}
 			costBasis := domain.CostBasisOf(position.TotalCostCents, trade.Shares, position.Quantity)
-			realized := domain.SellRealizedCents(position.TotalCostCents, trade.Shares, position.Quantity, trade.AmountCents, trade.FeeCents)
+			realized := domain.SellRealizedCents(costBasis, trade.AmountCents, trade.FeeCents)
 			trade.SellRealizedPnlCents = &realized
 			realizedTotal += realized
 			position.Quantity -= trade.Shares

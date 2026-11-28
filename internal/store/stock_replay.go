@@ -486,7 +486,7 @@ func rebuildStockTrades(ctx context.Context, tx *sql.Tx, accountID string) error
 			return invalidf("卖出数量超过持仓（当前 %d 股）", position.Quantity)
 		}
 		costBasis := domain.CostBasisOf(position.TotalCostCents, trade.Shares, position.Quantity)
-		realized := domain.SellRealizedCents(position.TotalCostCents, trade.Shares, position.Quantity, trade.AmountCents, trade.FeeCents)
+		realized := domain.SellRealizedCents(costBasis, trade.AmountCents, trade.FeeCents)
 		trade.SellRealizedPnlCents = &realized
 		current.netPnl += realized
 		cycleIndexes[trade.StockCode] = append(cycleIndexes[trade.StockCode], index)

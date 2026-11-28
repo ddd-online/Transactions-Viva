@@ -154,19 +154,6 @@ type positionsFeeForm struct {
 	transfer   string
 }
 
-// positionsLedgerNumbers are the read-only numbers derived from a round's
-// trades: average buy / sell price, buy cost, sell net and net profit.
-type positionsLedgerNumbers struct {
-	buyPrice    string
-	buyCost     string
-	sellPrice   string
-	sellNet     string
-	netPnl      string
-	netPnlCents int64
-	hasBuy      bool
-	hasSell     bool
-}
-
 const (
 	positionsTradeTimeWidth   float32 = 168
 	positionsTradeTypeWidth   float32 = 56
@@ -658,21 +645,8 @@ func (p *positionsPanel) ledgerSection(c ui.C, position *domain.StockPosition) {
 // ledgerSheet maps the selected position's ledger and current-round numbers to
 // the shared sheet the records page paints too.
 func (p *positionsPanel) ledgerSheet(position *domain.StockPosition) ledgerSheet {
-	numbers := positionsLedgerNumbersOf(p.currentTrades(position.StockCode))
-	sheet := ledgerSheet{
-		Entry:    p.ledger,
-		BuyPrice: numbers.buyPrice,
-		BuyCost:  numbers.buyCost,
-		Closed:   position.Quantity == 0 && numbers.hasSell,
-	}
-	if sheet.Closed {
-		sheet.SellPrice = numbers.sellPrice
-		sheet.SellNet = numbers.sellNet
-		sheet.NetPnl = numbers.netPnl
-		sheet.NetCents = numbers.netPnlCents
-		sheet.HasNet = true
-	}
-	return sheet
+	numbers := domain.LedgerNumbersOf(p.currentTrades(position.StockCode))
+	return ledgerSheetOfNumbers(p.ledger, numbers, position.Quantity == 0 && numbers.SellPriceMilli != nil)
 }
 
 // ------------------------------------------------------------------ 每日复盘
@@ -1798,43 +1772,6 @@ func positionsLots(text string) int {
 		return 0
 	}
 	return value
-}
-
-func positionsLedgerNumbersOf(trades []domain.StockTrade) positionsLedgerNumbers {
-	var buyAmount, buyCost, sellAmount, sellNet int64
-	var buyShares, sellShares int
-	for _, trade := range trades {
-		switch {
-		case domain.IsBuy(trade.TradeType):
-			buyAmount += trade.AmountCents
-			buyCost += trade.AmountCents + trade.FeeCents
-			buyShares += trade.Shares
-		case domain.IsSell(trade.TradeType):
-			sellAmount += trade.AmountCents
-			sellNet += trade.AmountCents - trade.FeeCents
-			sellShares += trade.Shares
-		}
-	}
-	numbers := positionsLedgerNumbers{hasBuy: buyShares > 0, hasSell: sellShares > 0}
-	if numbers.hasBuy {
-		numbers.buyPrice = domain.MilliToYuan(positionsAverageMilli(buyAmount, buyShares))
-		numbers.buyCost = money(buyCost)
-	}
-	if numbers.hasSell {
-		numbers.sellPrice = domain.MilliToYuan(positionsAverageMilli(sellAmount, sellShares))
-		numbers.sellNet = money(sellNet)
-		numbers.netPnlCents = sellNet - buyCost
-		numbers.netPnl = money(numbers.netPnlCents)
-	}
-	return numbers
-}
-
-func positionsAverageMilli(amountCents int64, shares int) int64 {
-	if shares <= 0 {
-		return 0
-	}
-	return int64(domain.RoundHalfAwayFromZero(
-		float64(amountCents) * 10 / float64(shares)))
 }
 
 func positionsTextBlock(c ui.C, text string) {

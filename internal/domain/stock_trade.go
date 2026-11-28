@@ -54,19 +54,6 @@ type StockPosition struct {
 	UpdatedAt            int64
 }
 
-// StockPositionView 是持仓页的一行：持仓 + 本轮派生 + 行情（可选）。
-type StockPositionView struct {
-	Position        StockPosition
-	RoundCashFlow   int64
-	RoundOpenedDate string
-	DayReviews      []StockDayReview
-	RoundFee        *RoundFee
-	Tag             string
-	LatestPrice     *int64
-	PrevClose       *int64
-	QuoteTime       *int64
-}
-
 // StockTradeHistory 是每只已清仓股票的一条历史集合。
 type StockTradeHistory struct {
 	ID        string
@@ -146,14 +133,54 @@ type StockLedgerEntry struct {
 	UpdatedAt      int64
 }
 
-// StockLedgerView 是台账 + 由成交算出的数字。
-type StockLedgerView struct {
-	Entry          StockLedgerEntry
+// StockLedgerNumbers 是一轮成交折出的台账五个数字：买入均价、买入成本、
+// 卖出均价、卖出净额与净盈亏；没有卖出时后三个为 nil。
+type StockLedgerNumbers struct {
 	BuyPriceMilli  int64
 	BuyCostCents   int64
 	SellPriceMilli *int64
 	SellNetCents   *int64
 	NetPnlCents    *int64
+}
+
+// LedgerNumbersOf folds a round's fills into those five numbers. Zero-share
+// marker rows are skipped.
+func LedgerNumbersOf(trades []StockTrade) StockLedgerNumbers {
+	var buyAmount, buyShares, sellAmount, sellShares, buyCost, sellNet int64
+	for _, trade := range trades {
+		if trade.Shares <= 0 {
+			continue
+		}
+		switch {
+		case IsBuy(trade.TradeType):
+			buyAmount += trade.AmountCents
+			buyShares += int64(trade.Shares)
+			buyCost += trade.AmountCents + trade.FeeCents
+		case IsSell(trade.TradeType):
+			sellAmount += trade.AmountCents
+			sellShares += int64(trade.Shares)
+			sellNet += trade.AmountCents - trade.FeeCents
+		}
+	}
+	var numbers StockLedgerNumbers
+	if buyShares > 0 {
+		numbers.BuyPriceMilli = int64(RoundHalfAwayFromZero(
+			float64(buyAmount) / float64(buyShares) * 10))
+	}
+	numbers.BuyCostCents = buyCost
+	if sellShares > 0 {
+		price := int64(RoundHalfAwayFromZero(
+			float64(sellAmount) / float64(sellShares) * 10))
+		net, pnl := sellNet, sellNet-buyCost
+		numbers.SellPriceMilli, numbers.SellNetCents, numbers.NetPnlCents = &price, &net, &pnl
+	}
+	return numbers
+}
+
+// StockLedgerView 是台账 + 由成交算出的数字。
+type StockLedgerView struct {
+	Entry StockLedgerEntry
+	StockLedgerNumbers
 }
 
 // StockHistorySummary 是记录页底栏的汇总。
@@ -291,10 +318,10 @@ func SettledRoundPnl(trades []StockTrade) int64 {
 	return total
 }
 
-// SellRealizedCents 是一笔卖出的已实现盈亏：卖出净额减去按份额结转的成本。
+// SellRealizedCents 是一笔卖出的已实现盈亏：卖出净额减去已经算好的结转成本。
 // 它与已清仓轮次的 SettledRoundPnl 是两个口径。
-func SellRealizedCents(totalCostCents int64, shares, quantity int, amountCents, feeCents int64) int64 {
-	return amountCents - feeCents - CostBasisOf(totalCostCents, shares, quantity)
+func SellRealizedCents(costBasisCents, amountCents, feeCents int64) int64 {
+	return amountCents - feeCents - costBasisCents
 }
 
 // CostBasisOf 是减仓时按剩余总成本的比例结转成本（四舍五入到分）。
