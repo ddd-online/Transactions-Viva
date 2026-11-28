@@ -48,19 +48,11 @@ const (
 	navEntrySpace = float32(4)
 )
 
-// setting is one row of a not-yet-implemented section. label is the row's name and
-// note its explanation.
-type setting struct {
-	title string
-	note  string
-}
-
 // section is one category of the panel, in the order the list shows.
 type section struct {
 	tab   tab
 	key   string
 	title string
-	rows  []setting
 }
 
 // Section keys are the stable names the shell's snapshot builder switches on.
@@ -310,18 +302,35 @@ type Model struct {
 	// this and never reads a repository itself.
 	spec Spec
 
-	// pageScroll is the keyboard's handle for the sections that still share one
-	// scroller (日记配置 / 数据备份 / 关于软件); 通用设置、账本管理与股票设置
-	// keep their own.
-	pageScroll layout.PageScroll
-
 	generalSection generalState
 	ledgerSection  ledgerState
 	// stock is 股票设置's drafts; its data is Spec.Stock.
 	stock stockState
 
-	// 数据备份: entries are loaded when the section becomes visible, then after
-	// every write. restoreOpen is the confirmation for one entry.
+	diarySection
+	dataSection
+	aboutSection
+}
+
+// diarySection is 日记配置's own scroll, draft, dialog and confirmation.
+type diarySection struct {
+	scroll layout.PageScroll
+
+	// diary is the export scope, the period it picked, and the last command's
+	// status or failures.
+	diary diaryState
+
+	// form is the 新建 / 编辑日记本 dialog; remove confirms a deletion.
+	form   nameForm
+	remove deleteConfirm
+}
+
+// dataSection is 数据备份's own scroll and the entries it loads lazily.
+type dataSection struct {
+	scroll layout.PageScroll
+
+	// backupTab is the section the entries belong to; they are loaded when the
+	// section becomes visible, then after every write.
 	backupTab       tab
 	backupLoaded    bool
 	backupEntries   []BackupEntry
@@ -330,9 +339,15 @@ type Model struct {
 	backupRestoreOn bool
 	backupDelete    BackupEntry
 	backupDeleteOn  bool
+}
 
-	// 更新代理 draft: the URL is edited locally until 保存, while the mode is
-	// written immediately like the other segmented controls.
+// aboutSection is 关于软件's own scroll, the update proxy draft and the update
+// state. The update entry stays here.
+type aboutSection struct {
+	scroll layout.PageScroll
+
+	// The proxy URL is edited locally until 保存, while the mode is written
+	// immediately like the other segmented controls.
 	proxyLoaded bool
 	proxyURL    string
 	proxyMode   config.ProxyMode
@@ -344,9 +359,9 @@ type Model struct {
 	proxyTestKey  string
 	proxyTestDone string
 
-	// 更新: one lookup and one download at a time, with the release notes in a
-	// modal. Progress arrives from the download goroutine through updateMu and
-	// wakes the window through Spec.UpdateInvalidate.
+	// One lookup and one download at a time, with the release notes in a modal.
+	// Progress arrives from the download goroutine through updateMu and wakes
+	// the window through Spec.UpdateInvalidate.
 	updateStatus        string
 	updateRelease       UpdateRelease
 	updateError         string
@@ -367,34 +382,6 @@ type Model struct {
 	// updateCheckedAt is when the last answer came back: the row keeps it, so a
 	// re-check that finds nothing new still says that it ran.
 	updateCheckedAt time.Time
-
-	// diary is 日记配置's own state: what an export covers, the period it
-	// picked, and the last command's status or failures.
-	diary diaryState
-
-	// bookForm is the 新建 / 编辑日记本 dialog; id empty means create.
-	bookForm bookForm
-	// bookDelete is the confirmation for removing one diary book.
-	bookDelete bookDelete
-}
-
-// bookForm is one diary book being created or edited, with the field states its
-// two rows keep across paints.
-type bookForm struct {
-	open        bool
-	id          string
-	name        string
-	description string
-	nameField   ui.FormFieldState
-	descField   ui.FormFieldState
-	err         string
-}
-
-// bookDelete names the diary book a confirmation is open for.
-type bookDelete struct {
-	open bool
-	id   string
-	name string
 }
 
 // diaryState is the 日记配置 section's draft: the export scope, the period it
@@ -408,7 +395,7 @@ type diaryState struct {
 }
 
 // nameForm is one 名称 + 描述 record being created or edited: a ledger, a
-// stock account, and next a diary book. The field states persist across paints.
+// stock account or a diary book. The field states persist across paints.
 type nameForm struct {
 	open        bool
 	id          string
@@ -498,6 +485,13 @@ type deleteConfirm struct {
 	name string
 }
 
+var bookNameForm = nameFormLabels{
+	CreateTitle: "新建日记本", EditTitle: "编辑日记本",
+	CreateSubmit: "创建", SaveSubmit: "保存",
+	NamePlaceholder: "例如：旅行日记", DescriptionPlaceholder: "例如：出差与旅行",
+	EmptyError: "日记本名称不能为空",
+}
+
 var ledgerNameForm = nameFormLabels{
 	CreateTitle: "新增账本", EditTitle: "编辑账本",
 	CreateSubmit: "创建", SaveSubmit: "保存",
@@ -552,8 +546,14 @@ func (m *Model) Key(event gfx.KeyEvent) gfx.EventResult {
 		return m.ledgerSection.scroll.Key(event)
 	case tabStockSettings:
 		return m.stock.scroll.Key(event)
+	case tabDiary:
+		return m.diarySection.scroll.Key(event)
+	case tabData:
+		return m.dataSection.scroll.Key(event)
+	case tabAbout:
+		return m.aboutSection.scroll.Key(event)
 	}
-	return m.pageScroll.Key(event)
+	return m.generalSection.scroll.Key(event)
 }
 
 // SetSnapshot hands the page the section's read snapshot. The shell rebuilds it
@@ -659,8 +659,6 @@ func (m *Model) page(c ui.C, entry section, spec Spec) {
 		m.dataBackup(c, spec)
 	case tabAbout:
 		m.about(c, spec)
-	default:
-		m.pending(c, entry)
 	}
 }
 
@@ -968,7 +966,7 @@ func workspaceNote(workspace string) string {
 // 工作空间: the icon-free buttons are quiet, and a finished batch reports itself
 // on the line under the card.
 func (m *Model) diaryConfig(c ui.C, spec Spec) {
-	controls.Page(c, &m.pageScroll, "日记配置",
+	controls.Page(c, &m.diarySection.scroll, "日记配置",
 		controls.GroupSpec{Title: "日记本", Body: func() { m.diaryBooks(c, spec) }},
 		controls.GroupSpec{Title: "导入导出", Body: func() { m.diaryTransfer(c, spec) }},
 	)
@@ -1006,7 +1004,7 @@ func (m *Model) diaryBooks(c ui.C, spec Spec) {
 				remove = remove.Tooltip("删除日记本")
 			}
 			if remove.Clicked() {
-				m.bookDelete = bookDelete{open: true, id: one.ID, name: one.Name}
+				m.diarySection.remove = deleteConfirm{open: true, id: one.ID, name: one.Name}
 			}
 		})
 	}
@@ -1022,96 +1020,52 @@ func (m *Model) diaryBooks(c ui.C, spec Spec) {
 // openBookForm raises the create dialog, or the edit dialog prefilled with the
 // chosen book.
 func (m *Model) openBookForm(spec Spec, id string) {
-	form := bookForm{open: true, id: id}
+	name, description := "", ""
 	for _, one := range spec.DiaryBooks {
 		if one.ID == id {
-			form.name, form.description = one.Name, one.Description
+			name, description = one.Name, one.Description
 		}
 	}
-	m.bookForm = form
+	m.diarySection.form.openWith(id, name, description)
 }
 
-// bookDialog is the 新建 / 编辑日记本 form: a name and a description, both
-// trimmed before they are written.
+// bookDialog is the shared 名称 + 描述 form, worded for a diary book.
 func (m *Model) bookDialog(c ui.C, spec Spec) {
-	if !m.bookForm.open {
-		return
-	}
-	title, submit := "新建日记本", "创建"
-	if m.bookForm.id != "" {
-		title, submit = "编辑日记本", "保存"
-	}
-	fieldHeight := c.Theme().Metrics.ControlHeight * 2
-	ui.Modal(c, &m.bookForm.open, title, ui.ModalSpec{Width: 420}, func() {
-		ui.Column(c).Children(func() {
-			ui.FormField(c, &m.bookForm.nameField, "名称").Height(fieldHeight).Children(func() {
-				ui.TextField(c, &m.bookForm.name, "名称", "例如：旅行日记").AutoFocus()
-			})
-			ui.FormField(c, &m.bookForm.descField, "描述").Height(fieldHeight).Children(func() {
-				ui.TextField(c, &m.bookForm.description, "描述", "例如：出差与旅行")
-			})
-			if m.bookForm.err != "" {
-				typography.Caption(c, m.bookForm.err).Color(c.Theme().Danger)
+	created := m.diarySection.form.id == ""
+	if m.diarySection.form.dialog(c, bookNameForm, func(id, name, description string) error {
+		if id == "" {
+			if spec.OnCreateDiaryBook == nil {
+				return errNameFormKeepOpen
 			}
-		})
-	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
-			m.bookForm.open = false
+			return spec.OnCreateDiaryBook(name, description)
 		}
-		if ui.Button(c, submit).Clicked() {
-			m.submitBook(spec)
-		}
-	})
-}
-
-// submitBook writes the form through the shell and keeps the dialog open with
-// the reason when the workspace refuses it.
-func (m *Model) submitBook(spec Spec) {
-	name := strings.TrimSpace(m.bookForm.name)
-	if name == "" {
-		m.bookForm.err = "日记本名称不能为空"
-		return
-	}
-	description := strings.TrimSpace(m.bookForm.description)
-	var err error
-	if m.bookForm.id == "" {
-		if spec.OnCreateDiaryBook == nil {
-			return
-		}
-		err = spec.OnCreateDiaryBook(name, description)
-		if err == nil {
-			m.toaster.Show("日记本已创建", "", ui.ToastSuccess)
-		}
-	} else {
 		if spec.OnUpdateDiaryBook == nil {
-			return
+			return errNameFormKeepOpen
 		}
-		err = spec.OnUpdateDiaryBook(m.bookForm.id, name, description)
-		if err == nil {
+		return spec.OnUpdateDiaryBook(id, name, description)
+	}) {
+		if created {
+			m.toaster.Show("日记本已创建", "", ui.ToastSuccess)
+		} else {
 			m.toaster.Show("日记本已保存", "", ui.ToastSuccess)
 		}
 	}
-	if err != nil {
-		m.bookForm.err = err.Error()
-		return
-	}
-	m.bookForm.open = false
 }
 
 // bookDeleteDialog confirms removing a book and every entry in it.
 func (m *Model) bookDeleteDialog(c ui.C, spec Spec) {
-	if !m.bookDelete.open {
+	if !m.diarySection.remove.open {
 		return
 	}
-	ui.Modal(c, &m.bookDelete.open, "删除日记本「"+m.bookDelete.name+"」？", ui.ModalSpec{
+	ui.Modal(c, &m.diarySection.remove.open, "删除日记本「"+m.diarySection.remove.name+"」？", ui.ModalSpec{
 		Width:       420,
 		Description: "这本日记本里的所有日记会一起删除，无法恢复。",
 	}, nil, func() {
 		if ui.Button(c, "取消").Outline().Clicked() {
-			m.bookDelete.open = false
+			m.diarySection.remove.open = false
 		}
 		if ui.Button(c, "删除").Destructive().Clicked() {
-			id := m.bookDelete.id
+			id := m.diarySection.remove.id
 			if spec.OnDeleteDiaryBook == nil {
 				return
 			}
@@ -1119,7 +1073,7 @@ func (m *Model) bookDeleteDialog(c ui.C, spec Spec) {
 				m.toaster.Show("删除日记本失败："+err.Error(), "", ui.ToastError)
 				return
 			}
-			m.bookDelete.open = false
+			m.diarySection.remove.open = false
 			m.toaster.Show("日记本已删除", "", ui.ToastSuccess)
 		}
 	})
@@ -1279,23 +1233,6 @@ func (m *Model) exportDiary(spec Spec) {
 	}
 	m.diary.status = fmt.Sprintf("导出 %d/%d 篇", result.Written, result.Total)
 	m.diary.failure = strings.Join(result.Failures, "\n")
-}
-
-// pending is a section whose controls are implemented in a later stage: each row
-// reports that rather than pretending to work.
-func (m *Model) pending(c ui.C, entry section) {
-	controls.Page(c, &m.pageScroll, entry.title, controls.GroupSpec{Body: func() {
-		for index := range entry.rows {
-			if index > 0 {
-				ui.Divider(c)
-			}
-			row := entry.rows[index]
-			c.KeyInt(index)
-			controls.Row(c, row.title, row.note, func() {
-				typography.Caption(c, "暂未支持")
-			})
-		}
-	}})
 }
 
 // report runs one of the shell's commands and shows its failure as a toast.

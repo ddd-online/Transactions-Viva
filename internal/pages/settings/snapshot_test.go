@@ -44,8 +44,8 @@ func snapshotShows(driver *app.Driver, want string) bool {
 	return false
 }
 
-// TestSectionDialogsStayInTheirSection: the ledger form is ledger state; a
-// switch to 股票设置 does not paint it over the other section.
+// TestSectionDialogsStayInTheirSection: each section's dialog stays in its
+// section; switching tabs does not carry it over.
 func TestSectionDialogsStayInTheirSection(t *testing.T) {
 	model := New()
 	model.SetSnapshot(Spec{})
@@ -85,5 +85,21 @@ func TestSectionDialogsStayInTheirSection(t *testing.T) {
 	}
 	if snapshotShows(driver, "新增股票账户") {
 		t.Fatal("the stock account dialog followed the user into 账本管理")
+	}
+
+	model.tab = tabDiary
+	model.diarySection.form.openWith("", "", "")
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if !snapshotShows(driver, "新建日记本") {
+		t.Fatal("the diary book dialog did not paint in 日记配置")
+	}
+	model.tab = tabData
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if snapshotShows(driver, "新建日记本") {
+		t.Fatal("the diary book dialog followed the user into 数据备份")
 	}
 }
