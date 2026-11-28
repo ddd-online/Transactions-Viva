@@ -9,6 +9,7 @@ import (
 	"github.com/vivaui/viva/app"
 
 	"transactions/internal/backup"
+	"transactions/internal/config"
 	"transactions/internal/pages/settings"
 	storepkg "transactions/internal/store"
 )
@@ -54,12 +55,10 @@ func (m *Model) removeRecentWorkspace(directory string) error {
 	if len(next) == len(previous) {
 		return nil
 	}
-	m.config.RecentWorkspaces = next
-	if err := m.persist(); err != nil {
-		m.config.RecentWorkspaces = previous
-		return err
-	}
-	return nil
+	return m.updateConfig(func(c *config.AppConfig) error {
+		c.RecentWorkspaces = next
+		return nil
+	})
 }
 
 func (m *Model) listBackups() ([]settings.BackupEntry, error) {
@@ -144,23 +143,17 @@ func (m *Model) changeBackupDir() error {
 			return fmt.Errorf("%s", problem)
 		}
 	}
-	previous := m.config.BackupDir
-	m.config.BackupDir = directory
-	if err := m.persist(); err != nil {
-		m.config.BackupDir = previous
-		return err
-	}
-	return nil
+	return m.updateConfig(func(c *config.AppConfig) error {
+		c.BackupDir = directory
+		return nil
+	})
 }
 
 func (m *Model) setAutoBackup(enabled bool) error {
-	previous := m.config.AutoBackup
-	m.config.AutoBackup = enabled
-	if err := m.persist(); err != nil {
-		m.config.AutoBackup = previous
-		return err
-	}
-	return nil
+	return m.updateConfig(func(c *config.AppConfig) error {
+		c.AutoBackup = enabled
+		return nil
+	})
 }
 
 func (m *Model) openRecentWorkspace(directory string) error {
@@ -180,11 +173,11 @@ func (m *Model) openRecentWorkspace(directory string) error {
 		m.workspaceErr = err.Error()
 		return err
 	}
-	previousDir, previousRecent := m.config.WorkspaceDir, m.config.RecentWorkspaces
-	m.config.WorkspaceDir = directory
-	m.config.RecentWorkspaces = prependWorkspace(directory, previousRecent)
-	if err := m.persist(); err != nil {
-		m.config.WorkspaceDir, m.config.RecentWorkspaces = previousDir, previousRecent
+	if err := m.updateConfig(func(c *config.AppConfig) error {
+		c.WorkspaceDir = directory
+		c.RecentWorkspaces = prependWorkspace(directory, c.RecentWorkspaces)
+		return nil
+	}); err != nil {
 		return err
 	}
 	m.autoBackupIfNeeded()

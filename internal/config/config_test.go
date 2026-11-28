@@ -66,14 +66,7 @@ func TestLoadNormalizesEveryFieldIndependently(t *testing.T) {
 	if cfg.Features.Stock || !cfg.Features.Accounting || !cfg.Features.Diary {
 		t.Fatalf("features = %+v", cfg.Features)
 	}
-	ledger, ok := cfg.LedgerFeatures["ledger-1"]
-	if !ok || ledger.Accounting || !ledger.Stock || !ledger.Diary {
-		t.Fatalf("ledger features = %+v", cfg.LedgerFeatures)
-	}
-	if _, ok := cfg.LedgerFeatures["bad"]; ok {
-		t.Fatal("an invalid ledger feature entry was kept")
-	}
-	if cfg.KeyEventLinkedOpen || !cfg.ChartSummaryCollapsed || cfg.DataVersion != 7 {
+	if cfg.KeyEventLinkedOpen {
 		t.Fatalf("flags = %+v", cfg)
 	}
 	if cfg.BackupDir != "/backups" || cfg.AutoBackup {
@@ -108,6 +101,13 @@ func TestLoadNormalizesEveryFieldIndependently(t *testing.T) {
 	if _, ok := raw["futureKey"]; !ok {
 		t.Fatal("the unknown top-level key was dropped")
 	}
+	// Fields deleted from the configuration shape are unknown now; a save keeps
+	// them like any other unknown key.
+	for _, key := range []string{"ledgerFeatures", "chartSummaryCollapsed", "dataVersion"} {
+		if _, ok := raw[key]; !ok {
+			t.Fatalf("the removed field %q was dropped", key)
+		}
+	}
 	if raw["appearance"] != "dark" {
 		t.Fatalf("appearance was not written: %v", raw["appearance"])
 	}
@@ -130,29 +130,13 @@ func TestLoadCorruptFileReturnsDefaults(t *testing.T) {
 	}
 }
 
-func TestSetFeatureUsesTheDefaultsOrACopiedLedgerEntry(t *testing.T) {
+func TestSetFeatureTurnsOneSwitch(t *testing.T) {
 	cfg := Default()
-	flags, err := cfg.SetFeature("", FeatureStock, false)
+	flags, err := cfg.SetFeature(FeatureStock, false)
 	if err != nil || flags.Stock || cfg.Features.Stock {
-		t.Fatalf("global feature = %+v / %v", flags, err)
+		t.Fatalf("feature = %+v / %v", flags, err)
 	}
-
-	// The first ledger change copies the current defaults (stock is already
-	// off) and changes only the requested switch.
-	flags, err = cfg.SetFeature("ledger-1", FeatureAccounting, false)
-	if err != nil || flags.Accounting || flags.Stock || !flags.Diary {
-		t.Fatalf("ledger feature = %+v / %v", flags, err)
-	}
-	if !cfg.Features.Accounting {
-		t.Fatal("a ledger change also changed the defaults")
-	}
-	if got := cfg.EffectiveFeatures("ledger-1"); got.Accounting || got.Stock || !got.Diary {
-		t.Fatalf("effective for the ledger = %+v", got)
-	}
-	if got := cfg.EffectiveFeatures("other"); !got.Accounting || got.Stock {
-		t.Fatalf("effective for another ledger = %+v", got)
-	}
-	if _, err := cfg.SetFeature("", FeatureKey("nope"), true); err != ErrFeatureKey {
+	if _, err := cfg.SetFeature(FeatureKey("nope"), true); err != ErrFeatureKey {
 		t.Fatalf("invalid key error = %v", err)
 	}
 }
@@ -182,4 +166,17 @@ func writeConfig(t *testing.T, text string) string {
 // compared by content through reflect.DeepEqual.
 func sameConfig(a, b AppConfig) bool {
 	return reflect.DeepEqual(a, b)
+}
+
+func TestCloneCopiesReferenceFields(t *testing.T) {
+	x := 10
+	cfg := Default()
+	cfg.X = &x
+	cfg.RecentWorkspaces = []string{"a"}
+	clone := cfg.Clone()
+	*clone.X = 20
+	clone.RecentWorkspaces[0] = "b"
+	if *cfg.X != 10 || cfg.RecentWorkspaces[0] != "a" {
+		t.Fatalf("clone shared the original: x=%d recent=%v", *cfg.X, cfg.RecentWorkspaces)
+	}
 }

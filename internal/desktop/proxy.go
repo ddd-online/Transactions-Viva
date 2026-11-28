@@ -20,13 +20,13 @@ func (m *Model) saveProxy(setting config.ProxySetting) (config.ProxySetting, err
 	if err != nil {
 		return config.ProxySetting{}, err
 	}
-	previous := m.config.Proxy
-	m.config.Proxy = validated
-	m.proxyResolvedValid = false
-	if err := m.persist(); err != nil {
-		m.config.Proxy = previous
+	if err := m.updateConfig(func(c *config.AppConfig) error {
+		c.Proxy = validated
+		return nil
+	}); err != nil {
 		return config.ProxySetting{}, err
 	}
+	m.proxyResolvedValid = false
 	m.invalidate()
 	return validated, nil
 }

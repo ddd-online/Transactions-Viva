@@ -377,43 +377,30 @@ func (m *Model) resetStockAccount() error {
 // failed write restores the previous appearance so the page keeps showing what
 // the file holds.
 func (m *Model) setAppearance(value config.Appearance) error {
-	previous := m.config.Appearance
-	m.config.Appearance = value
+	err := m.updateConfig(func(c *config.AppConfig) error {
+		c.Appearance = value
+		return nil
+	})
 	m.refreshTheme()
-	if err := m.persist(); err != nil {
-		m.config.Appearance = previous
-		m.refreshTheme()
-		return err
-	}
-	return nil
+	return err
 }
 
 // setCloseBehavior stores what the window's close button does next time.
 func (m *Model) setCloseBehavior(value config.CloseBehavior) error {
-	previous := m.config.CloseBehavior
-	m.config.CloseBehavior = value
-	if err := m.persist(); err != nil {
-		m.config.CloseBehavior = previous
-		return err
-	}
-	return nil
+	return m.updateConfig(func(c *config.AppConfig) error {
+		c.CloseBehavior = value
+		return nil
+	})
 }
 
-// setFeature writes a global feature switch, hides or shows the section, and
-// saves. A ledger-specific override is not used yet: the shell has no open
-// ledger, so this changes the defaults every ledger without an entry follows.
+// setFeature writes a feature switch, hides or shows the section, and saves.
 func (m *Model) setFeature(key config.FeatureKey, enabled bool) error {
-	previous := m.config.Features
-	if _, err := m.config.SetFeature("", key, enabled); err != nil {
+	err := m.updateConfig(func(c *config.AppConfig) error {
+		_, err := c.SetFeature(key, enabled)
 		return err
-	}
+	})
 	m.ensureVisibleSection()
-	if err := m.persist(); err != nil {
-		m.config.Features = previous
-		m.ensureVisibleSection()
-		return err
-	}
-	return nil
+	return err
 }
 
 // feature is the switch that shows the section; settings has none.
@@ -491,12 +478,11 @@ func (m *Model) pickWorkspaceDir() error {
 		m.workspaceErr = err.Error()
 		return err
 	}
-	previousDir, previousRecent := m.config.WorkspaceDir, m.config.RecentWorkspaces
-	m.config.WorkspaceDir = directory
-	m.config.RecentWorkspaces = prependWorkspace(directory, previousRecent)
-	if err := m.persist(); err != nil {
-		m.config.WorkspaceDir = previousDir
-		m.config.RecentWorkspaces = previousRecent
+	if err := m.updateConfig(func(c *config.AppConfig) error {
+		c.WorkspaceDir = directory
+		c.RecentWorkspaces = prependWorkspace(directory, c.RecentWorkspaces)
+		return nil
+	}); err != nil {
 		return err
 	}
 	m.workspaceErr = ""

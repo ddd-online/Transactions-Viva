@@ -10,6 +10,7 @@ import (
 	"github.com/vivaui/viva/gfx"
 
 	"transactions/internal/assets"
+	"transactions/internal/config"
 	eventservice "transactions/internal/events"
 	eventpage "transactions/internal/pages/events"
 )
@@ -140,11 +141,8 @@ func (m *Model) loadEventView(relative string) (gfx.Bitmap, error) {
 
 // setEventLinksOpen writes the linked rail's state to the configuration.
 func (m *Model) setEventLinksOpen(open bool) error {
-	previous := m.config.KeyEventLinkedOpen
-	m.config.KeyEventLinkedOpen = open
-	if err := m.persist(); err != nil {
-		m.config.KeyEventLinkedOpen = previous
-		return err
-	}
-	return nil
+	return m.updateConfig(func(c *config.AppConfig) error {
+		c.KeyEventLinkedOpen = open
+		return nil
+	})
 }

@@ -157,40 +157,52 @@ type FeatureFlags struct {
 // AppConfig is everything the configuration file holds. Pointers keep "not
 // set" distinct from a real 0.
 type AppConfig struct {
-	Width                 int                     `json:"width"`
-	Height                int                     `json:"height"`
-	X                     *int                    `json:"x"`
-	Y                     *int                    `json:"y"`
-	WorkspaceDir          string                  `json:"workspaceDir"`
-	CloseBehavior         CloseBehavior           `json:"closeBehavior"`
-	Appearance            Appearance              `json:"appearance"`
-	Proxy                 ProxySetting            `json:"proxy"`
-	Features              FeatureFlags            `json:"features"`
-	LedgerFeatures        map[string]FeatureFlags `json:"ledgerFeatures"`
-	KeyEventLinkedOpen    bool                    `json:"keyEventLinkedOpen"`
-	ChartSummaryCollapsed bool                    `json:"chartSummaryCollapsed"`
-	DataVersion           int                     `json:"dataVersion"`
-	BackupDir             string                  `json:"backupDir"` // 空串 = 「文档」下的默认目录
-	AutoBackup            bool                    `json:"autoBackup"`
-	RecentWorkspaces      []string                `json:"recentWorkspaces"` // 最新的在前，最多 RecentWorkspaceLimit 条
+	Width              int           `json:"width"`
+	Height             int           `json:"height"`
+	X                  *int          `json:"x"`
+	Y                  *int          `json:"y"`
+	WorkspaceDir       string        `json:"workspaceDir"`
+	CloseBehavior      CloseBehavior `json:"closeBehavior"`
+	Appearance         Appearance    `json:"appearance"`
+	Proxy              ProxySetting  `json:"proxy"`
+	Features           FeatureFlags  `json:"features"`
+	KeyEventLinkedOpen bool          `json:"keyEventLinkedOpen"`
+	BackupDir          string        `json:"backupDir"` // 空串 = 「文档」下的默认目录
+	AutoBackup         bool          `json:"autoBackup"`
+	RecentWorkspaces   []string      `json:"recentWorkspaces"` // 最新的在前，最多 RecentWorkspaceLimit 条
+}
+
+// Clone returns a copy whose slices and pointers the caller may change without
+// touching the receiver. A field with reference semantics added later must be
+// copied here too, so a transactional write can always restore the old value.
+func (c AppConfig) Clone() AppConfig {
+	next := c
+	next.RecentWorkspaces = make([]string, len(c.RecentWorkspaces))
+	copy(next.RecentWorkspaces, c.RecentWorkspaces)
+	if c.X != nil {
+		x := *c.X
+		next.X = &x
+	}
+	if c.Y != nil {
+		y := *c.Y
+		next.Y = &y
+	}
+	return next
 }
 
 // Default returns the configuration a fresh install starts from. The values
 // match the project's defaultConfig().
 func Default() AppConfig {
 	return AppConfig{
-		Width:                 1500,
-		Height:                1000,
-		CloseBehavior:         CloseAsk,
-		Appearance:            AppearanceSystem,
-		Proxy:                 ProxySetting{Mode: ProxyAuto},
-		Features:              DefaultFeatures(),
-		LedgerFeatures:        map[string]FeatureFlags{},
-		KeyEventLinkedOpen:    true,
-		ChartSummaryCollapsed: false,
-		DataVersion:           2,
-		AutoBackup:            true,
-		RecentWorkspaces:      []string{},
+		Width:              1500,
+		Height:             1000,
+		CloseBehavior:      CloseAsk,
+		Appearance:         AppearanceSystem,
+		Proxy:              ProxySetting{Mode: ProxyAuto},
+		Features:           DefaultFeatures(),
+		KeyEventLinkedOpen: true,
+		AutoBackup:         true,
+		RecentWorkspaces:   []string{},
 	}
 }
 
@@ -206,40 +218,14 @@ func DefaultFeatures() FeatureFlags {
 	}
 }
 
-// EffectiveFeatures is the flags in force for a ledger: its own entry when it
-// has one, else the global defaults. An empty ledger id means the defaults.
-func (c AppConfig) EffectiveFeatures(ledgerID string) FeatureFlags {
-	if ledgerID != "" {
-		if flags, ok := c.LedgerFeatures[ledgerID]; ok {
-			return flags
-		}
-	}
-	return c.Features
-}
-
-// SetFeature turns a feature on or off for a ledger, or for the defaults when
-// ledgerID is empty, and returns the flags it wrote. The first change to a
-// ledger copies the current defaults into its entry, as the service did, so
-// "this ledger differs in one switch" stays predictable; ledgers never changed
-// still follow the defaults.
-func (c *AppConfig) SetFeature(ledgerID string, key FeatureKey, enabled bool) (FeatureFlags, error) {
+// SetFeature turns one optional feature on or off and returns the written
+// flags.
+func (c *AppConfig) SetFeature(key FeatureKey, enabled bool) (FeatureFlags, error) {
 	if !key.Valid() {
 		return FeatureFlags{}, ErrFeatureKey
 	}
-	if ledgerID == "" {
-		c.Features.set(key, enabled)
-		return c.Features, nil
-	}
-	flags, ok := c.LedgerFeatures[ledgerID]
-	if !ok {
-		flags = c.Features
-	}
-	flags.set(key, enabled)
-	if c.LedgerFeatures == nil {
-		c.LedgerFeatures = map[string]FeatureFlags{}
-	}
-	c.LedgerFeatures[ledgerID] = flags
-	return flags, nil
+	c.Features.set(key, enabled)
+	return c.Features, nil
 }
 
 // Store owns one configuration file. Load it once at startup, read Config, and
@@ -370,17 +356,8 @@ func normalize(raw map[string]json.RawMessage) AppConfig {
 	if features, ok := objectValue(raw["features"]); ok {
 		cfg.Features = normalizeFlags(features, cfg.Features)
 	}
-	if ledgers, ok := objectValue(raw["ledgerFeatures"]); ok {
-		cfg.LedgerFeatures = normalizeLedgerFeatures(ledgers)
-	}
 	if value, ok := boolValue(raw["keyEventLinkedOpen"]); ok {
 		cfg.KeyEventLinkedOpen = value
-	}
-	if value, ok := boolValue(raw["chartSummaryCollapsed"]); ok {
-		cfg.ChartSummaryCollapsed = value
-	}
-	if value, ok := numberValue(raw["dataVersion"]); ok {
-		cfg.DataVersion = int(value)
 	}
 	if value, ok := stringValue(raw["backupDir"]); ok {
 		cfg.BackupDir = value
@@ -417,18 +394,6 @@ func normalizeFlags(raw map[string]json.RawMessage, fallback FeatureFlags) Featu
 		}
 	}
 	return flags
-}
-
-func normalizeLedgerFeatures(raw map[string]json.RawMessage) map[string]FeatureFlags {
-	ledgers := make(map[string]FeatureFlags, len(raw))
-	for ledgerID, value := range raw {
-		flags, ok := objectValue(value)
-		if !ok {
-			continue
-		}
-		ledgers[ledgerID] = normalizeFlags(flags, DefaultFeatures())
-	}
-	return ledgers
 }
 
 // normalizeRecent keeps only non-empty, distinct strings, newest first, up to

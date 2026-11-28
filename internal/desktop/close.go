@@ -60,11 +60,13 @@ func (m *Model) saveWindowBounds() {
 	if !ok || frame.Width <= 0 || frame.Height <= 0 {
 		return
 	}
-	m.config.Width = int(math.Round(float64(frame.Width)))
-	m.config.Height = int(math.Round(float64(frame.Height)))
-	x, y := int(math.Round(float64(frame.X))), int(math.Round(float64(frame.Y)))
-	m.config.X, m.config.Y = &x, &y
-	_ = m.persist()
+	_ = m.updateConfig(func(c *config.AppConfig) error {
+		c.Width = int(math.Round(float64(frame.Width)))
+		c.Height = int(math.Round(float64(frame.Height)))
+		x, y := int(math.Round(float64(frame.X))), int(math.Round(float64(frame.Y)))
+		c.X, c.Y = &x, &y
+		return nil
+	})
 }
 
 // closeModal is the 每次询问 prompt the close button raises. Escaping it or

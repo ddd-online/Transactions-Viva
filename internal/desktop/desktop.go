@@ -42,7 +42,7 @@ type Model struct {
 	// a setting changes. A model built by New has no store and keeps its
 	// configuration in memory.
 	config      config.AppConfig
-	configStore *config.Store
+	configStore configSaver
 
 	// invalidator asks the window for a frame when something outside a click
 	// changes what is painted (a system appearance change, a close prompt).
@@ -147,17 +147,19 @@ func NewWithConfig(cfg config.AppConfig, store *config.Store) *Model {
 	ledgers := ledger.NewStore()
 	quotes := &stockquote.TencentFetcher{Client: stockHTTPClient()}
 	m := &Model{
-		config:      cfg,
-		configStore: store,
-		accounting:  accounting.NewWithLedgers(ledgers),
-		ledgers:     ledgers,
-		stock:       stock.New(quotes),
-		todo:        todo.New(),
-		events:      events.New(),
-		diary:       diary.New(),
-		notes:       notes.New(),
-		settings:    settings.New(),
-		backups:     backup.New(),
+		config:     cfg,
+		accounting: accounting.NewWithLedgers(ledgers),
+		ledgers:    ledgers,
+		stock:      stock.New(quotes),
+		todo:       todo.New(),
+		events:     events.New(),
+		diary:      diary.New(),
+		notes:      notes.New(),
+		settings:   settings.New(),
+		backups:    backup.New(),
+	}
+	if store != nil {
+		m.configStore = store
 	}
 	m.stock.SetLadderExporter(openLadderDocument)
 	// pickDirectory is the platform's directory chooser. Tests replace it, so a
