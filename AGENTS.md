@@ -136,6 +136,21 @@ go test ./... -count=1
 
 验证通过后按 `docs/release.md` 构建与发布。
 
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues（`ddd-online/Transactions-Viva`），用 `gh` CLI 读写。见 `docs/agents/issue-tracker.md`。
+
+### Triage labels
+
+五个 triage 角色用同名标签：`needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`。
+见 `docs/agents/triage-labels.md`。
+
+### Domain docs
+
+单上下文：根目录的 `GLOSSARY.md` 加 `docs/adr/`。见 `docs/agents/domain.md`。
+
 ## 参考
 
 - Viva 框架：`D:\github\viva`，版本以 `go.mod` 为准，只读。
