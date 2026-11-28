@@ -299,7 +299,7 @@ func rebuildStockTrades(ctx context.Context, tx *sql.Tx, accountID string) error
 		position := existingPositions[i]
 		position.Quantity = 0
 		position.TotalCostCents = 0
-		position.RealizedPnlCents = 0
+		position.SellRealizedPnlCents = 0
 		positions[position.StockCode] = &position
 	}
 
@@ -414,8 +414,8 @@ func rebuildStockTrades(ctx context.Context, tx *sql.Tx, accountID string) error
 		for _, index := range order.indexes {
 			trade := &trades[index]
 			var realized any
-			if trade.RealizedPnl != nil {
-				realized = *trade.RealizedPnl
+			if trade.SellRealizedPnlCents != nil {
+				realized = *trade.SellRealizedPnlCents
 			}
 			if _, err := tx.ExecContext(ctx,
 				"UPDATE stock_trade SET round_id = ?, realized_pnl_cents = ? WHERE id = ?",
@@ -468,7 +468,7 @@ func rebuildStockTrades(ctx context.Context, tx *sql.Tx, accountID string) error
 			position.StockName = current.stockName
 		}
 		trade.RoundID = ""
-		trade.RealizedPnl = nil
+		trade.SellRealizedPnlCents = nil
 		if domain.IsBuy(trade.TradeType) {
 			if _, ok := cycleIndexes[trade.StockCode]; !ok {
 				cycleOpenedAt[trade.StockCode] = trade.TradeTime
@@ -486,13 +486,13 @@ func rebuildStockTrades(ctx context.Context, tx *sql.Tx, accountID string) error
 			return invalidf("卖出数量超过持仓（当前 %d 股）", position.Quantity)
 		}
 		costBasis := domain.CostBasisOf(position.TotalCostCents, trade.Shares, position.Quantity)
-		realized := trade.AmountCents - trade.FeeCents - costBasis
-		trade.RealizedPnl = &realized
+		realized := domain.SellRealizedCents(position.TotalCostCents, trade.Shares, position.Quantity, trade.AmountCents, trade.FeeCents)
+		trade.SellRealizedPnlCents = &realized
 		current.netPnl += realized
 		cycleIndexes[trade.StockCode] = append(cycleIndexes[trade.StockCode], index)
 		position.Quantity -= trade.Shares
 		position.TotalCostCents -= costBasis
-		position.RealizedPnlCents += realized
+		position.SellRealizedPnlCents += realized
 		if position.Quantity == 0 {
 			position.TotalCostCents = 0
 		}
@@ -570,7 +570,7 @@ func loadStockPositionsTx(ctx context.Context, tx *sql.Tx, accountID string) ([]
 	for rows.Next() {
 		var position domain.StockPosition
 		if err := rows.Scan(&position.ID, &position.AccountID, &position.StockCode, &position.StockName,
-			&position.Quantity, &position.TotalCostCents, &position.RealizedPnlCents,
+			&position.Quantity, &position.TotalCostCents, &position.SellRealizedPnlCents,
 			&position.Review, &position.Tag, &position.CreatedAt, &position.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("读取持仓失败：%w", err)
 		}

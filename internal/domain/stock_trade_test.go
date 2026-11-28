@@ -35,7 +35,7 @@ func TestCurrentRoundTrades(t *testing.T) {
 	}
 }
 
-func TestRoundFlowAndSettledPnl(t *testing.T) {
+func TestRoundFlowAndSettledRoundPnl(t *testing.T) {
 	trades := []StockTrade{
 		trade("1", TradeOpen, 10_000, 5),
 		trade("2", TradeAdd, 20_000, 10),
@@ -46,7 +46,7 @@ func TestRoundFlowAndSettledPnl(t *testing.T) {
 	if flow.BuyCost != 30_015 || flow.CashFlow != -15_020 {
 		t.Fatalf("round flow = %+v", flow)
 	}
-	if got := SettledPnl(trades); got != 4_975 {
+	if got := SettledRoundPnl(trades); got != 4_975 {
 		t.Fatalf("settled pnl = %d", got)
 	}
 	buyCost, sellNet, pnl, rate := RoundPnl(trades)
@@ -102,5 +102,36 @@ func TestQuoteChangePercent(t *testing.T) {
 	}
 	if value := QuoteChangePercent(11_000, 0); value != nil {
 		t.Fatalf("zero prev close = %v", value)
+	}
+}
+
+// TestSettledRoundPnlIgnoresAnOpenReduction pins the two P&L concepts: a
+// reduction that has not closed the round contributes nothing to the settled
+// total, while the round's own current P&L already counts its proceeds.
+func TestSettledRoundPnlIgnoresAnOpenReduction(t *testing.T) {
+	trades := []StockTrade{
+		{TradeType: TradeOpen, Shares: 100, AmountCents: 100000, FeeCents: 10},
+		{TradeType: TradeReduce, Shares: 40, AmountCents: 48000, FeeCents: 5},
+	}
+	if got := SettledRoundPnl(trades); got != 0 {
+		t.Fatalf("settled pnl = %d, want 0 while the round is open", got)
+	}
+	// The per-sale concept already counts this reduction: net proceeds minus
+	// the 40 shares' share of the 100010 cost.
+	if got := SellRealizedCents(100010, 40, 100, 48000, 5); got != 7991 {
+		t.Fatalf("sell realized = %d, want 7991", got)
+	}
+}
+
+func TestSettledRoundPnlDoesNotDependOnOrder(t *testing.T) {
+	open := StockTrade{RoundID: "closed", TradeType: TradeOpen, AmountCents: 100000, FeeCents: 10}
+	close := StockTrade{RoundID: "closed", TradeType: TradeClose, AmountCents: 120000, FeeCents: 5}
+	unclosed := StockTrade{RoundID: "open", TradeType: TradeOpen, AmountCents: 50000, FeeCents: 5}
+
+	if got := SettledRoundPnl([]StockTrade{open, unclosed, close}); got != 19985 {
+		t.Fatalf("forward settled = %d, want 19985", got)
+	}
+	if got := SettledRoundPnl([]StockTrade{close, unclosed, open}); got != 19985 {
+		t.Fatalf("reverse settled = %d, want 19985", got)
 	}
 }

@@ -37,7 +37,7 @@ func loadStockPositionsDB(ctx context.Context, db *sql.DB, accountID string) ([]
 	for rows.Next() {
 		var position domain.StockPosition
 		if err := rows.Scan(&position.ID, &position.AccountID, &position.StockCode, &position.StockName,
-			&position.Quantity, &position.TotalCostCents, &position.RealizedPnlCents,
+			&position.Quantity, &position.TotalCostCents, &position.SellRealizedPnlCents,
 			&position.Review, &position.Tag, &position.CreatedAt, &position.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("读取持仓失败：%w", err)
 		}

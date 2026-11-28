@@ -47,6 +47,31 @@ func TestStockStatisticsCumulativeAndGrouped(t *testing.T) {
 	if last.TotalPnl != -2_050 || last.WinCount != 1 || last.LossCount != 1 || last.TieCount != 0 {
 		t.Fatalf("last point = %+v", last)
 	}
+	// The total is the settled-round concept: each closed round's net proceeds
+	// minus its cost, summed.
+	trades, err := workspace.StockTrades(ctx, account.ID)
+	if err != nil {
+		t.Fatalf("StockTrades: %v", err)
+	}
+	byRound := map[string][]domain.StockTrade{}
+	for _, trade := range trades {
+		byRound[trade.RoundID] = append(byRound[trade.RoundID], trade)
+	}
+	var settled int64
+	for _, roundTrades := range byRound {
+		var buyCost, sellNet int64
+		for _, trade := range roundTrades {
+			if domain.IsBuy(trade.TradeType) {
+				buyCost += trade.AmountCents + trade.FeeCents
+			} else if domain.IsSell(trade.TradeType) {
+				sellNet += trade.AmountCents - trade.FeeCents
+			}
+		}
+		settled += sellNet - buyCost
+	}
+	if settled != -2_050 || settled != last.TotalPnl {
+		t.Fatalf("settled rounds = %d, statistics total = %d, want -2050", settled, last.TotalPnl)
+	}
 	if last.WinRate != 50 || last.AvgWin != 8_970 || last.AvgLoss != 11_020 {
 		t.Fatalf("averages = %+v", last)
 	}
@@ -153,5 +178,39 @@ func TestStockLadderCache(t *testing.T) {
 	quotes, err := workspace.StockLimitQuotes(ctx, "2026-01-05")
 	if err != nil || quotes["600000"].OpenPct == nil || *quotes["600000"].OpenPct != 6 {
 		t.Fatalf("quotes = %+v err=%v", quotes, err)
+	}
+}
+
+func TestStockStatisticsIgnoresAnOpenRound(t *testing.T) {
+	workspace := testWorkspace(t)
+	ctx := context.Background()
+	account := stockTestAccount(t, workspace)
+	seedStockCash(t, workspace, account.ID, 200_000)
+	closeStockRound(t, workspace, account.ID, "000001", "平安银行", 5_000, 6_000)
+
+	// Open two lots and reduce one, without a close: the round is still open, so
+	// neither the round count nor the settled total may move.
+	for _, request := range []repository.StockOrderRequest{
+		{AccountID: account.ID, StockCode: "000001", StockName: "平安银行", TradeType: domain.TradeOpen,
+			Fills: []repository.StockFill{{PriceMilli: 5_000, Lots: 2}}},
+		{AccountID: account.ID, StockCode: "000001", StockName: "平安银行", TradeType: domain.TradeReduce,
+			Fills: []repository.StockFill{{PriceMilli: 6_000, Lots: 1}}},
+	} {
+		if _, err := workspace.CreateStockOrder(ctx, request); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	stats, err := workspace.StockStatistics(ctx, domain.StockStatisticsQuery{
+		AccountID: account.ID, Strategy: domain.StockStatisticsCumulative, GroupSize: 5,
+	})
+	if err != nil {
+		t.Fatalf("StockStatistics: %v", err)
+	}
+	if stats.RoundCount != 1 || len(stats.Points) != 1 {
+		t.Fatalf("stats = %+v, want only the closed round", stats)
+	}
+	if got := stats.Points[0].TotalPnl; got != 8970 {
+		t.Fatalf("settled total = %d, want 8970 from the closed round only", got)
 	}
 }

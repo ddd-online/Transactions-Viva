@@ -46,7 +46,7 @@ func TestCreateStockOrderBuyCloseAndRound(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateStockOrder close: %v", err)
 	}
-	if len(trades) != 1 || trades[0].RealizedPnl == nil || *trades[0].RealizedPnl != 8_968 {
+	if len(trades) != 1 || trades[0].SellRealizedPnlCents == nil || *trades[0].SellRealizedPnlCents != 8_968 {
 		t.Fatalf("close trades = %+v", trades)
 	}
 	summary, _ = workspace.StockAccountSummary(ctx, account.ID)

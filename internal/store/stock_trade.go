@@ -151,16 +151,16 @@ func (w *Workspace) CreateStockOrder(ctx context.Context, request repository.Sto
 			}
 			if trade.Shares == 0 {
 				zero := int64(0)
-				trade.RealizedPnl = &zero
+				trade.SellRealizedPnlCents = &zero
 				continue
 			}
 			costBasis := domain.CostBasisOf(position.TotalCostCents, trade.Shares, position.Quantity)
-			realized := trade.AmountCents - trade.FeeCents - costBasis
-			trade.RealizedPnl = &realized
+			realized := domain.SellRealizedCents(position.TotalCostCents, trade.Shares, position.Quantity, trade.AmountCents, trade.FeeCents)
+			trade.SellRealizedPnlCents = &realized
 			realizedTotal += realized
 			position.Quantity -= trade.Shares
 			position.TotalCostCents -= costBasis
-			position.RealizedPnlCents += realized
+			position.SellRealizedPnlCents += realized
 			if position.Quantity == 0 {
 				position.TotalCostCents = 0
 			}
@@ -389,7 +389,7 @@ func getOrCreateStockPositionTx(ctx context.Context, tx *sql.Tx, accountID, stoc
 			"review, tag, created_at, updated_at FROM stock_position WHERE account_id = ? AND stock_code = ?",
 		accountID, stockCode).Scan(&position.ID, &position.AccountID, &position.StockCode,
 		&position.StockName, &position.Quantity, &position.TotalCostCents,
-		&position.RealizedPnlCents, &position.Review, &position.Tag,
+		&position.SellRealizedPnlCents, &position.Review, &position.Tag,
 		&position.CreatedAt, &position.UpdatedAt)
 	if err == nil {
 		return position, nil
@@ -417,7 +417,7 @@ func updateStockPositionTx(ctx context.Context, tx *sql.Tx, position domain.Stoc
 		"UPDATE stock_position SET stock_name = ?, quantity = ?, total_cost_cents = ?, "+
 			"realized_pnl_cents = ?, review = ?, tag = ?, updated_at = ? WHERE id = ?",
 		position.StockName, position.Quantity, position.TotalCostCents,
-		position.RealizedPnlCents, position.Review, position.Tag, nowUnix(), position.ID); err != nil {
+		position.SellRealizedPnlCents, position.Review, position.Tag, nowUnix(), position.ID); err != nil {
 		return fmt.Errorf("更新持仓失败：%w", err)
 	}
 	return nil
@@ -515,8 +515,8 @@ func insertStockTradeTx(ctx context.Context, tx *sql.Tx, trade domain.StockTrade
 		roundTransfer = trade.RoundFee.TransferFeeRate
 	}
 	var realized any
-	if trade.RealizedPnl != nil {
-		realized = *trade.RealizedPnl
+	if trade.SellRealizedPnlCents != nil {
+		realized = *trade.SellRealizedPnlCents
 	}
 	if _, err := tx.ExecContext(ctx,
 		"INSERT INTO stock_trade ("+stockTradeColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -546,7 +546,7 @@ func scanStockTrade(scanner interface{ Scan(...any) error }) (domain.StockTrade,
 	}
 	if realized.Valid {
 		value := realized.Int64
-		trade.RealizedPnl = &value
+		trade.SellRealizedPnlCents = &value
 	}
 	if roundCommission.Valid && roundMin.Valid && roundStamp.Valid && roundTransfer.Valid {
 		trade.RoundFee = &domain.RoundFee{

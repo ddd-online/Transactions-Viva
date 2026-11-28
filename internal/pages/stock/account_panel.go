@@ -182,8 +182,8 @@ func (p *accountPanel) metrics(c ui.C, overview domain.StockOverview) {
 	}{
 		{"本金", money(overview.Principal), nil},
 		{"持仓市值", money(overview.PositionMarketValue), nil},
-		{"浮动盈亏", money(overview.UnrealizedPnl), &overview.UnrealizedPnl},
-		{"已实现盈亏", money(overview.RealizedPnl), &overview.RealizedPnl},
+		{"浮动盈亏", money(overview.UnrealizedPnlCents), &overview.UnrealizedPnlCents},
+		{"已实现盈亏", money(overview.SettledRoundPnlCents), &overview.SettledRoundPnlCents},
 		{"累计支取", money(overview.WithdrawnTotal), nil},
 		{"利息归本", money(overview.InterestTotal), nil},
 		{"可用现金", money(overview.AvailableCash), nil},
@@ -278,9 +278,11 @@ func (p *accountPanel) overview() domain.StockOverview {
 	for _, trade := range p.trades {
 		byCode[trade.StockCode] = append(byCode[trade.StockCode], trade)
 	}
-	var realizedPnl int64
+	// 已实现盈亏 is the settled-round total: an open round's reduction is not
+	// counted until a close settles the round.
+	var settledPnl int64
 	for _, trades := range byCode {
-		realizedPnl += domain.SettledPnl(trades)
+		settledPnl += domain.SettledRoundPnl(trades)
 	}
 	held := heldPositions(p.positions, byCode)
 	var marketValue, unrealized, quoteFailed int64
@@ -304,14 +306,14 @@ func (p *accountPanel) overview() domain.StockOverview {
 	overview := domain.StockOverview{
 		Principal: p.summary.Principal, AvailableCash: p.summary.AvailableCash,
 		PositionMarketValue: marketValue, WithdrawnTotal: p.summary.WithdrawnTotal,
-		InterestTotal: p.summary.InterestTotal, RealizedPnl: realizedPnl,
-		UnrealizedPnl: unrealized, QuoteFailedCount: int(quoteFailed),
+		InterestTotal: p.summary.InterestTotal, SettledRoundPnlCents: settledPnl,
+		UnrealizedPnlCents: unrealized, QuoteFailedCount: int(quoteFailed),
 	}
 	overview.TotalAssets = overview.AvailableCash + marketValue
 	if overview.Principal > 0 {
-		overview.TotalPnlPercent = domain.PercentOf(realizedPnl+unrealized, overview.Principal)
+		overview.TotalPnlPercent = domain.PercentOf(settledPnl+unrealized, overview.Principal)
 	}
-	base := overview.Principal + realizedPnl + overview.InterestTotal - overview.WithdrawnTotal
+	base := overview.Principal + settledPnl + overview.InterestTotal - overview.WithdrawnTotal
 	if base > 0 {
 		invested := base - overview.AvailableCash
 		if invested < 0 {

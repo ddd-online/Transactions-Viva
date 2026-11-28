@@ -83,16 +83,16 @@ type StockAccountSummary struct {
 
 // StockOverview 是账户页的总览，含行情相关字段。
 type StockOverview struct {
-	Principal           int64
-	AvailableCash       int64
-	PositionMarketValue int64
-	WithdrawnTotal      int64
-	InterestTotal       int64
-	TotalAssets         int64
-	RealizedPnl         int64
-	UnrealizedPnl       int64
-	QuoteFailedCount    int
-	TotalPnlPercent     float64
+	Principal            int64
+	AvailableCash        int64
+	PositionMarketValue  int64
+	WithdrawnTotal       int64
+	InterestTotal        int64
+	TotalAssets          int64
+	SettledRoundPnlCents int64
+	UnrealizedPnlCents   int64
+	QuoteFailedCount     int
+	TotalPnlPercent      float64
 	// PositionRatio 为 nil 表示分母 ≤ 0，界面显示「—」。
 	PositionRatio *float64
 }

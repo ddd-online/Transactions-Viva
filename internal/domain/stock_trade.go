@@ -30,27 +30,28 @@ type StockTrade struct {
 	Commission  int64
 	StampDuty   int64
 	TransferFee int64
-	// RealizedPnl 只有卖出非空。
-	RealizedPnl *int64
-	TradeTime   int64
-	RoundFee    *RoundFee
-	Remark      string
-	CreatedAt   int64
+	// SellRealizedPnlCents 只有卖出非空：按卖出份额结转的成本算出的已实现盈亏，
+	// 与已清仓轮次的盈亏（SettledRoundPnl）是两个口径。
+	SellRealizedPnlCents *int64
+	TradeTime            int64
+	RoundFee             *RoundFee
+	Remark               string
+	CreatedAt            int64
 }
 
-// StockPosition 是持仓表的一行。数量、成本、已实现盈亏是派生值。
+// StockPosition 是持仓表的一行。数量、成本与卖出已实现盈亏是派生值。
 type StockPosition struct {
-	ID               string
-	AccountID        string
-	StockCode        string
-	StockName        string
-	Quantity         int
-	TotalCostCents   int64
-	RealizedPnlCents int64
-	Review           string
-	Tag              string
-	CreatedAt        int64
-	UpdatedAt        int64
+	ID                   string
+	AccountID            string
+	StockCode            string
+	StockName            string
+	Quantity             int
+	TotalCostCents       int64
+	SellRealizedPnlCents int64
+	Review               string
+	Tag                  string
+	CreatedAt            int64
+	UpdatedAt            int64
 }
 
 // StockPositionView 是持仓页的一行：持仓 + 本轮派生 + 行情（可选）。
@@ -253,24 +254,47 @@ func RoundFlowOf(trades []StockTrade) RoundFlow {
 	return flow
 }
 
-// SettledPnl 是已清仓轮次的盈亏合计；未清仓轮次不计。
-func SettledPnl(trades []StockTrade) int64 {
-	var total, buyCost, sellNet int64
+// SettledRoundPnl 是已清仓轮次的盈亏合计；未清仓轮次不计。它按 RoundID
+// 分组，所以输入次序不影响结果。它与卖出时按份额结转的 SellRealizedPnlCents
+// 是两个口径，调用方按需要选择。
+func SettledRoundPnl(trades []StockTrade) int64 {
+	type roundTotals struct {
+		buyCost, sellNet int64
+		closed           bool
+	}
+	byRound := make(map[string]*roundTotals)
+	order := make([]string, 0, len(trades))
 	for _, trade := range trades {
+		totals := byRound[trade.RoundID]
+		if totals == nil {
+			totals = &roundTotals{}
+			byRound[trade.RoundID] = totals
+			order = append(order, trade.RoundID)
+		}
 		switch trade.TradeType {
 		case TradeOpen, TradeAdd:
-			buyCost += trade.AmountCents + trade.FeeCents
+			totals.buyCost += trade.AmountCents + trade.FeeCents
 		case TradeReduce, TradeClose:
-			sellNet += trade.AmountCents - trade.FeeCents
-		default:
-			continue
+			totals.sellNet += trade.AmountCents - trade.FeeCents
 		}
 		if trade.TradeType == TradeClose {
-			total += sellNet - buyCost
-			buyCost, sellNet = 0, 0
+			totals.closed = true
+		}
+	}
+	var total int64
+	for _, id := range order {
+		totals := byRound[id]
+		if totals.closed {
+			total += totals.sellNet - totals.buyCost
 		}
 	}
 	return total
+}
+
+// SellRealizedCents 是一笔卖出的已实现盈亏：卖出净额减去按份额结转的成本。
+// 它与已清仓轮次的 SettledRoundPnl 是两个口径。
+func SellRealizedCents(totalCostCents int64, shares, quantity int, amountCents, feeCents int64) int64 {
+	return amountCents - feeCents - CostBasisOf(totalCostCents, shares, quantity)
 }
 
 // CostBasisOf 是减仓时按剩余总成本的比例结转成本（四舍五入到分）。

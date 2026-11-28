@@ -45,7 +45,8 @@ func (w *Workspace) StockStatistics(ctx context.Context, query domain.StockStati
 	settlements := make([]domain.StockSettlement, 0, len(rounds))
 	for _, round := range rounds {
 		roundTrades := byRound[round.ID]
-		_, _, pnl, rate := domain.RoundPnl(roundTrades)
+		pnl := domain.SettledRoundPnl(roundTrades)
+		_, _, _, rate := domain.RoundPnl(roundTrades)
 		name := names[round.StockCode]
 		if name == "" {
 			name = round.StockCode
