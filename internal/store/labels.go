@@ -9,13 +9,10 @@ import (
 	"transactions/internal/repository"
 )
 
-// Labels returns the ledger's categories and tags plus their record counts. All
-// four pieces are separate queries so the page does not do an N+1 walk.
+// Labels returns the ledger's categories and tags, without usage counts. Only
+// the 标签 page asks for counts, through LabelCounts.
 func (w *Workspace) Labels(ctx context.Context, ledgerID string) (repository.LabelSnapshot, error) {
-	snapshot := repository.LabelSnapshot{
-		CategoryCounts: map[string]int{},
-		TagCounts:      map[string]int{},
-	}
+	var snapshot repository.LabelSnapshot
 	if strings.TrimSpace(ledgerID) == "" {
 		return snapshot, invalidf("没有指定账本")
 	}
@@ -64,34 +61,68 @@ func (w *Workspace) Labels(ctx context.Context, ledgerID string) (repository.Lab
 	}
 	tagRows.Close()
 
-	if err := loadCounts(ctx, db,
-		"SELECT category, COUNT(*) FROM transaction_record WHERE ledger_id = ? GROUP BY category",
-		ledgerID, snapshot.CategoryCounts); err != nil {
-		return snapshot, err
-	}
-	if err := loadCounts(ctx, db,
-		"SELECT tag, COUNT(*) FROM transaction_record_tag WHERE ledger_id = ? GROUP BY tag",
-		ledgerID, snapshot.TagCounts); err != nil {
-		return snapshot, err
-	}
 	return snapshot, nil
 }
 
-func loadCounts(ctx context.Context, db *sql.DB, query, ledgerID string, into map[string]int) error {
-	rows, err := db.QueryContext(ctx, query, ledgerID)
+// LabelCounts returns the ledger's tag usage keyed by the real identity:
+// categories by (name, type), tags by (name, category, type). Same-named
+// categories across types and tags across categories therefore stay apart.
+func (w *Workspace) LabelCounts(ctx context.Context, ledgerID string) (repository.LabelCounts, error) {
+	counts := repository.LabelCounts{
+		Categories: map[domain.CategoryIdentity]int{},
+		Tags:       map[domain.TagIdentity]int{},
+	}
+	if strings.TrimSpace(ledgerID) == "" {
+		return counts, invalidf("没有指定账本")
+	}
+	db, err := w.dbHandle()
 	if err != nil {
-		return err
+		return counts, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var name string
+
+	categoryRows, err := db.QueryContext(ctx,
+		"SELECT category, transaction_type, COUNT(*) FROM transaction_record "+
+			"WHERE ledger_id = ? GROUP BY category, transaction_type", ledgerID)
+	if err != nil {
+		return counts, err
+	}
+	for categoryRows.Next() {
+		var category, transactionType string
 		var count int
-		if err := rows.Scan(&name, &count); err != nil {
-			return err
+		if err := categoryRows.Scan(&category, &transactionType, &count); err != nil {
+			categoryRows.Close()
+			return counts, err
 		}
-		into[name] = count
+		counts.Categories[domain.CategoryIdentity{Name: category, Kind: domain.TransactionKind(transactionType)}] = count
 	}
-	return rows.Err()
+	if err := categoryRows.Err(); err != nil {
+		categoryRows.Close()
+		return counts, err
+	}
+	categoryRows.Close()
+
+	tagRows, err := db.QueryContext(ctx,
+		"SELECT t.tag, r.category, r.transaction_type, COUNT(*) FROM transaction_record_tag t "+
+			"JOIN transaction_record r ON r.transaction_id = t.transaction_id "+
+			"WHERE t.ledger_id = ? GROUP BY t.tag, r.category, r.transaction_type", ledgerID)
+	if err != nil {
+		return counts, err
+	}
+	for tagRows.Next() {
+		var tag, category, transactionType string
+		var count int
+		if err := tagRows.Scan(&tag, &category, &transactionType, &count); err != nil {
+			tagRows.Close()
+			return counts, err
+		}
+		counts.Tags[domain.TagIdentity{Name: tag, Category: category, Kind: domain.TransactionKind(transactionType)}] = count
+	}
+	if err := tagRows.Err(); err != nil {
+		tagRows.Close()
+		return counts, err
+	}
+	tagRows.Close()
+	return counts, nil
 }
 
 // CreateCategory appends a category with the next sort order.

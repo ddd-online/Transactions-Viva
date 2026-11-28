@@ -1,7 +1,9 @@
 package tags
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/ui"
@@ -295,4 +297,82 @@ func hasHit(driver *app.Driver, name string) bool {
 		}
 	}
 	return false
+}
+
+// TestCountsUseRealIdentity: the page shows one count per (category, type) and
+// per (tag, category, type), not one merged count per name.
+func TestCountsUseRealIdentity(t *testing.T) {
+	m, fixture := newTestModel(t)
+	ctx := context.Background()
+	ledger := fixture.Home.ID
+
+	for _, category := range []struct{ name, kind string }{
+		{"同名分类", "expense"},
+		{"同名分类", "income"},
+		{"另一分类", "expense"},
+	} {
+		if err := fixture.Workspace.CreateCategory(ctx, ledger, category.name, category.kind); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, key := range []string{"同名分类:expense", "同名分类:income", "另一分类:expense"} {
+		if err := fixture.Workspace.CreateTag(ctx, ledger, "同名标签", key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	at := time.Date(2026, 11, 20, 12, 0, 0, 0, time.Local).Unix()
+	for _, record := range []struct{ id, kind, category string }{
+		{"page-expense-same", "expense", "同名分类"},
+		{"page-income-same", "income", "同名分类"},
+		{"page-expense-other", "expense", "另一分类"},
+	} {
+		if _, err := fixture.Workspace.CreateRecord(ctx, domain.TransactionRecord{
+			TransactionID: record.id, LedgerID: ledger, AmountCents: 100,
+			TransactionType: record.kind, Category: record.category, TransactionAt: at,
+		}, []string{"同名标签"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	m.Reload()
+	countOf := func(items []category, name string) int {
+		for _, item := range items {
+			if item.name == name {
+				return item.count
+			}
+		}
+		return -1
+	}
+	if got := countOf(m.categories[kindExpense], "同名分类"); got != 1 {
+		t.Fatalf("expense 同名分类 count = %d, want 1", got)
+	}
+	if got := countOf(m.categories[kindIncome], "同名分类"); got != 1 {
+		t.Fatalf("income 同名分类 count = %d, want 1", got)
+	}
+
+	selectCategory(t, m, "同名分类")
+	if got := tagCount(m.currentTags(), "同名标签"); got != 1 {
+		t.Fatalf("expense tag count = %d, want 1", got)
+	}
+	m.selectKind(kindIncome)
+	selectCategory(t, m, "同名分类")
+	if got := tagCount(m.currentTags(), "同名标签"); got != 1 {
+		t.Fatalf("income tag count = %d, want 1", got)
+	}
+
+	// The same tag name under another category is a third identity.
+	m.selectKind(kindExpense)
+	selectCategory(t, m, "另一分类")
+	if got := tagCount(m.currentTags(), "同名标签"); got != 1 {
+		t.Fatalf("other-category tag count = %d, want 1", got)
+	}
+}
+
+func tagCount(tags []tag, name string) int {
+	for _, item := range tags {
+		if item.name == name {
+			return item.count
+		}
+	}
+	return -1
 }

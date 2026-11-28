@@ -76,10 +76,11 @@ const (
 )
 
 // Repository is the workspace data the 标签 screen reads and writes: the
-// ledger's categories and tags with their counts, and the add / delete /
-// reorder commands of both.
+// ledger's categories and tags, the usage counts (only this page asks for
+// them), and the add / delete / reorder commands of both.
 type Repository interface {
 	Labels(ctx context.Context, ledgerID string) (repository.LabelSnapshot, error)
+	LabelCounts(ctx context.Context, ledgerID string) (repository.LabelCounts, error)
 	CreateCategory(ctx context.Context, ledgerID, name, transactionType string) error
 	DeleteCategory(ctx context.Context, ledgerID, name, transactionType string) error
 	ReorderCategories(ctx context.Context, ledgerID, transactionType string, names []string) error
@@ -187,13 +188,20 @@ func (m *Model) Reload() {
 		m.toaster.Show("读取分类标签失败："+err.Error(), "", ui.ToastError)
 		return
 	}
+	counts := repository.LabelCounts{Categories: map[domain.CategoryIdentity]int{}, Tags: map[domain.TagIdentity]int{}}
+	if loaded, err := m.repo.LabelCounts(context.Background(), active); err == nil {
+		counts = loaded
+	} else {
+		m.toaster.Show("读取标签用量失败："+err.Error(), "", ui.ToastError)
+	}
 	for _, one := range snapshot.Categories {
 		k, ok := kindOf(one.TransactionType)
 		if !ok {
 			continue
 		}
 		m.categories[k] = append(m.categories[k], category{
-			id: m.takeID(), name: one.Name, count: snapshot.CategoryCounts[one.Name],
+			id: m.takeID(), name: one.Name,
+			count: counts.Categories[domain.CategoryIdentity{Name: one.Name, Kind: domain.TransactionKind(one.TransactionType)}],
 		})
 	}
 	for _, one := range snapshot.Tags {
@@ -209,7 +217,8 @@ func (m *Model) Reload() {
 			m.tags[k][name] = []tag{}
 		}
 		m.tags[k][name] = append(m.tags[k][name], tag{
-			id: m.takeID(), name: one.Name, count: snapshot.TagCounts[one.Name],
+			id: m.takeID(), name: one.Name,
+			count: counts.Tags[domain.TagIdentity{Name: one.Name, Category: name, Kind: transactionKind}],
 		})
 	}
 	if m.selected != "" && !m.categoryExists(m.selected) {

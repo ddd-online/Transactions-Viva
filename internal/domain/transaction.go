@@ -95,6 +95,21 @@ func TransactionKindForLabel(label string) TransactionKind {
 	return KindExpense
 }
 
+// CategoryIdentity 是分类的真实身份：名称 + 类型。同一名称在不同类型下是
+// 两个分类。
+type CategoryIdentity struct {
+	Name string
+	Kind TransactionKind
+}
+
+// TagIdentity 是标签的真实身份：名称 + 所属分类 + 类型。同一名称在不同分类
+// 或类型下是不同标签。
+type TagIdentity struct {
+	Name     string
+	Category string
+	Kind     TransactionKind
+}
+
 // LabelKey builds the persisted key a tag's category and type share:
 // "分类名:类型". The category's own key row is the same shape.
 func LabelKey(name string, kind TransactionKind) string {

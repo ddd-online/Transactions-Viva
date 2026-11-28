@@ -112,11 +112,15 @@ type ChartPieResult struct {
 	FilteredTotal   int64
 }
 
-// LabelSnapshot is one ledger's categories and tags with the record counts the
-// 标签 page and the composer/template forms need.
+// LabelSnapshot 是一个账本的分类与标签列表；它不包含用量计数。
 type LabelSnapshot struct {
-	Categories     []domain.Category
-	Tags           []domain.Tag
-	CategoryCounts map[string]int
-	TagCounts      map[string]int
+	Categories []domain.Category
+	Tags       []domain.Tag
+}
+
+// LabelCounts 是一个账本的标签用量，按真实身份做键：分类是（名称, 类型），
+// 标签是（名称, 分类, 类型）。只有 标签 页请求它。
+type LabelCounts struct {
+	Categories map[domain.CategoryIdentity]int
+	Tags       map[domain.TagIdentity]int
 }
