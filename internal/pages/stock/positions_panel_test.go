@@ -38,7 +38,7 @@ func TestPositionsPanelRendersAndSaves(t *testing.T) {
 
 	accounts := newAccountStore()
 	accounts.reset([]domain.StockAccount{account})
-	panel := newPositionsPanel(accounts, nil)
+	panel := newPositionsPanel(accounts, newQuoteFeed(nil))
 	panel.toaster = &ui.Toaster{}
 	panel.setRepository(fixture.Workspace)
 
@@ -144,7 +144,7 @@ func TestTradeDialogGrowsWithItsForm(t *testing.T) {
 	}
 	accounts := newAccountStore()
 	accounts.reset([]domain.StockAccount{account})
-	panel := newPositionsPanel(accounts, nil)
+	panel := newPositionsPanel(accounts, newQuoteFeed(nil))
 	panel.toaster = &ui.Toaster{}
 	panel.setRepository(fixture.Workspace)
 	driver := positionsTestDriverSize(t, panel, 1413, 969)

@@ -2,7 +2,6 @@ package stock
 
 import (
 	"context"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -16,18 +15,7 @@ import (
 	"transactions/internal/components/typography"
 	"transactions/internal/domain"
 	"transactions/internal/icons"
-	"transactions/internal/stockquote"
 )
-
-type quoteRequest struct {
-	Key   string
-	Codes string
-}
-
-type quoteResult struct {
-	Quotes map[string]domain.StockQuote
-	Failed bool
-}
 
 type amountAction uint8
 
@@ -56,7 +44,7 @@ type accountPanel struct {
 	// PageDown move it, so the rows below the fold are reachable without a pointer.
 	pageScroll layout.PageScroll
 	accounts   *accountStore
-	quotes     stockquote.Fetcher
+	feed       *quoteFeed
 	repo       accountRepository
 	onChange   func()
 
@@ -68,12 +56,6 @@ type accountPanel struct {
 	page     int
 	pageSize int
 
-	quoteEffect *ui.EffectState[quoteResult, quoteRequest]
-	quoteKey    string
-	quoteSerial int
-	quoteMap    map[string]domain.StockQuote
-	quoteFailed bool
-
 	errorMessage string
 	amountOpen   bool
 	amountKind   amountAction
@@ -83,31 +65,8 @@ type accountPanel struct {
 	toaster *ui.Toaster
 }
 
-func newAccountPanel(accounts *accountStore, quotes stockquote.Fetcher) *accountPanel {
-	p := &accountPanel{
-		accounts: accounts,
-		quotes:   quotes,
-		page:     1,
-		pageSize: 10,
-		quoteMap: map[string]domain.StockQuote{},
-	}
-	p.quoteEffect = ui.NewEffectKeyed(func(ctx context.Context, request quoteRequest) (quoteResult, error) {
-		result := quoteResult{Quotes: map[string]domain.StockQuote{}}
-		if p.quotes == nil {
-			return result, nil
-		}
-		codes := strings.Split(request.Codes, ",")
-		if len(codes) == 0 || (len(codes) == 1 && codes[0] == "") {
-			return result, nil
-		}
-		quotes, err := p.quotes.Quotes(ctx, codes)
-		if quotes != nil {
-			result.Quotes = quotes
-		}
-		result.Failed = err != nil
-		return result, nil
-	}).Sequential()
-	return p
+func newAccountPanel(accounts *accountStore, feed *quoteFeed) *accountPanel {
+	return &accountPanel{accounts: accounts, feed: feed, page: 1, pageSize: 10}
 }
 
 func (p *accountPanel) setRepository(repo accountRepository) {
@@ -125,11 +84,9 @@ func (p *accountPanel) active() string {
 }
 
 // Reload rereads the active account's cash summary, positions, trades and fund
-// page. The quote request is invalidated so the next paint asks again.
+// page. The section invalidates the quote feed once for the whole section.
 func (p *accountPanel) Reload() {
 	p.errorMessage = ""
-	p.quoteKey = ""
-	p.quoteSerial++
 	if p.repo == nil || p.active() == "" {
 		p.summary = domain.StockAccountSummary{}
 		p.positions, p.trades = nil, nil
@@ -172,7 +129,6 @@ func (p *accountPanel) View(c ui.C) {
 		emptyAccountPage(c)
 		return
 	}
-	p.ensureQuotes(c)
 	overview := p.overview()
 	layout.Page(c, p.toolbar, func(c ui.C) {
 		if p.errorMessage != "" {
@@ -326,12 +282,7 @@ func (p *accountPanel) overview() domain.StockOverview {
 	for _, trades := range byCode {
 		realizedPnl += domain.SettledPnl(trades)
 	}
-	held := make([]domain.StockPosition, 0, len(p.positions))
-	for _, position := range p.positions {
-		if position.Quantity > 0 || len(domain.CurrentRoundTrades(byCode[position.StockCode])) > 0 {
-			held = append(held, position)
-		}
-	}
+	held := heldPositions(p.positions, byCode)
 	var marketValue, unrealized, quoteFailed int64
 	for _, position := range held {
 		flow := domain.RoundFlowOf(byCode[position.StockCode])
@@ -339,7 +290,7 @@ func (p *accountPanel) overview() domain.StockOverview {
 			unrealized += flow.CashFlow
 			continue
 		}
-		quote, ok := p.quoteMap[position.StockCode]
+		quote, ok := p.feed.quote(position.StockCode)
 		value := position.TotalCostCents
 		if ok && quote.LatestPrice > 0 {
 			value = domain.AmountOf(quote.LatestPrice, int64(position.Quantity))
@@ -371,37 +322,13 @@ func (p *accountPanel) overview() domain.StockOverview {
 	return overview
 }
 
-func (p *accountPanel) ensureQuotes(c ui.C) {
+// quoteCodes are the held stocks whose latest price the account overview needs.
+func (p *accountPanel) quoteCodes() []string {
 	byCode := make(map[string][]domain.StockTrade)
 	for _, trade := range p.trades {
 		byCode[trade.StockCode] = append(byCode[trade.StockCode], trade)
 	}
-	codeSet := make(map[string]bool)
-	for _, position := range p.positions {
-		if position.Quantity > 0 || len(domain.CurrentRoundTrades(byCode[position.StockCode])) > 0 {
-			codeSet[position.StockCode] = true
-		}
-	}
-	codes := make([]string, 0, len(codeSet))
-	for code := range codeSet {
-		codes = append(codes, code)
-	}
-	sort.Strings(codes)
-	if len(codes) == 0 {
-		p.quoteKey = ""
-		p.quoteMap = map[string]domain.StockQuote{}
-		return
-	}
-	key := p.active() + "|" + strings.Join(codes, ",") + "|" + strconv.Itoa(p.quoteSerial)
-	if key == p.quoteKey {
-		return
-	}
-	ui.Effect(c, p.quoteEffect, quoteRequest{Key: key, Codes: strings.Join(codes, ",")})
-	if result, _, ok := p.quoteEffect.Take(); ok {
-		p.quoteKey = key
-		p.quoteMap = result.Quotes
-		p.quoteFailed = result.Failed
-	}
+	return heldQuoteCodes(p.positions, byCode)
 }
 
 func (p *accountPanel) openAmount(kind amountAction) {

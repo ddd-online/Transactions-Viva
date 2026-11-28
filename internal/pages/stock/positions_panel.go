@@ -3,7 +3,6 @@ package stock
 import (
 	"context"
 	"fmt"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -21,7 +20,6 @@ import (
 	"transactions/internal/domain"
 	"transactions/internal/icons"
 	"transactions/internal/repository"
-	"transactions/internal/stockquote"
 )
 
 // positionsRepository is the 持仓 screen's data seam: the account's positions,
@@ -56,7 +54,7 @@ type positionsPanel struct {
 	// PageDown move it, so the rows below the fold are reachable without a pointer.
 	pageScroll layout.PageScroll
 	accounts   *accountStore
-	quotes     stockquote.Fetcher
+	feed       *quoteFeed
 	repo       positionsRepository
 	// onChange is set by stock.Model to refresh the section after a write or an
 	// account switch. toaster is the section's toast stack.
@@ -70,11 +68,6 @@ type positionsPanel struct {
 	fee          domain.StockFeeSetting
 	templates    domain.StockReviewSetting
 	selectedCode string
-
-	quoteEffect *ui.EffectState[quoteResult, quoteRequest]
-	quoteKey    string
-	quoteSerial int
-	quoteMap    map[string]domain.StockQuote
 
 	refreshEffect *ui.EffectState[positionsNameResult, positionsNameRequest]
 	refreshKey    string
@@ -190,34 +183,17 @@ const (
 		8*layout.Gap + 2*layout.Gap
 )
 
-func newPositionsPanel(accounts *accountStore, quotes stockquote.Fetcher) *positionsPanel {
+func newPositionsPanel(accounts *accountStore, feed *quoteFeed) *positionsPanel {
 	p := &positionsPanel{
 		accounts:     accounts,
-		quotes:       quotes,
+		feed:         feed,
 		tradesByCode: map[string][]domain.StockTrade{},
-		quoteMap:     map[string]domain.StockQuote{},
 		tradeFills:   []positionsTradeFill{{}},
 		dailyDate:    domain.Today(),
 		tradeDate:    domain.Today(),
 		dailyPick:    datepicker.NewState(),
 		tradePick:    datepicker.NewState(),
 	}
-	p.quoteEffect = ui.NewEffectKeyed(func(ctx context.Context, request quoteRequest) (quoteResult, error) {
-		result := quoteResult{Quotes: map[string]domain.StockQuote{}}
-		if p.quotes == nil {
-			return result, nil
-		}
-		codes := strings.Split(request.Codes, ",")
-		if len(codes) == 0 || (len(codes) == 1 && codes[0] == "") {
-			return result, nil
-		}
-		quotes, err := p.quotes.Quotes(ctx, codes)
-		if quotes != nil {
-			result.Quotes = quotes
-		}
-		result.Failed = err != nil
-		return result, nil
-	}).Sequential()
 	p.refreshEffect = p.newNameEffect()
 	p.tradeNameEffect = p.newNameEffect()
 	return p
@@ -226,11 +202,11 @@ func newPositionsPanel(accounts *accountStore, quotes stockquote.Fetcher) *posit
 func (p *positionsPanel) newNameEffect() *ui.EffectState[positionsNameResult, positionsNameRequest] {
 	return ui.NewEffectKeyed(func(ctx context.Context, request positionsNameRequest) (positionsNameResult, error) {
 		result := positionsNameResult{Code: request.Code, Mode: request.Mode}
-		if p.quotes == nil {
+		if !p.feed.available() {
 			result.Failed = true
 			return result, nil
 		}
-		name, err := p.quotes.Name(ctx, request.Code)
+		name, err := p.feed.name(ctx, request.Code)
 		if err != nil {
 			result.Failed = true
 			return result, nil
@@ -256,11 +232,9 @@ func (p *positionsPanel) active() string {
 
 // Reload rereads the active account: positions, trades, current-round day
 // reviews, tags, the account's fee setting, the review templates and the
-// selected position's ledger. It also invalidates the quote and name effects.
+// selected position's ledger. The section invalidates the quote feed once.
 func (p *positionsPanel) Reload() {
 	p.errorMessage = ""
-	p.quoteKey = ""
-	p.quoteSerial++
 	p.refreshKey, p.refreshDone = "", ""
 	p.tradeNameKey, p.tradeNameDone = "", ""
 
@@ -273,7 +247,6 @@ func (p *positionsPanel) Reload() {
 		p.templates = domain.StockReviewSetting{}
 		p.selectedCode = ""
 		p.ledger, p.ledgerError = nil, ""
-		p.quoteMap = map[string]domain.StockQuote{}
 		return
 	}
 
@@ -285,7 +258,6 @@ func (p *positionsPanel) Reload() {
 	p.fee = domain.StockFeeSetting{}
 	p.templates = domain.StockReviewSetting{}
 	p.ledger, p.ledgerError = nil, ""
-	p.quoteMap = map[string]domain.StockQuote{}
 	positions, err := p.repo.StockPositions(ctx, p.active())
 	if err != nil {
 		p.errorMessage = "读取持仓失败：" + positionsErrorText(err)
@@ -378,7 +350,6 @@ func (p *positionsPanel) View(c ui.C) {
 		emptyAccountPage(c)
 		return
 	}
-	p.ensureQuotes(c)
 	p.ensureRefreshName(c)
 
 	layout.Page(c, p.toolbar, func(c ui.C) {
@@ -437,7 +408,7 @@ func (p *positionsPanel) rail(c ui.C) {
 func (p *positionsPanel) positionCard(c ui.C, position *domain.StockPosition) {
 	theme := c.Theme()
 	selected := position.StockCode == p.selectedCode
-	quote, hasQuote := p.quoteMap[position.StockCode]
+	quote, hasQuote := p.feed.quote(position.StockCode)
 	knownQuote := hasQuote && quote.LatestPrice > 0
 
 	marketValue := position.TotalCostCents
@@ -583,7 +554,7 @@ func (p *positionsPanel) detailHeader(c ui.C, position *domain.StockPosition) {
 		typography.Section(c, name).Ellipsis()
 		ui.Text(c, position.StockCode).FontSize(typography.SizeCaption).
 			Mono().Color(theme.MutedForeground).Shrink(0)
-		if ui.Button(c, "刷新").Small().Ghost().Shrink(0).Disabled(p.quotes == nil).
+		if ui.Button(c, "刷新").Small().Ghost().Shrink(0).Disabled(!p.feed.available()).
 			Tooltip("按代码重新查询名称").Clicked() {
 			p.beginNameRefresh(position.StockCode)
 		}
@@ -609,7 +580,7 @@ func (p *positionsPanel) detailHeader(c ui.C, position *domain.StockPosition) {
 
 func (p *positionsPanel) detailMetrics(c ui.C, position *domain.StockPosition) {
 	theme := c.Theme()
-	quote, hasQuote := p.quoteMap[position.StockCode]
+	quote, hasQuote := p.feed.quote(position.StockCode)
 	knownQuote := hasQuote && quote.LatestPrice > 0
 
 	marketValue := position.TotalCostCents
@@ -1254,39 +1225,9 @@ func (p *positionsPanel) deleteDialog(c ui.C) {
 
 // ------------------------------------------------------------------ 效果
 
-func (p *positionsPanel) ensureQuotes(c ui.C) {
-	if p.quotes == nil {
-		return
-	}
-	codeSet := make(map[string]bool)
-	for _, position := range p.positions {
-		if position.Quantity > 0 ||
-			len(domain.CurrentRoundTrades(p.tradesByCode[position.StockCode])) > 0 {
-			codeSet[position.StockCode] = true
-		}
-	}
-	codes := make([]string, 0, len(codeSet))
-	for code := range codeSet {
-		codes = append(codes, code)
-	}
-	sort.Strings(codes)
-	if len(codes) == 0 {
-		p.quoteKey = ""
-		p.quoteMap = map[string]domain.StockQuote{}
-		return
-	}
-	key := p.active() + "|" + strings.Join(codes, ",") + "|" + strconv.Itoa(p.quoteSerial)
-	if key == p.quoteKey {
-		return
-	}
-	ui.Effect(c, p.quoteEffect, quoteRequest{Key: key, Codes: strings.Join(codes, ",")})
-	if result, _, ok := p.quoteEffect.Take(); ok {
-		p.quoteKey = key
-		p.quoteMap = result.Quotes
-		if p.quoteMap == nil {
-			p.quoteMap = map[string]domain.StockQuote{}
-		}
-	}
+// quoteCodes are the held stocks whose latest price the 持仓 screen shows.
+func (p *positionsPanel) quoteCodes() []string {
+	return heldQuoteCodes(p.positions, p.tradesByCode)
 }
 
 func (p *positionsPanel) beginNameRefresh(code string) {

@@ -20,7 +20,6 @@ import (
 	"transactions/internal/domain"
 	"transactions/internal/icons"
 	"transactions/internal/repository"
-	"transactions/internal/stockquote"
 )
 
 // Column widths shared by the trade table header and its rows. The fixed
@@ -65,7 +64,7 @@ type recordsRepository interface {
 type recordsPanel struct {
 	accounts *accountStore
 	repo     recordsRepository
-	quotes   stockquote.Fetcher
+	feed     *quoteFeed
 	onChange func()
 	toaster  *ui.Toaster
 	// openRound is the shell's "记心得" jump: it opens the lessons composer for
@@ -76,8 +75,8 @@ type recordsPanel struct {
 	histories   []domain.StockHistoryItem
 	historyView []int
 	historyFind ui.Field
-	// historyRev changes when histories do; the rail's search and the quote
-	// request key off it, so they are not rebuilt on every paint.
+	// historyRev changes when histories do; the rail's search keys off it, so
+	// the visible rows are not rebuilt on every paint.
 	historyRev      int
 	historyQuery    string
 	historySearched int
@@ -104,11 +103,6 @@ type recordsPanel struct {
 
 	historyList ui.ListState
 	roundList   ui.ListState
-
-	quoteEffect *ui.EffectState[quoteResult, quoteRequest]
-	quoteKey    string
-	quoteSerial int
-	quoteMap    map[string]domain.StockQuote
 
 	ledgerEdit ledgerEditor
 
@@ -138,33 +132,17 @@ type recordsPanel struct {
 var _ panel = (*recordsPanel)(nil)
 
 // newRecordsPanel returns the 记录 screen over the section's shared accounts.
-// stock.Model fills onChange, toaster, quotes and openRound once the screen is
+// stock.Model fills onChange, feed, toaster and openRound once the screen is
 // wired.
-func newRecordsPanel(accounts *accountStore) *recordsPanel {
+func newRecordsPanel(accounts *accountStore, feed *quoteFeed) *recordsPanel {
 	p := &recordsPanel{
 		accounts:       accounts,
+		feed:           feed,
 		expanded:       map[string]bool{},
 		roundTagValues: map[string]*string{},
-		quoteMap:       map[string]domain.StockQuote{},
 	}
 	p.historyList.Label = p.historyLabel
 	p.roundList.Label = p.roundLabel
-	p.quoteEffect = ui.NewEffectKeyed(func(ctx context.Context, request quoteRequest) (quoteResult, error) {
-		result := quoteResult{Quotes: map[string]domain.StockQuote{}}
-		if p.quotes == nil {
-			return result, nil
-		}
-		codes := strings.Split(request.Codes, ",")
-		if len(codes) == 0 || (len(codes) == 1 && codes[0] == "") {
-			return result, nil
-		}
-		quotes, err := p.quotes.Quotes(ctx, codes)
-		if quotes != nil {
-			result.Quotes = quotes
-		}
-		result.Failed = err != nil
-		return result, nil
-	}).Sequential()
 	return p
 }
 
@@ -179,10 +157,6 @@ func (p *recordsPanel) setRepository(repo recordsRepository) {
 	p.Reload()
 }
 
-// setQuotes gives the panel the section's quote source; without one the left
-// cards show 现价 as「—」.
-func (p *recordsPanel) setQuotes(quotes stockquote.Fetcher) { p.quotes = quotes }
-
 func (p *recordsPanel) active() string {
 	if p.accounts == nil {
 		return ""
@@ -195,8 +169,6 @@ func (p *recordsPanel) active() string {
 // and the footer summary. A pending FocusRound is applied after the read.
 func (p *recordsPanel) Reload() {
 	p.errorMessage = ""
-	p.quoteKey = ""
-	p.quoteSerial++
 	active := p.active()
 	if p.accountID != active {
 		p.accountID = active
@@ -204,7 +176,6 @@ func (p *recordsPanel) Reload() {
 		p.selected, p.defaultedFor, p.arrivedRound, p.scrollRound = "", "", "", ""
 		p.expanded = map[string]bool{}
 		p.roundTagValues = map[string]*string{}
-		p.quoteMap = map[string]domain.StockQuote{}
 		p.historyFind.SetText("")
 		p.historyView = nil
 		p.tags = nil
@@ -276,8 +247,6 @@ func (p *recordsPanel) clear() {
 	p.tags = nil
 	p.reviewTemplate = ""
 	p.roundTagValues = map[string]*string{}
-	p.quoteMap = map[string]domain.StockQuote{}
-	p.quoteKey = ""
 	p.errorMessage = ""
 	p.CloseOverlays()
 }
@@ -433,7 +402,6 @@ func (p *recordsPanel) View(c ui.C) {
 		emptyAccountPage(c)
 		return
 	}
-	p.ensureQuotes(c)
 	layout.Page(c, p.toolbar, func(c ui.C) {
 		if p.errorMessage != "" {
 			layout.ErrorBanner(c, p.errorMessage)
@@ -459,7 +427,6 @@ func (p *recordsPanel) toolbar(c ui.C) {
 			p.CloseOverlays()
 			p.selected, p.defaultedFor, p.arrivedRound = "", "", ""
 			p.expanded = map[string]bool{}
-			p.quoteMap = map[string]domain.StockQuote{}
 			if p.onChange != nil {
 				p.onChange()
 			} else {
@@ -1159,37 +1126,17 @@ func (p *recordsPanel) footer(c ui.C) {
 	})
 }
 
-// ensureQuotes asks the shared quote source for the closed stocks' latest
-// prices. The result lands on the next paint through the effect's Take.
-func (p *recordsPanel) ensureQuotes(c ui.C) {
-	if p.quotes == nil || p.quoteEffect == nil {
-		return
-	}
-	if len(p.histories) == 0 {
-		p.quoteMap = map[string]domain.StockQuote{}
-		p.quoteKey = ""
-		return
-	}
-	key := p.active() + "|" + strconv.Itoa(p.historyRev) + "|" + strconv.Itoa(p.quoteSerial)
-	if key == p.quoteKey {
-		return
-	}
-	// The codes are only gathered for a request that will be made: the key
-	// above already says whether this list is the one that was asked for.
+// quoteCodes are the closed stocks whose latest price the 记录 rail shows.
+func (p *recordsPanel) quoteCodes() []string {
 	codes := make([]string, 0, len(p.histories))
 	for _, item := range p.histories {
 		codes = append(codes, item.History.StockCode)
 	}
-	sort.Strings(codes)
-	ui.Effect(c, p.quoteEffect, quoteRequest{Key: key, Codes: strings.Join(codes, ",")})
-	if result, _, ok := p.quoteEffect.Take(); ok {
-		p.quoteKey = key
-		p.quoteMap = result.Quotes
-	}
+	return codes
 }
 
 func (p *recordsPanel) latestPrice(code string) string {
-	quote, ok := p.quoteMap[code]
+	quote, ok := p.feed.quote(code)
 	if !ok || quote.LatestPrice <= 0 {
 		return "—"
 	}

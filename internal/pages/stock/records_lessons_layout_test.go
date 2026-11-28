@@ -139,7 +139,7 @@ func TestRecordsPanelFitsMinimumWindow(t *testing.T) {
 	repo, accounts := recordLayoutFixture()
 	store := newAccountStore()
 	store.reset(accounts)
-	panel := newRecordsPanel(store)
+	panel := newRecordsPanel(store, newQuoteFeed(nil))
 	panel.setRepository(repo)
 	panel.openRound = func(string, string) {}
 
@@ -187,7 +187,7 @@ func TestRecordsPanelFitsMinimumWindow(t *testing.T) {
 // history rail: empty shows all, a name or a code fragment narrows it, and
 // surrounding spaces are ignored.
 func TestRecordsHistorySearchFilters(t *testing.T) {
-	panel := newRecordsPanel(newAccountStore())
+	panel := newRecordsPanel(newAccountStore(), newQuoteFeed(nil))
 	panel.histories = []domain.StockHistoryItem{
 		{History: domain.StockTradeHistory{StockCode: "600000", StockName: "浦发银行"}},
 		{History: domain.StockTradeHistory{StockCode: "000158", StockName: "常山北明"}},
@@ -226,7 +226,7 @@ func TestRecordsRoundSections(t *testing.T) {
 	repo, accounts := recordLayoutFixture()
 	store := newAccountStore()
 	store.reset(accounts)
-	panel := newRecordsPanel(store)
+	panel := newRecordsPanel(store, newQuoteFeed(nil))
 	panel.setRepository(repo)
 	panel.openRound = func(string, string) {}
 
@@ -422,7 +422,7 @@ func TestRecordsPanelFocusRound(t *testing.T) {
 	repo, accounts := recordLayoutFixture()
 	store := newAccountStore()
 	store.reset(accounts)
-	panel := newRecordsPanel(store)
+	panel := newRecordsPanel(store, newQuoteFeed(nil))
 	panel.setRepository(repo)
 	panel.FocusRound("600000", "r3")
 
@@ -455,7 +455,7 @@ func TestRecordsPanelReviewComposer(t *testing.T) {
 	repo.rounds[0].Review = "买入理由：突破。"
 	store := newAccountStore()
 	store.reset(accounts)
-	panel := newRecordsPanel(store)
+	panel := newRecordsPanel(store, newQuoteFeed(nil))
 	panel.setRepository(repo)
 	panel.openReviewEditor(repo.rounds[0])
 

@@ -65,7 +65,7 @@ config 不依赖 UI；domain 不依赖 UI、数据库或操作系统；repositor
 ```
 
 规则：页面只 import `ui`（以及本工程的 `components` / `domain` / `icons` / `repository` /
-`pages/page`）；页面
+`pages/page`；股票页另有 `stockquote`）；页面
 不直接 import `internal/store`，也不持有 `ui.C`、`ui.Box` 或 `gfx.Canvas`；页面与调用工作空间的
 服务包各自声明它实际读写的仓储方法，不依赖某个功能的并集接口；后台工作走 `ui.Effect`
 或 `Invalidator`，不从页面函数里起 goroutine；坐标与像素只交给布局，不手算 `gfx.Rect`。打开系统

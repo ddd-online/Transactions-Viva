@@ -86,7 +86,7 @@ type Model struct {
 	tab      tab
 	repo     sectionRepository
 	accounts *accountStore
-	quotes   stockquote.Fetcher
+	feed     *quoteFeed
 
 	accountPanel *accountPanel
 	positions    *positionsPanel
@@ -102,17 +102,17 @@ type Model struct {
 // is open; quotes may be nil, in which case market values fall back to cost.
 func New(quotes stockquote.Fetcher) *Model {
 	accounts := newAccountStore()
+	feed := newQuoteFeed(quotes)
 	m := &Model{
 		accounts:     accounts,
-		quotes:       quotes,
-		accountPanel: newAccountPanel(accounts, quotes),
-		positions:    newPositionsPanel(accounts, quotes),
-		records:      newRecordsPanel(accounts),
+		feed:         feed,
+		accountPanel: newAccountPanel(accounts, feed),
+		positions:    newPositionsPanel(accounts, feed),
+		records:      newRecordsPanel(accounts, feed),
 		lessons:      newLessonsPanel(accounts),
 		statistics:   newStatisticsPanel(accounts),
 		ladder:       newLadderPanel(nil),
 	}
-	m.records.setQuotes(quotes)
 	m.accountPanel.onChange = m.dataChanged
 	m.accountPanel.toaster = &m.toaster
 	m.positions.onChange = m.dataChanged
@@ -166,7 +166,7 @@ func (m *Model) SetLimitService(service *stocklimit.Service) {
 
 // QuoteFetcher is the section's quote source, for the shell to build the ladder
 // service with the same client.
-func (m *Model) QuoteFetcher() stockquote.Fetcher { return m.quotes }
+func (m *Model) QuoteFetcher() stockquote.Fetcher { return m.feed.fetcher }
 
 // loadAccounts rereads the workspace's accounts and keeps the active one when
 // it survived. When ensure is true an empty workspace gets 默认股票账户.
@@ -256,6 +256,7 @@ func (m *Model) DeleteAccount(id string) error {
 // dataChanged reloads every screen after an account switch or a write that a
 // different tab can see.
 func (m *Model) dataChanged() {
+	m.feed.invalidate()
 	m.accountPanel.Reload()
 	m.positions.Reload()
 	m.records.Reload()
@@ -449,8 +450,18 @@ func (m *Model) Key(event gfx.KeyEvent) gfx.EventResult {
 	return gfx.EventResult{}
 }
 
+// quoteCodes is the active account's basket: the codes the account, positions
+// and records screens read. The feed fetches the union once.
+func (m *Model) quoteCodes() []string {
+	codes := m.accountPanel.quoteCodes()
+	codes = append(codes, m.positions.quoteCodes()...)
+	codes = append(codes, m.records.quoteCodes()...)
+	return codes
+}
+
 // View declares the page.
 func (m *Model) View(c ui.C) {
+	m.feed.ensure(c, m.ActiveAccount(), m.quoteCodes())
 	switch m.tab {
 	case tabAccount:
 		m.accountPanel.View(c)
