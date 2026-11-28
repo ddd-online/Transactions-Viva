@@ -383,25 +383,37 @@ func (m *Model) chooseBlockMenu(c ui.C, block int, item bodyCommand) {
 	// paint after this one gives it back to the note (see View). That paint has to
 	// be asked for: closing a menu asks for none of its own.
 	c.After(func() { m.focusBody = true })
+	m.applyBlockCommand(block, item)
+}
+
+// applyBlockCommand runs one command from any of the three menus. Pictures and
+// rules are inserted at the caret; a kind converts the block the command names.
+func (m *Model) applyBlockCommand(block int, item bodyCommand) {
+	switch item.kind {
+	case "":
+		if block >= 0 && block < len(m.draft.document.blocks) {
+			m.deleteBlock(block)
+		}
+		return
+	case domain.NoteBlockImage:
+		m.pickPicture()
+		return
+	case domain.NoteBlockDivider:
+		m.insertDivider()
+		return
+	}
 	if block < 0 || block >= len(m.draft.document.blocks) {
 		return
 	}
-	if item.kind == "" {
-		m.deleteBlock(block)
-		return
-	}
-	if item.kind == domain.NoteBlockImage {
-		m.pickPicture()
-		return
-	}
-	if item.kind == domain.NoteBlockDivider {
-		m.insertDivider()
+	m.focusBody = true
+	m.selectedImage = -1
+	current := m.draft.document.blocks[block]
+	if current.Kind == item.kind && current.Level == item.level {
 		return
 	}
 	m.draft.step()
 	m.draft.document.setKind(block, item.kind, item.level)
 	m.bodyLayout = bodyLayout{}
-	m.focusBody = true
 	m.edited()
 }
 

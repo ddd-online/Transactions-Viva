@@ -222,39 +222,6 @@ func TestNotesSlashMenuTurnsABlockIntoAHeading(t *testing.T) {
 	}
 }
 
-// TestNotesSlashMenuPicksAHeading types "/" in an empty block: the command menu
-// opens, the arrows and Enter choose 标题 1, and the note takes the keyboard back
-// for the text that follows.
-func TestNotesSlashMenuPicksAHeading(t *testing.T) {
-	driver, _, fake := newNotesPage(t)
-	createNote(t, driver)
-	if err := driver.Type("斜杠"); err != nil {
-		t.Fatal(err)
-	}
-	click(t, driver, "笔记正文")
-	if err := driver.Type("/"); err != nil {
-		t.Fatal(err)
-	}
-	if !painted(driver, "标题 1") {
-		t.Fatal("typing / should open the command menu")
-	}
-	if err := driver.Key(gfx.KeyDown, 0); err != nil {
-		t.Fatal(err)
-	}
-	if err := driver.Key(gfx.KeyEnter, 0); err != nil {
-		t.Fatal(err)
-	}
-	if err := driver.Type("小节"); err != nil {
-		t.Fatalf("typing after the command menu: %v", err)
-	}
-	advance(t, driver)
-	note := noteByTitle(t, fake, "斜杠")
-	if len(note.Blocks) != 1 || note.Blocks[0].Kind != domain.NoteBlockHeading ||
-		note.Blocks[0].Level != 1 || note.Blocks[0].Text != "小节" {
-		t.Fatalf("blocks after the command menu = %+v", note.Blocks)
-	}
-}
-
 // TestNotesCommandMenuOpensOnTheDunhao types "、" in an empty block: Chinese
 // prose reaches for 顿号 where a form reaches for "/", so the same menu opens,
 // the mark itself is never inserted, and the note keeps its text.
@@ -513,70 +480,8 @@ func TestNotesDividerAfterALineKeepsTheNextLine(t *testing.T) {
 	}
 }
 
-// TestNotesBandChangesTheBlockKind: the band under the title names where the note
-// lives and changes the kind of the block the caret is in without touching its
-// words; the note takes the keyboard back after the choice.
-func TestNotesBandChangesTheBlockKind(t *testing.T) {
-	driver, _, fake := newNotesPage(t)
-	createNote(t, driver)
-	if err := driver.Type("带子"); err != nil {
-		t.Fatal(err)
-	}
-	click(t, driver, "笔记正文")
-	if err := driver.Type("小节"); err != nil {
-		t.Fatal(err)
-	}
-	advance(t, driver)
-	if !painted(driver, "我的笔记") {
-		t.Fatal("the band should name the folder the note lives in")
-	}
-	click(t, driver, "标题 2")
-	advance(t, driver)
-
-	blocks := noteByTitle(t, fake, "带子").Blocks
-	if len(blocks) != 1 || blocks[0].Kind != domain.NoteBlockHeading ||
-		blocks[0].Level != 2 || blocks[0].Text != "小节" {
-		t.Fatalf("blocks after the band's 标题 2 = %+v", blocks)
-	}
-	// The band wears the kind the line is in, and only that one.
-	if _, ok := buttonFill(t, driver, "标题 2"); !ok {
-		t.Fatal("the band should mark 标题 2 as the block's kind")
-	}
-	if _, ok := buttonFill(t, driver, "正文"); ok {
-		t.Fatal("正文 should not wear the selected fill while the line is a heading")
-	}
-	// The keyboard comes back to the note: the next word joins the same block.
-	if err := driver.Type("续"); err != nil {
-		t.Fatalf("typing after the band's 标题 2: %v", err)
-	}
-	advance(t, driver)
-	blocks = noteByTitle(t, fake, "带子").Blocks
-	if len(blocks) != 1 || blocks[0].Text != "小节续" {
-		t.Fatalf("the word typed after the band's 标题 2 landed in %+v", blocks)
-	}
-	// Back to prose from the same row of buttons.
-	click(t, driver, "正文")
-	advance(t, driver)
-	blocks = noteByTitle(t, fake, "带子").Blocks
-	if len(blocks) != 1 || blocks[0].Kind != domain.NoteBlockText || blocks[0].Level != 0 {
-		t.Fatalf("blocks after the band's 正文 = %+v", blocks)
-	}
-	// Pressing the key the line already is gives the keyboard back too: the next
-	// word lands in the note, not nowhere.
-	click(t, driver, "正文")
-	if err := driver.Type("！"); err != nil {
-		t.Fatalf("typing after the lit key: %v", err)
-	}
-	advance(t, driver)
-	blocks = noteByTitle(t, fake, "带子").Blocks
-	if len(blocks) != 1 || blocks[0].Text != "小节续！" {
-		t.Fatalf("the word typed after the lit key landed in %+v", blocks)
-	}
-}
-
-// TestNotesBandInsertsADivider: the band's 插入分隔线 is the block menu's command
-// without leaving the text: the rule lands under the line being written, and the
-// band also offers the picture beside it.
+// TestNotesBandInsertsADivider presses the band's 插入分隔线: it puts a rule at
+// the caret and leaves a text line under it for the next word.
 func TestNotesBandInsertsADivider(t *testing.T) {
 	driver, _, fake := newNotesPage(t)
 	createNote(t, driver)
@@ -841,31 +746,6 @@ func TestNotesBodyShowsAScrollbar(t *testing.T) {
 	}
 }
 
-// TestNotesBlockGripConvertsAHeading uses the block grip's menu to turn a text
-// block into a heading.
-func TestNotesBlockGripConvertsAHeading(t *testing.T) {
-	driver, _, fake := newNotesPage(t)
-	createNote(t, driver)
-	if err := driver.Type("grip"); err != nil {
-		t.Fatal(err)
-	}
-	click(t, driver, "笔记正文")
-	if err := driver.Type("小节"); err != nil {
-		t.Fatal(err)
-	}
-	advance(t, driver)
-
-	hoverBlock(t, driver, "小节")
-	click(t, driver, "块操作")
-	click(t, driver, "转为标题 2")
-	advance(t, driver)
-
-	note := noteByTitle(t, fake, "grip")
-	if note.Blocks[0].Kind != domain.NoteBlockHeading || note.Blocks[0].Level != 2 {
-		t.Fatalf("block = %+v", note.Blocks[0])
-	}
-}
-
 // TestNotesBlockGripMenuTakesTheArrows opens the grip's menu from a focused
 // body and picks a command with the keyboard: the menu's keys must not reach
 // the note's text.
@@ -1104,5 +984,136 @@ func TestNotesPastesMultipleLinesAtABlockBoundary(t *testing.T) {
 		if note.Blocks[index].Text != want {
 			t.Fatalf("block %d = %q, want %q: %+v", index, note.Blocks[index].Text, want, note.Blocks)
 		}
+	}
+}
+
+// menuEntry is one of the three places a block kind can be chosen: the title
+// band, the grip's menu and the "/" menu. Each keeps its own commands; the
+// menuEntry is one of the three entries of TestNotesBlockMenusAgree.
+type menuEntry struct {
+	name string
+	// run performs the conversion and returns the note's title.
+	run func(t *testing.T, driver *app.Driver, fake *fakeRepository) string
+	// extra is the behavior only this entry owns, such as the band's selected
+	// fill or the keyboard coming back to the note.
+	extra func(t *testing.T, driver *app.Driver, fake *fakeRepository)
+}
+
+// TestNotesBlockMenusAgree drives the band, the grip's menu and the "/" menu
+// through the same kind change; one shared check is the behavior assertion all
+// three entries have to satisfy.
+func TestNotesBlockMenusAgree(t *testing.T) {
+	entries := []menuEntry{
+		{
+			name: "band",
+			run: func(t *testing.T, driver *app.Driver, fake *fakeRepository) string {
+				createNote(t, driver)
+				if err := driver.Type("带子"); err != nil {
+					t.Fatal(err)
+				}
+				click(t, driver, "笔记正文")
+				if err := driver.Type("小节"); err != nil {
+					t.Fatal(err)
+				}
+				advance(t, driver)
+				if !painted(driver, "我的笔记") {
+					t.Fatal("the band should name the folder the note lives in")
+				}
+				click(t, driver, "标题 2")
+				advance(t, driver)
+				return "带子"
+			},
+			extra: func(t *testing.T, driver *app.Driver, fake *fakeRepository) {
+				if _, ok := buttonFill(t, driver, "标题 2"); !ok {
+					t.Fatal("the band should mark 标题 2 as the block's kind")
+				}
+				if _, ok := buttonFill(t, driver, "正文"); ok {
+					t.Fatal("正文 should not wear the selected fill while the line is a heading")
+				}
+				if err := driver.Type("续"); err != nil {
+					t.Fatal(err)
+				}
+				advance(t, driver)
+				blocks := noteByTitle(t, fake, "带子").Blocks
+				if len(blocks) != 1 || blocks[0].Text != "小节续" {
+					t.Fatalf("typing after the band landed in %+v", blocks)
+				}
+				click(t, driver, "正文")
+				advance(t, driver)
+				blocks = noteByTitle(t, fake, "带子").Blocks
+				if len(blocks) != 1 || blocks[0].Kind != domain.NoteBlockText || blocks[0].Level != 0 {
+					t.Fatalf("blocks after the band's 正文 = %+v", blocks)
+				}
+				// Pressing the key the line already is gives the keyboard back too.
+				click(t, driver, "正文")
+				if err := driver.Type("！"); err != nil {
+					t.Fatalf("typing after the lit key: %v", err)
+				}
+				advance(t, driver)
+				blocks = noteByTitle(t, fake, "带子").Blocks
+				if len(blocks) != 1 || blocks[0].Text != "小节续！" {
+					t.Fatalf("typing after the lit key landed in %+v", blocks)
+				}
+			},
+		},
+		{
+			name: "grip",
+			run: func(t *testing.T, driver *app.Driver, fake *fakeRepository) string {
+				createNote(t, driver)
+				if err := driver.Type("grip"); err != nil {
+					t.Fatal(err)
+				}
+				click(t, driver, "笔记正文")
+				if err := driver.Type("小节"); err != nil {
+					t.Fatal(err)
+				}
+				advance(t, driver)
+				hoverBlock(t, driver, "小节")
+				click(t, driver, "块操作")
+				click(t, driver, "转为标题 2")
+				advance(t, driver)
+				return "grip"
+			},
+		},
+		{
+			name: "slash",
+			run: func(t *testing.T, driver *app.Driver, fake *fakeRepository) string {
+				createNote(t, driver)
+				if err := driver.Type("斜杠"); err != nil {
+					t.Fatal(err)
+				}
+				click(t, driver, "笔记正文")
+				if err := driver.Type("/"); err != nil {
+					t.Fatal(err)
+				}
+				for range 2 {
+					if err := driver.Key(gfx.KeyDown, 0); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := driver.Key(gfx.KeyEnter, 0); err != nil {
+					t.Fatal(err)
+				}
+				if err := driver.Type("小节"); err != nil {
+					t.Fatal(err)
+				}
+				advance(t, driver)
+				return "斜杠"
+			},
+		},
+	}
+	for _, entry := range entries {
+		t.Run(entry.name, func(t *testing.T) {
+			driver, _, fake := newNotesPage(t)
+			title := entry.run(t, driver, fake)
+			note := noteByTitle(t, fake, title)
+			if len(note.Blocks) != 1 || note.Blocks[0].Kind != domain.NoteBlockHeading ||
+				note.Blocks[0].Level != 2 || note.Blocks[0].Text != "小节" {
+				t.Fatalf("%s converted the block to %+v", entry.name, note.Blocks)
+			}
+			if entry.extra != nil {
+				entry.extra(t, driver, fake)
+			}
+		})
 	}
 }

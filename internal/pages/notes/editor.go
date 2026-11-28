@@ -906,8 +906,9 @@ func (m *Model) openSlash() {
 // closeSlash closes the menu.
 func (m *Model) closeSlash() { m.slash = slashState{} }
 
-// slashMenu declares the command menu as a Viva context menu at the caret. It is the
-// same table the grip opens, raised by typing "/" or "、" at the start of a block.
+// slashMenu declares the command menu as a Viva context menu at the caret. It
+// carries its own table, raised by typing "/" or "、" at the start of a block;
+// the rows it offers run the same block action as the band and the grip.
 // It is declared after the body, so the body is the control the menu hangs off
 // and the press that chooses a row lands in the menu rather than the text.
 func (m *Model) slashMenu(c ui.C, body ui.Box) {
@@ -936,22 +937,7 @@ func (m *Model) slashMenu(c ui.C, body ui.Box) {
 func (m *Model) chooseSlash(item bodyCommand) {
 	block := m.slash.block
 	m.closeSlash()
-	if item.kind == domain.NoteBlockImage {
-		m.pickPicture()
-		return
-	}
-	if item.kind == domain.NoteBlockDivider {
-		m.insertDivider()
-		return
-	}
-	if block < 0 || block >= len(m.draft.document.blocks) {
-		return
-	}
-	m.draft.step()
-	m.draft.document.setKind(block, item.kind, item.level)
-	m.bodyLayout = bodyLayout{}
-	m.focusBody = true
-	m.edited()
+	m.applyBlockCommand(block, item)
 }
 
 // bodyPointer handles presses on pictures, on the command menu and on the strip

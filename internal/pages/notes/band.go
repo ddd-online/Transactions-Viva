@@ -55,6 +55,15 @@ func (m *Model) editorBand(c ui.C) {
 	})
 }
 
+// bandCommands is the band's own action table: the kinds it offers, all turned
+// on the block at the caret through the same document action the two menus use.
+var bandCommands = []bodyCommand{
+	{label: "正文", kind: domain.NoteBlockText, icon: icons.Pilcrow},
+	{label: "标题 1", kind: domain.NoteBlockHeading, level: 1, icon: icons.Heading1},
+	{label: "标题 2", kind: domain.NoteBlockHeading, level: 2, icon: icons.Heading2},
+	{label: "标题 3", kind: domain.NoteBlockHeading, level: 3, icon: icons.Heading3},
+}
+
 // blockCommands is the band's middle: the kinds the block can take, then the picture
 // and the rule a note adds rather than converts. The hairline keeps "what this block
 // is" apart from "what goes into the note", the way a page band separates the ledger
@@ -65,10 +74,13 @@ func (m *Model) blockCommands(c ui.C) {
 		// move between them, as the buttons of a toolbar do natively. Six stops here
 		// would make the keyboard walk every kind before it reached the text.
 		ui.Row(c).Shrink(0).Gap(2).Items(ui.Center).FocusGroup(ui.FocusHorizontal).Children(func() {
-			m.typeButton(c, domain.NoteBlockText, 0, icons.Pilcrow, paragraphMarkSize, "正文")
-			m.typeButton(c, domain.NoteBlockHeading, 1, icons.Heading1, bandMarkSize, "标题 1")
-			m.typeButton(c, domain.NoteBlockHeading, 2, icons.Heading2, bandMarkSize, "标题 2")
-			m.typeButton(c, domain.NoteBlockHeading, 3, icons.Heading3, bandMarkSize, "标题 3")
+			for _, command := range bandCommands {
+				size := paragraphMarkSize
+				if command.kind == domain.NoteBlockHeading {
+					size = bandMarkSize
+				}
+				m.typeButton(c, command.kind, command.level, command.icon, size, command.label)
+			}
 		})
 		ui.Divider(c).Height(bandRuleHeight).MarginX(4)
 		m.iconButton(c, "插入图片", icons.Image, m.pickPicture)
@@ -122,16 +134,7 @@ func (m *Model) setBlockType(kind string, level int) {
 	if index < 0 || index >= len(m.draft.document.blocks) {
 		return
 	}
-	m.focusBody = true
-	block := m.draft.document.blocks[index]
-	if block.Kind == kind && block.Level == level {
-		return
-	}
-	m.draft.step()
-	m.draft.document.setKind(index, kind, level)
-	m.bodyLayout = bodyLayout{}
-	m.selectedImage = -1
-	m.edited()
+	m.applyBlockCommand(index, bodyCommand{kind: kind, level: level})
 }
 
 // caretBlock is the block the caret is in, or -1 when no body holds a caret.
