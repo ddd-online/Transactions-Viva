@@ -9,6 +9,7 @@ import (
 	"github.com/vivaui/viva/ui"
 
 	"transactions/internal/domain"
+	"transactions/internal/ladderdoc"
 )
 
 // ladderTestEntries is one rung's stocks: enough of them that a card cannot
@@ -126,5 +127,41 @@ func TestLadderRungsShareTheHeight(t *testing.T) {
 	}
 	if two < 300 || two > 600 {
 		t.Fatalf("the second rung starts at %.1f, not on the second half of the height", two)
+	}
+}
+
+// TestLadderFooterReadsTheDocument pins that the page's four footer readings are
+// the document's summary, not a second computation.
+func TestLadderFooterReadsTheDocument(t *testing.T) {
+	pct := func(v float64) *float64 { return &v }
+	count := func(v int) *int { return &v }
+	panel := &ladderPanel{have: true}
+	panel.ladder = domain.StockLimitLadder{
+		Status: domain.StockLimitOK,
+		Metrics: domain.StockLimitMetrics{
+			LimitCount: 45, PreviousCount: count(40), MaxLevel: count(5),
+			PromotedCount: count(12), Rate: pct(30), BrokenCount: count(8),
+		},
+	}
+	doc := ladderdoc.Build(panel.ladder)
+	theme := ui.LightTheme()
+	page := ui.NewPage(ui.PageConfig{View: func(c ui.C) { panel.footer(c) }, Theme: &theme})
+	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1200, Height: 200}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(driver.Close)
+
+	labels := map[string]bool{}
+	for _, label := range driver.Snapshot().Labels {
+		labels[label.Value] = true
+	}
+	for _, want := range []string{
+		doc.Summary.Limit, doc.Summary.Previous, doc.Summary.MaxLevel,
+		doc.Summary.Rate, doc.Summary.Promoted, doc.Summary.Broken,
+	} {
+		if !labels[want] {
+			t.Fatalf("the footer did not paint %q (labels: %v)", want, labels)
+		}
 	}
 }

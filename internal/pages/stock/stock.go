@@ -155,6 +155,12 @@ func (m *Model) SetRepository(sources Sources) error {
 	return nil
 }
 
+// SetLadderExporter wires the shell's export writer; the page hands it the
+// ladder and receives the file path.
+func (m *Model) SetLadderExporter(open func(domain.StockLimitLadder) (string, error)) {
+	m.ladder.setExporter(open)
+}
+
 // SetLimitService wires the market ladder source. It is called after the
 // workspace opens because the ladder cache lives in that workspace.
 func (m *Model) SetLimitService(service *stocklimit.Service) {

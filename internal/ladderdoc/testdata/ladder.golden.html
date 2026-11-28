@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>连板天梯 · 2026-11-28</title>
+<style>
+:root{color-scheme:light dark;--paper:#fff;--card:#fafafa;--ink:#18181b;--muted:#646b76;--rule:#e4e4e7;--up:#b91c1c;--down:#0f6b34;--hot:#8a5a06;--accent:#1d4ed8}
+@media (prefers-color-scheme:dark){:root{--paper:#18181b;--card:#27272a;--ink:#fafafa;--muted:#a1a1aa;--rule:rgba(250,250,250,.12);--up:#f87171;--down:#4ade80;--hot:#d9a04a;--accent:#2f5ce0}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--paper);color:var(--ink)}
+body{font:14px/1.6 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;padding:32px}
+.sheet{max-width:1200px;margin:0 auto}
+.masthead{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding-bottom:16px;border-bottom:1px solid var(--rule)}
+h1{margin:0;font-size:26px;line-height:1.2;letter-spacing:-.02em}
+.date{margin:6px 0 0;color:var(--muted);font-variant-numeric:tabular-nums}
+.print{padding:4px 10px;border:1px solid var(--rule);border-radius:8px;background:transparent;color:var(--muted);font:inherit;cursor:pointer}
+.print:hover{color:var(--ink)}
+.summary{display:flex;flex-wrap:wrap;gap:8px 24px;margin:16px 0 0;padding:0;list-style:none}
+.stat{display:flex;align-items:baseline;gap:6px}
+.stat-label{font-size:12px;color:var(--muted)}
+.stat-value{font-family:ui-monospace,Consolas,monospace;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+.stat-note{font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--muted)}
+.boards{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:12px 0 0;font-size:12px;color:var(--muted)}
+.board-items{display:flex;flex-wrap:wrap;gap:6px 14px}
+.board em{font-style:normal;color:var(--ink)}
+.hint{margin:10px 0 0;font-size:12px;color:var(--muted)}
+.ladder{margin-top:8px}
+.level{display:grid;grid-template-columns:112px minmax(0,1fr);gap:20px;padding:20px 0;border-top:1px solid var(--rule)}
+.level-head{display:flex;flex-direction:column;gap:2px}
+.level-num{font-family:ui-monospace,Consolas,monospace;font-size:22px;font-weight:600;line-height:1.1}
+.level-unit{font-size:12px;color:var(--muted)}
+.level-meta{margin:0;font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--muted)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.card{padding:10px;border:1px solid var(--rule);border-radius:10px;background:var(--card);min-width:0}
+.card.limit{background:color-mix(in srgb,var(--up) 6%,var(--card))}
+.card.broken{border-style:dashed}
+.card-top{display:flex;gap:8px;align-items:baseline}
+.name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.card.broken .name{color:var(--muted);font-weight:400}
+.price{margin-left:auto;font-family:ui-monospace,Consolas,monospace;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.card.broken .price{color:var(--muted)}
+.quote{display:flex;gap:8px;margin-top:2px;font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--muted)}
+.tags{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:5px}
+.board{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{padding:0 5px;border-radius:4px;font-size:11px;line-height:17px;white-space:nowrap}
+.tag-word{color:var(--up);background:color-mix(in srgb,var(--up) 12%,transparent)}
+.tag-hot{color:var(--hot);background:color-mix(in srgb,var(--hot) 12%,transparent)}
+.tag-off{color:var(--muted);background:color-mix(in srgb,var(--muted) 12%,transparent)}
+.tag-up{color:var(--up);background:color-mix(in srgb,var(--up) 12%,transparent);font-family:ui-monospace,Consolas,monospace}
+.tag-down{color:var(--down);background:color-mix(in srgb,var(--down) 12%,transparent);font-family:ui-monospace,Consolas,monospace}
+.tag-flat{color:var(--muted);background:color-mix(in srgb,var(--muted) 12%,transparent);font-family:ui-monospace,Consolas,monospace}
+footer{margin-top:26px;padding-top:12px;border-top:1px solid var(--rule);font-size:11px;color:var(--muted);display:flex;justify-content:space-between;gap:12px}
+.brand{font-family:ui-monospace,Consolas,monospace;letter-spacing:.08em}
+@media (max-width:720px){body{padding:20px}.level{grid-template-columns:1fr;gap:8px}.level-head{flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:2px 10px}.cards{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}footer{flex-direction:column}}
+@media print{body{padding:0}.print{display:none}.card{break-inside:avoid}}
+</style>
+</head>
+<body><main class="sheet">
+<header class="masthead"><div><h1>连板天梯</h1><p class="date">2026-11-28 · 周六 · 收盘后定稿</p></div><button class="print" type="button" onclick="window.print()">打印 / 存为 PDF</button></header><ul class="summary"><li class="stat"><span class="stat-label">涨停</span><span class="stat-value">45</span><span class="stat-note">昨 40</span></li><li class="stat"><span class="stat-label">空间板</span><span class="stat-value">5 板</span><span class="stat-note">贵州茅台</span></li><li class="stat"><span class="stat-label">晋级率</span><span class="stat-value">30%</span><span class="stat-note">12/40</span></li><li class="stat"><span class="stat-label">断板</span><span class="stat-value">8</span></li></ul><p class="boards"><span>板块</span><span class="board-items"><span class="board"><em>保险</em> 1</span><span class="board"><em>汽车</em> 1</span><span class="board"><em>白酒</em> 1</span><span class="board"><em>银行</em> 1</span></span></p><div class="ladder"><section class="level"><header class="level-head"><span class="level-num">5</span><span class="level-unit">板</span><p class="level-meta">2 家 · 晋级 60% · 断 1</p></header><ul class="cards"><li class="card limit"><div class="card-top"><span class="name">贵州茅台</span><span class="price">1680.00</span></div><div class="quote"><span>600519</span><span>09:35</span></div><div class="tags"><span class="board">白酒</span><span class="tag tag-up">开 +1.20%</span></div></li><li class="card limit"><div class="card-top"><span class="name">平安银行</span><span class="price">12.34</span></div><div class="quote"><span>000001</span><span>09:41</span></div><div class="tags"><span class="board">银行</span><span class="tag tag-hot">炸 2</span></div></li><li class="card broken"><div class="card-top"><span class="name">宁德时代</span><span class="price">18.20</span></div><div class="quote"><span>300750</span><span>昨—</span></div><div class="tags"><span class="board">电池</span><span class="tag tag-off">断</span><span class="tag tag-down">收 -3.40%</span></div></li></ul></section><section class="level"><header class="level-head"><span class="level-num">3</span><span class="level-unit">板</span><p class="level-meta">1 家 · 晋级 50%</p></header><ul class="cards"><li class="card limit"><div class="card-top"><span class="name">比亚迪</span><span class="price">25.60</span></div><div class="quote"><span>002594</span><span>09:30</span></div><div class="tags"><span class="board">汽车</span></div></li></ul></section><section class="level"><header class="level-head"><span class="level-num">1</span><span class="level-unit">板</span><p class="level-meta">1 家</p></header><ul class="cards"><li class="card limit"><div class="card-top"><span class="name">中国平安</span><span class="price">5.60</span></div><div class="quote"><span>601318</span><span>09:25</span></div><div class="tags"><span class="board">保险</span><span class="tag tag-word">一字</span></div></li></ul></section></div><footer><p>数据来源：东方财富涨停股池 · 11:20 抓取 · 收盘后定稿 · 价格为当天收盘价</p><p class="brand">TRANSACTIONS</p></footer></main></body></html>

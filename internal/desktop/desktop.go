@@ -148,6 +148,7 @@ func NewWithConfig(cfg config.AppConfig, store *config.Store) *Model {
 		settings:    settings.New(),
 		backups:     backup.New(),
 	}
+	m.stock.SetLadderExporter(openLadderDocument)
 	// pickDirectory is the platform's directory chooser. Tests replace it, so a
 	// run never opens a real dialog; the diary import and export use it too.
 	m.pickDirectory = func(title string) (string, error) {
