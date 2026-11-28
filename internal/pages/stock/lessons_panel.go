@@ -281,6 +281,9 @@ func (p *lessonsPanel) sourceCell(c ui.C, lesson *domain.StockLesson) {
 	})
 }
 
+// lessonJumpTip is the muted line under 查看来源轮次 saying why the jump cannot be
+// taken. A jump that can be taken needs no line: the item's own label is the
+// action, and repeating it here made the menu read the word twice.
 func lessonJumpTip(lesson *domain.StockLesson, hasCallback bool) string {
 	switch {
 	case lesson.RoundID == "":
@@ -290,7 +293,7 @@ func lessonJumpTip(lesson *domain.StockLesson, hasCallback bool) string {
 	case !hasCallback:
 		return "暂时无法跳转"
 	}
-	return "查看来源轮次"
+	return ""
 }
 
 // openNew starts an unlinked lesson.

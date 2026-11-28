@@ -174,7 +174,9 @@ func TestLessonJumpTip(t *testing.T) {
 	if got := lessonJumpTip(&live, false); got != "暂时无法跳转" {
 		t.Fatalf("no callback tip = %q", got)
 	}
-	if got := lessonJumpTip(&live, true); got != "查看来源轮次" {
-		t.Fatalf("live tip = %q", got)
+	// A jump that can be taken carries no second line: the label is the action,
+	// and a description repeating it made the menu say it twice.
+	if got := lessonJumpTip(&live, true); got != "" {
+		t.Fatalf("live tip = %q, want no second line", got)
 	}
 }
