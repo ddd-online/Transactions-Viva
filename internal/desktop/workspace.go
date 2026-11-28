@@ -8,6 +8,7 @@ import (
 
 	"transactions/internal/components/typography"
 	"transactions/internal/pages/accounting"
+	"transactions/internal/pages/notes"
 	"transactions/internal/pages/stock"
 
 	storepkg "transactions/internal/store"
@@ -38,6 +39,11 @@ func stockSources(workspace *storepkg.Workspace) stock.Sources {
 	}
 }
 
+// notesSources is the 笔记 page's tree and window seams over one workspace.
+func notesSources(workspace *storepkg.Workspace) notes.Sources {
+	return notes.Sources{Tree: workspace, Window: workspace}
+}
+
 // openConfiguredWorkspace opens the workspace remembered in the configuration.
 // A missing or unopenable workspace leaves the model without one and records
 // why; the content area then shows the workspace gate.
@@ -64,10 +70,10 @@ func (m *Model) openConfiguredWorkspace() {
 func (m *Model) adoptWorkspace(workspace *storepkg.Workspace) error {
 	if workspace == nil {
 		m.accounting.SetRepository(accounting.Sources{})
-		m.todo.SetRepository(nil, nil)
+		m.todo.SetRepository(nil)
 		m.diary.SetDataSource(nil)
 		m.events.SetDataSource(nil)
-		m.notes.SetDataSource(nil)
+		m.notes.SetDataSource(notes.Sources{})
 		_ = m.stock.SetRepository(stock.Sources{})
 		m.stock.SetLimitService(nil)
 		if m.workspace != nil {
@@ -82,19 +88,19 @@ func (m *Model) adoptWorkspace(workspace *storepkg.Workspace) error {
 		}
 		if m.workspace != nil {
 			_ = m.accounting.SetRepository(accountingSources(m.workspace))
-			m.todo.SetRepository(m.workspace, m.workspace)
+			m.todo.SetRepository(m.workspace)
 			m.diary.SetDataSource(m.workspace)
 			m.events.SetDataSource(m.workspace)
-			m.notes.SetDataSource(m.workspace)
+			m.notes.SetDataSource(notesSources(m.workspace))
 			_ = m.stock.SetRepository(stockSources(m.workspace))
 			m.stock.SetLimitService(m.stockLimitService(m.workspace))
 		}
 		return err
 	}
 	// The 日记 page reads the same workspace and the same ledger list.
-	m.todo.SetRepository(workspace, workspace)
+	m.todo.SetRepository(workspace)
 	m.diary.SetDataSource(workspace)
-	m.notes.SetDataSource(workspace)
+	m.notes.SetDataSource(notesSources(workspace))
 	// Events belong to the workspace itself, so the page reads it and nothing
 	// about a ledger.
 	m.events.SetDataSource(workspace)
@@ -103,10 +109,10 @@ func (m *Model) adoptWorkspace(workspace *storepkg.Workspace) error {
 	if err := m.stock.SetRepository(stockSources(workspace)); err != nil {
 		if m.workspace != nil {
 			_ = m.accounting.SetRepository(accountingSources(m.workspace))
-			m.todo.SetRepository(m.workspace, m.workspace)
+			m.todo.SetRepository(m.workspace)
 			m.diary.SetDataSource(m.workspace)
 			m.events.SetDataSource(m.workspace)
-			m.notes.SetDataSource(m.workspace)
+			m.notes.SetDataSource(notesSources(m.workspace))
 			_ = m.stock.SetRepository(stockSources(m.workspace))
 			m.stock.SetLimitService(m.stockLimitService(m.workspace))
 		}

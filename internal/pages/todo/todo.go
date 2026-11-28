@@ -41,7 +41,6 @@ const (
 type Model struct {
 	tab tab
 
-	repo  repository.Repository
 	todos repository.TodoRepository
 
 	cards   []domain.TodoCard
@@ -102,15 +101,14 @@ func (m *Model) SelectTab(index int) {
 }
 
 // SetRepository connects the section to a workspace. nil clears the page.
-func (m *Model) SetRepository(repo repository.Repository, todos repository.TodoRepository) error {
+func (m *Model) SetRepository(todos repository.TodoRepository) {
 	m.CloseOverlays()
-	m.repo, m.todos = repo, todos
+	m.todos = todos
 	m.cards, m.rows, m.history = nil, nil, nil
 	m.loaded = false
 	m.err = ""
 	m.progressDraft = map[string]string{}
 	m.expanded = map[string]bool{}
-	return nil
 }
 
 // CloseOverlays dismisses every dialog when the workspace changes.
@@ -122,7 +120,7 @@ func (m *Model) CloseOverlays() {
 }
 
 func (m *Model) sync() {
-	if m.repo == nil || m.todos == nil || m.loaded {
+	if m.todos == nil || m.loaded {
 		return
 	}
 	m.loaded = true
@@ -283,7 +281,7 @@ func (m *Model) toolbar(c ui.C) {
 }
 
 func (m *Model) body(c ui.C) {
-	if m.repo == nil || m.todos == nil {
+	if m.todos == nil {
 		emptystate.Page(c, &icons.Todo, "还没有打开工作空间",
 			"打开工作空间后，这里的待办会保存在工作空间里。", nil)
 		return

@@ -5,9 +5,9 @@
 // because the framework's text controls paint one font size and cannot claim
 // Enter, Backspace or the arrow keys while the platform is editing.
 //
-// The page owns no SQL and no files: the workspace reaches it as
-// repository.NotesRepository through SetDataSource, and pictures, the file
-// dialog and the clipboard reach it as Commands from the shell.
+// The page owns no SQL and no files: the workspace reaches it as Repository and
+// WindowState through SetDataSource, and pictures, the file dialog and the
+// clipboard reach it as Commands from the shell.
 package notes
 
 import (
@@ -29,7 +29,6 @@ import (
 	"transactions/internal/components/typography"
 	"transactions/internal/domain"
 	"transactions/internal/icons"
-	"transactions/internal/repository"
 )
 
 // saveDelay is how long the editor waits after the last keystroke before it
@@ -112,10 +111,37 @@ type deleteForm struct {
 	title string
 }
 
+// Repository is the workspace data the 笔记 page reads and writes: the tree,
+// one note with its blocks, and the node / block commands.
+type Repository interface {
+	NoteTree(ctx context.Context) ([]domain.NoteNode, error)
+	Note(ctx context.Context, id string) (domain.Note, error)
+	CreateNoteNode(ctx context.Context, parentID, kind, title string) (domain.NoteNode, error)
+	RenameNoteNode(ctx context.Context, id, title string) error
+	DeleteNoteNode(ctx context.Context, id string) (domain.NoteDeleted, error)
+	MoveNoteNode(ctx context.Context, id, parentID string, position int) error
+	SetNoteNodeExpanded(ctx context.Context, id string, expanded bool) error
+	SetNoteFoldersExpanded(ctx context.Context, expanded bool) error
+	SaveNote(ctx context.Context, note domain.Note) (domain.Note, error)
+}
+
+// WindowState is the per-workspace view state the page keeps across launches:
+// the note opened last, the tree column's width and whether it was hidden. It
+// is not note data, so it has its own seam.
+type WindowState interface {
+	LastNoteID(ctx context.Context) (string, error)
+	SetLastNoteID(ctx context.Context, id string) error
+	NoteRailWidth(ctx context.Context) (float32, error)
+	SetNoteRailWidth(ctx context.Context, width float32) error
+	NoteRailHidden(ctx context.Context) (bool, error)
+	SetNoteRailHidden(ctx context.Context, hidden bool) error
+}
+
 // Model is the 笔记 page's state.
 type Model struct {
-	repo repository.NotesRepository
-	cmds Commands
+	repo   Repository
+	window WindowState
+	cmds   Commands
 
 	// nodes and children are the whole tree, noteCount its notes; rows are the
 	// visible part of it, rebuilt when the tree, a fold or the filter changed,
@@ -309,10 +335,18 @@ func New() *Model {
 	return m
 }
 
-// SetDataSource connects the page to a workspace. nil clears everything, as on
-// closing the workspace.
-func (m *Model) SetDataSource(repo repository.NotesRepository) {
-	m.repo = repo
+// Sources are the two workspace seams the 笔记 page needs: the tree and the
+// window state that remembers how the page was left. The shell sets both from
+// one workspace, or leaves them empty to clear the page.
+type Sources struct {
+	Tree   Repository
+	Window WindowState
+}
+
+// SetDataSource connects the page to a workspace. Empty sources clear
+// everything, as on closing the workspace.
+func (m *Model) SetDataSource(sources Sources) {
+	m.repo, m.window = sources.Tree, sources.Window
 	m.loaded = false
 	m.defaultFolder = false
 	m.nodes = map[string]domain.NoteNode{}
@@ -339,7 +373,7 @@ func (m *Model) SetDataSource(repo repository.NotesRepository) {
 	m.split.Pos = layout.RailWidth
 	m.history = nil
 	m.noteImages = map[string]gfx.Bitmap{}
-	if repo == nil {
+	if m.repo == nil {
 		m.blocks = nil
 		m.lines = nil
 		m.doc = text.NewEditor("")
@@ -359,11 +393,13 @@ func (m *Model) Reload() {
 		// The tree's width and its visibility are read once, so a reload never
 		// undoes what the user just did to it.
 		m.railLoaded = true
-		if width, err := m.repo.NoteRailWidth(context.Background()); err == nil && width > 0 {
-			m.split.Pos = width
-		}
-		if hidden, err := m.repo.NoteRailHidden(context.Background()); err == nil {
-			m.railHidden = hidden
+		if m.window != nil {
+			if width, err := m.window.NoteRailWidth(context.Background()); err == nil && width > 0 {
+				m.split.Pos = width
+			}
+			if hidden, err := m.window.NoteRailHidden(context.Background()); err == nil {
+				m.railHidden = hidden
+			}
 		}
 	}
 	m.Read()
@@ -394,10 +430,12 @@ func (m *Model) Reload() {
 	m.doc = text.NewEditor("")
 	m.history = nil
 	m.rebuildRows()
-	if last, err := m.repo.LastNoteID(context.Background()); err == nil && last != "" {
-		if node, ok := m.nodes[last]; ok && node.Kind == domain.NoteKindNote {
-			m.node, m.selected = "", ""
-			m.openNote(last)
+	if m.window != nil {
+		if last, err := m.window.LastNoteID(context.Background()); err == nil && last != "" {
+			if node, ok := m.nodes[last]; ok && node.Kind == domain.NoteKindNote {
+				m.node, m.selected = "", ""
+				m.openNote(last)
+			}
 		}
 	}
 }
@@ -562,10 +600,10 @@ func (m *Model) rail(c ui.C) {
 // was left in.
 func (m *Model) toggleRail() {
 	m.railHidden = !m.railHidden
-	if m.repo == nil {
+	if m.window == nil {
 		return
 	}
-	if err := m.repo.SetNoteRailHidden(context.Background(), m.railHidden); err != nil {
+	if err := m.window.SetNoteRailHidden(context.Background(), m.railHidden); err != nil {
 		m.report(err)
 	}
 }
@@ -606,10 +644,10 @@ func (m *Model) settleSplit() {
 		return
 	}
 	m.railDragged = false
-	if m.repo == nil {
+	if m.window == nil {
 		return
 	}
-	if err := m.repo.SetNoteRailWidth(context.Background(), m.split.Pos); err != nil {
+	if err := m.window.SetNoteRailWidth(context.Background(), m.split.Pos); err != nil {
 		m.report(err)
 	}
 }
@@ -1162,8 +1200,8 @@ func (m *Model) openNote(id string) {
 	m.noteImages = map[string]gfx.Bitmap{}
 	m.imageRev++
 	m.imageKey = noteImageKey{note: id, rev: m.imageRev}
-	if m.repo != nil {
-		if err := m.repo.SetLastNoteID(context.Background(), id); err != nil {
+	if m.window != nil {
+		if err := m.window.SetLastNoteID(context.Background(), id); err != nil {
 			m.report(err)
 		}
 	}

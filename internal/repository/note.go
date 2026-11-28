@@ -6,8 +6,11 @@ import (
 	"transactions/internal/domain"
 )
 
-// NotesRepository is the workspace data the 笔记 section uses. Notes belong to
-// the workspace, not to a ledger: one tree, shared by the whole workspace.
+// NotesRepository is the wide notes workspace contract. The 笔记 page declares
+// its own tree seam and window-state seam, so no page depends on this; it
+// remains the SQLite adapter's conformance assertion until the wide contracts
+// are removed. Notes belong to the workspace, not to a ledger: one tree, shared
+// by the whole workspace.
 //
 // A folder may hold folders and notes, a note is always a leaf, and the root
 // holds folders only. Block order is the order of the blocks slice.

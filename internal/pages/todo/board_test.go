@@ -13,12 +13,6 @@ import (
 	"transactions/internal/repository"
 )
 
-// workspaceRepo answers none of the workspace reads: the board only touches the
-// todo repository.
-type workspaceRepo struct {
-	repository.Repository
-}
-
 // boardRepo is a workspace of cards and items in memory. Completing an item moves
 // it out of its card and into the history, as the store does, so the page sees a
 // shorter board the moment it reloads; restoring one moves it back.
@@ -93,9 +87,7 @@ func paintCards(t *testing.T, cards []domain.TodoCard, history []domain.TodoHist
 	t.Helper()
 	repo := &boardRepo{cards: cards, history: history}
 	model := New()
-	if err := model.SetRepository(workspaceRepo{}, repo); err != nil {
-		t.Fatalf("SetRepository: %v", err)
-	}
+	model.SetRepository(repo)
 	model.SelectTab(tab)
 	theme := ui.LightTheme()
 	page := ui.NewPage(ui.PageConfig{View: model.View, Theme: &theme})
