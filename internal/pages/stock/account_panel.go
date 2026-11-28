@@ -16,7 +16,6 @@ import (
 	"transactions/internal/components/typography"
 	"transactions/internal/domain"
 	"transactions/internal/icons"
-	"transactions/internal/repository"
 	"transactions/internal/stockquote"
 )
 
@@ -38,6 +37,19 @@ const (
 	actionInterest
 )
 
+// accountRepository is the 账户 screen's data seam: the account's cash summary,
+// its fund page, the three principal commands, and the positions and trades it
+// values.
+type accountRepository interface {
+	StockAccountSummary(ctx context.Context, accountID string) (domain.StockAccountSummary, error)
+	StockFundRecords(ctx context.Context, accountID string, page, pageSize int) (domain.StockFundPage, error)
+	AddStockPrincipal(ctx context.Context, accountID string, amountCents int64, date string) error
+	WithdrawStock(ctx context.Context, accountID string, amountCents int64, date string) error
+	AddStockInterest(ctx context.Context, accountID string, amountCents int64, date string) error
+	StockPositions(ctx context.Context, accountID string) ([]domain.StockPosition, error)
+	StockTrades(ctx context.Context, accountID string) ([]domain.StockTrade, error)
+}
+
 type accountPanel struct {
 
 	// pageScroll is the keyboard's handle on this tab's scroller: PageUp and
@@ -45,7 +57,7 @@ type accountPanel struct {
 	pageScroll layout.PageScroll
 	accounts   *accountStore
 	quotes     stockquote.Fetcher
-	repo       repository.StockRepository
+	repo       accountRepository
 	onChange   func()
 
 	summary   domain.StockAccountSummary
@@ -98,7 +110,7 @@ func newAccountPanel(accounts *accountStore, quotes stockquote.Fetcher) *account
 	return p
 }
 
-func (p *accountPanel) setRepository(repo repository.StockRepository) {
+func (p *accountPanel) setRepository(repo accountRepository) {
 	p.repo = repo
 	p.Reload()
 }

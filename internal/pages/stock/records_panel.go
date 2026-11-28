@@ -41,12 +41,30 @@ const (
 	recordsRoundHeaderSingleRowWidth float32 = 1200
 )
 
+// recordsRepository is the 记录 screen's data seam: the account's histories,
+// rounds, day reviews, ledger entries, tags and templates, and the order /
+// trade / review commands plus the ledger editor's save.
+type recordsRepository interface {
+	ledgerRepository
+	DeleteStockOrder(ctx context.Context, accountID, orderID string) error
+	StockDayReviews(ctx context.Context, accountID string) ([]domain.StockDayReview, error)
+	StockHistories(ctx context.Context, accountID string) ([]domain.StockTradeHistory, error)
+	StockLedgerEntries(ctx context.Context, accountID string) ([]domain.StockLedgerEntry, error)
+	StockReviewTemplates(ctx context.Context, accountID string) (domain.StockReviewSetting, error)
+	StockRounds(ctx context.Context, accountID string) ([]domain.StockTradeRound, error)
+	StockTradeTags(ctx context.Context, accountID string) ([]string, error)
+	StockTrades(ctx context.Context, accountID string) ([]domain.StockTrade, error)
+	UpdateStockRoundReview(ctx context.Context, accountID, roundID, review string) error
+	UpdateStockRoundTag(ctx context.Context, accountID, roundID, tag string) error
+	UpdateStockTrade(ctx context.Context, request repository.StockTradeUpdate) error
+}
+
 // recordsPanel is 股票 · 记录: the closed stocks on the left and the chosen
 // stock's rounds on the right. It reads the active account from the shared
 // accountStore and never changes it itself.
 type recordsPanel struct {
 	accounts *accountStore
-	repo     repository.StockRepository
+	repo     recordsRepository
 	quotes   stockquote.Fetcher
 	onChange func()
 	toaster  *ui.Toaster
@@ -152,7 +170,7 @@ func newRecordsPanel(accounts *accountStore) *recordsPanel {
 
 // setRepository connects the panel to the workspace and reads the active
 // account. stock.Model calls it next to accountPanel.setRepository.
-func (p *recordsPanel) setRepository(repo repository.StockRepository) {
+func (p *recordsPanel) setRepository(repo recordsRepository) {
 	p.repo = repo
 	if repo == nil {
 		p.clear()

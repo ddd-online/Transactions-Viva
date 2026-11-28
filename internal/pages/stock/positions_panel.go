@@ -24,6 +24,27 @@ import (
 	"transactions/internal/stockquote"
 )
 
+// positionsRepository is the 持仓 screen's data seam: the account's positions,
+// trades, day reviews, fee, tags and templates, the ledger the selected
+// position keeps, and the order / trade / review commands.
+type positionsRepository interface {
+	ledgerRepository
+	CreateStockOrder(ctx context.Context, request repository.StockOrderRequest) ([]domain.StockTrade, error)
+	UpdateStockTrade(ctx context.Context, request repository.StockTradeUpdate) error
+	DeleteStockOrder(ctx context.Context, accountID, orderID string) error
+	StockPositions(ctx context.Context, accountID string) ([]domain.StockPosition, error)
+	StockTrades(ctx context.Context, accountID string) ([]domain.StockTrade, error)
+	StockDayReviews(ctx context.Context, accountID string) ([]domain.StockDayReview, error)
+	StockFeeSetting(ctx context.Context, accountID string) (domain.StockFeeSetting, error)
+	StockReviewTemplates(ctx context.Context, accountID string) (domain.StockReviewSetting, error)
+	StockTradeTags(ctx context.Context, accountID string) ([]string, error)
+	StockLedger(ctx context.Context, accountID, stockCode, roundID string) (*domain.StockLedgerEntry, error)
+	UpdateStockPositionReview(ctx context.Context, accountID, stockCode, review string) error
+	UpdateStockPositionTag(ctx context.Context, accountID, stockCode, tag string) error
+	UpdateStockDayReview(ctx context.Context, accountID, stockCode, date, review string) ([]domain.StockDayReview, error)
+	RefreshStockName(ctx context.Context, accountID, stockCode, stockName string) error
+}
+
 // positionsPanel is the 持仓 screen: the account's open positions in a 280 px
 // rail, and the chosen position's detail on the right — quotes, the round's fee,
 // the trade ledger, the daily reviews, the round review and the current round's
@@ -36,7 +57,7 @@ type positionsPanel struct {
 	pageScroll layout.PageScroll
 	accounts   *accountStore
 	quotes     stockquote.Fetcher
-	repo       repository.StockRepository
+	repo       positionsRepository
 	// onChange is set by stock.Model to refresh the section after a write or an
 	// account switch. toaster is the section's toast stack.
 	onChange func()
@@ -221,7 +242,7 @@ func (p *positionsPanel) newNameEffect() *ui.EffectState[positionsNameResult, po
 
 // setRepository connects the panel to a workspace and reads the active
 // account. stock.Model calls it from SetRepository when the panel is wired.
-func (p *positionsPanel) setRepository(repo repository.StockRepository) {
+func (p *positionsPanel) setRepository(repo positionsRepository) {
 	p.repo = repo
 	p.Reload()
 }

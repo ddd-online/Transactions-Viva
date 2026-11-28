@@ -21,7 +21,6 @@ import (
 	"transactions/internal/components/typography"
 	"transactions/internal/domain"
 	"transactions/internal/icons"
-	"transactions/internal/repository"
 )
 
 // statisticsView is the two panes of the 统计 screen: the cards and curve, or
@@ -71,6 +70,13 @@ const (
 	statisticsStrategyWidth = 130
 )
 
+// statisticsRepository is the 统计 screen's data seam: the account's trade tags
+// and the aggregate it asks for.
+type statisticsRepository interface {
+	StockTradeTags(ctx context.Context, accountID string) ([]string, error)
+	StockStatistics(ctx context.Context, query domain.StockStatisticsQuery) (domain.StockStatistics, error)
+}
+
 // statisticsPanel is the 统计 screen: eight settlement cards over a switchable
 // seven-metric curve, and the newest-first table of every settlement.
 type statisticsPanel struct {
@@ -79,7 +85,7 @@ type statisticsPanel struct {
 	// PageDown move it, so the rows below the fold are reachable without a pointer.
 	pageScroll layout.PageScroll
 	accounts   *accountStore
-	repo       repository.StockRepository
+	repo       statisticsRepository
 
 	// The section wires these: an account switch asks every tab to reload, and
 	// a stock name in the detail table opens its round on the 记录 screen.
@@ -142,7 +148,7 @@ func newStatisticsPanel(accounts *accountStore) *statisticsPanel {
 
 // setRepository connects the screen to the workspace, the way the account
 // screen does.
-func (p *statisticsPanel) setRepository(repo repository.StockRepository) {
+func (p *statisticsPanel) setRepository(repo statisticsRepository) {
 	p.repo = repo
 	p.Reload()
 }

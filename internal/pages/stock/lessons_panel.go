@@ -17,7 +17,6 @@ import (
 	"transactions/internal/components/typography"
 	"transactions/internal/domain"
 	"transactions/internal/icons"
-	"transactions/internal/repository"
 )
 
 // lessonTextLimit is the project's STOCK_LESSON_TEXT_MAX.
@@ -28,6 +27,16 @@ const (
 	lessonSourceWidth = float32(240)
 )
 
+// lessonsRepository is the 心得 screen's data seam: the account's lessons, the
+// round options a lesson can name, and the create / update / delete commands.
+type lessonsRepository interface {
+	CreateStockLesson(ctx context.Context, accountID, text, roundID string) (domain.StockLesson, error)
+	UpdateStockLesson(ctx context.Context, accountID, lessonID, text, roundID string) (domain.StockLesson, error)
+	DeleteStockLesson(ctx context.Context, accountID, lessonID string) error
+	StockLessons(ctx context.Context, accountID string) ([]domain.StockLesson, error)
+	StockRoundOptions(ctx context.Context, accountID string) ([]domain.StockRoundOption, error)
+}
+
 // lessonsPanel is 股票 · 心得: the account's one-sentence lessons, their linked
 // closed round, and the new / edit dialog. The active account is read from the
 // shared accountStore and never changed here.
@@ -37,7 +46,7 @@ type lessonsPanel struct {
 	// PageDown move it, so the rows below the fold are reachable without a pointer.
 	pageScroll layout.PageScroll
 	accounts   *accountStore
-	repo       repository.StockRepository
+	repo       lessonsRepository
 	onChange   func()
 	toaster    *ui.Toaster
 	// onOpenRound is the 查看来源轮次 jump. The shell points it at the records
@@ -77,7 +86,7 @@ func newLessonsPanel(accounts *accountStore) *lessonsPanel {
 
 // setRepository connects the panel to the workspace and reads the active
 // account's lessons and closed-round choices.
-func (p *lessonsPanel) setRepository(repo repository.StockRepository) {
+func (p *lessonsPanel) setRepository(repo lessonsRepository) {
 	p.repo = repo
 	if repo == nil {
 		p.clear()

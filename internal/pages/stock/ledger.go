@@ -10,8 +10,13 @@ import (
 	"transactions/internal/components/layout"
 	"transactions/internal/components/typography"
 	"transactions/internal/domain"
-	"transactions/internal/repository"
 )
+
+// ledgerRepository is the ledger editor's data seam: it saves the notes a round
+// keeps.
+type ledgerRepository interface {
+	SaveStockLedger(ctx context.Context, entry domain.StockLedgerEntry) (domain.StockLedgerEntry, error)
+}
 
 // ledgerDraft is the editable text of one ledger. The numbers are derived from
 // the round's trades and are never stored.
@@ -351,7 +356,7 @@ func (e *ledgerEditor) close() {
 	e.err = ""
 }
 
-func (e *ledgerEditor) dialog(c ui.C, repo repository.StockRepository, accountID string) {
+func (e *ledgerEditor) dialog(c ui.C, repo ledgerRepository, accountID string) {
 	if !e.open {
 		return
 	}
@@ -494,7 +499,7 @@ func ledgerRatioLine(c ui.C, levels domain.PlanLevels) {
 	})
 }
 
-func (e *ledgerEditor) save(repo repository.StockRepository, accountID string) {
+func (e *ledgerEditor) save(repo ledgerRepository, accountID string) {
 	if repo == nil {
 		return
 	}

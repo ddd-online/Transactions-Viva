@@ -13,10 +13,9 @@ import (
 	"transactions/internal/repository"
 )
 
-// layoutRepo answers just the reads the two screens make. The embedded
-// interface keeps the rest of repository.StockRepository out of the fixture.
+// layoutRepo answers the 记录 and 心得 screens' own seams: the reads and writes
+// those two screens make, not the workspace's stock contract.
 type layoutRepo struct {
-	repository.StockRepository
 	histories []domain.StockTradeHistory
 	trades    []domain.StockTrade
 	rounds    []domain.StockTradeRound
@@ -54,6 +53,36 @@ func (r layoutRepo) StockLessons(context.Context, string) ([]domain.StockLesson,
 func (r layoutRepo) StockRoundOptions(context.Context, string) ([]domain.StockRoundOption, error) {
 	return r.options, nil
 }
+
+// The layout tests only paint, so the write half of each screen's seam answers
+// zero; it must exist for the fixture to satisfy the seam at all.
+func (r layoutRepo) DeleteStockOrder(context.Context, string, string) error { return nil }
+
+func (r layoutRepo) UpdateStockRoundReview(context.Context, string, string, string) error {
+	return nil
+}
+
+func (r layoutRepo) UpdateStockRoundTag(context.Context, string, string, string) error {
+	return nil
+}
+
+func (r layoutRepo) UpdateStockTrade(context.Context, repository.StockTradeUpdate) error {
+	return nil
+}
+
+func (r layoutRepo) SaveStockLedger(context.Context, domain.StockLedgerEntry) (domain.StockLedgerEntry, error) {
+	return domain.StockLedgerEntry{}, nil
+}
+
+func (r layoutRepo) CreateStockLesson(context.Context, string, string, string) (domain.StockLesson, error) {
+	return domain.StockLesson{}, nil
+}
+
+func (r layoutRepo) UpdateStockLesson(context.Context, string, string, string, string) (domain.StockLesson, error) {
+	return domain.StockLesson{}, nil
+}
+
+func (r layoutRepo) DeleteStockLesson(context.Context, string, string) error { return nil }
 
 // The minimum window is 960 wide; the shell's navigation takes 204 and the
 // workspace card's margin 7, so a page sees 749 logical pixels. The content

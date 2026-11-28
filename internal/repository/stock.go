@@ -36,11 +36,11 @@ type StockTradeUpdate struct {
 	TradeTime  int64
 }
 
-// StockRepository is the workspace data the 股票 section uses. Every stock row
-// is scoped by an account id; the market ladder tables are workspace-level.
-//
-// The interface grows with each implemented screen; the account methods are the
-// foundation every other stock read/write uses.
+// StockRepository is the wide stock workspace contract. The 股票 section's
+// screens declare their own seams, so no page depends on it; it remains the
+// SQLite adapter's conformance assertion until the wide contracts are removed.
+// Every stock row is scoped by an account id; the market ladder tables are
+// workspace-level.
 type StockRepository interface {
 	StockAccounts(ctx context.Context) ([]domain.StockAccount, error)
 	// CreateStockAccount appends an account; a blank or duplicate name is

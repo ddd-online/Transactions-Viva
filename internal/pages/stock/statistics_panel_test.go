@@ -13,13 +13,11 @@ import (
 
 	"transactions/internal/components/semantic"
 	"transactions/internal/domain"
-	"transactions/internal/repository"
 )
 
-// statisticsTestRepo answers only what the statistics screen reads; the
-// embedded interface stands in for the rest of the stock contract.
+// statisticsTestRepo answers only what the statistics screen reads: its own
+// two-method seam, not the workspace's stock contract.
 type statisticsTestRepo struct {
-	repository.StockRepository
 	tags  []string
 	stats domain.StockStatistics
 	last  domain.StockStatisticsQuery

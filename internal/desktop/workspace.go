@@ -8,6 +8,7 @@ import (
 
 	"transactions/internal/components/typography"
 	"transactions/internal/pages/accounting"
+	"transactions/internal/pages/stock"
 
 	storepkg "transactions/internal/store"
 )
@@ -21,6 +22,19 @@ func accountingSources(workspace *storepkg.Workspace) accounting.Sources {
 		Tags:      workspace,
 		Templates: workspace,
 		Analysis:  workspace,
+	}
+}
+
+// stockSources is the 股票 section's seams over one workspace: its own account
+// and settings seam plus the five screens' contracts.
+func stockSources(workspace *storepkg.Workspace) stock.Sources {
+	return stock.Sources{
+		Section:       workspace,
+		AccountScreen: workspace,
+		Positions:     workspace,
+		Records:       workspace,
+		Lessons:       workspace,
+		Statistics:    workspace,
 	}
 }
 
@@ -54,7 +68,7 @@ func (m *Model) adoptWorkspace(workspace *storepkg.Workspace) error {
 		m.diary.SetDataSource(nil)
 		m.events.SetDataSource(nil)
 		m.notes.SetDataSource(nil)
-		_ = m.stock.SetRepository(nil)
+		_ = m.stock.SetRepository(stock.Sources{})
 		m.stock.SetLimitService(nil)
 		if m.workspace != nil {
 			_ = m.workspace.Close()
@@ -72,7 +86,7 @@ func (m *Model) adoptWorkspace(workspace *storepkg.Workspace) error {
 			m.diary.SetDataSource(m.workspace)
 			m.events.SetDataSource(m.workspace)
 			m.notes.SetDataSource(m.workspace)
-			_ = m.stock.SetRepository(m.workspace)
+			_ = m.stock.SetRepository(stockSources(m.workspace))
 			m.stock.SetLimitService(m.stockLimitService(m.workspace))
 		}
 		return err
@@ -86,14 +100,14 @@ func (m *Model) adoptWorkspace(workspace *storepkg.Workspace) error {
 	m.events.SetDataSource(workspace)
 	// Stock accounts belong to the workspace too; the section keeps its own
 	// account list and reads no ledger.
-	if err := m.stock.SetRepository(workspace); err != nil {
+	if err := m.stock.SetRepository(stockSources(workspace)); err != nil {
 		if m.workspace != nil {
 			_ = m.accounting.SetRepository(accountingSources(m.workspace))
 			m.todo.SetRepository(m.workspace, m.workspace)
 			m.diary.SetDataSource(m.workspace)
 			m.events.SetDataSource(m.workspace)
 			m.notes.SetDataSource(m.workspace)
-			_ = m.stock.SetRepository(m.workspace)
+			_ = m.stock.SetRepository(stockSources(m.workspace))
 			m.stock.SetLimitService(m.stockLimitService(m.workspace))
 		}
 		if workspace != m.workspace {

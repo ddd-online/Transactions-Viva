@@ -10,7 +10,6 @@ import (
 	"github.com/vivaui/viva/ui"
 
 	"transactions/internal/domain"
-	"transactions/internal/repository"
 	"transactions/internal/stocklimit"
 	"transactions/internal/stockquote"
 )
@@ -40,10 +39,42 @@ type panel interface {
 	CloseOverlays()
 }
 
+// sectionRepository is the stock section's own data seam: the account list and
+// its commands, and the account settings the 设置 page reads and writes.
+type sectionRepository interface {
+	StockAccounts(ctx context.Context) ([]domain.StockAccount, error)
+	CreateStockAccount(ctx context.Context, name, description string) (domain.StockAccount, error)
+	UpdateStockAccount(ctx context.Context, id, name, description string) error
+	DeleteStockAccount(ctx context.Context, id string) error
+	StockTradeTags(ctx context.Context, accountID string) ([]string, error)
+	StockReviewTemplates(ctx context.Context, accountID string) (domain.StockReviewSetting, error)
+	StockFeeSetting(ctx context.Context, accountID string) (domain.StockFeeSetting, error)
+	StockOperations(ctx context.Context, accountID string) ([]domain.StockOperation, error)
+	SaveStockTradeTags(ctx context.Context, accountID string, tags []string) ([]string, error)
+	SaveStockReviewTemplate(ctx context.Context, accountID, template string, daily *string) (domain.StockReviewSetting, error)
+	SaveStockFeeSetting(ctx context.Context, accountID string, fee domain.RoundFee) (domain.StockFeeSetting, error)
+	RollbackStockOperation(ctx context.Context, accountID string) (domain.StockOperationRollback, error)
+	ArchiveStockAccount(ctx context.Context, accountID, name string) (domain.StockAccount, error)
+	ResetStockAccount(ctx context.Context, accountID string) error
+}
+
+// Sources are the workspace seams the section hands to its screens. The shell
+// sets all six from one workspace, or leaves them all nil to clear the section;
+// a screen's own tests construct that panel directly with a narrow fake. The
+// section keeps only its own seam and forwards each screen its own.
+type Sources struct {
+	Section       sectionRepository
+	AccountScreen accountRepository
+	Positions     positionsRepository
+	Records       recordsRepository
+	Lessons       lessonsRepository
+	Statistics    statisticsRepository
+}
+
 // Model is the 股票 page's state.
 type Model struct {
 	tab      tab
-	repo     repository.StockRepository
+	repo     sectionRepository
 	accounts *accountStore
 	quotes   stockquote.Fetcher
 
@@ -89,10 +120,11 @@ func New(quotes stockquote.Fetcher) *Model {
 }
 
 // SetRepository connects the section to a workspace. An empty workspace gets a
-// default stock account, the way it gets a default ledger and diary book.
-func (m *Model) SetRepository(repo repository.StockRepository) error {
-	m.repo = repo
-	if repo == nil {
+// default stock account, the way it gets a default ledger and diary book. Empty
+// sources clear the screens.
+func (m *Model) SetRepository(sources Sources) error {
+	m.repo = sources.Section
+	if sources.Section == nil {
 		m.accounts.reset(nil)
 		m.accountPanel.setRepository(nil)
 		m.positions.setRepository(nil)
@@ -104,11 +136,11 @@ func (m *Model) SetRepository(repo repository.StockRepository) error {
 	if err := m.loadAccounts(true); err != nil {
 		return err
 	}
-	m.accountPanel.setRepository(repo)
-	m.positions.setRepository(repo)
-	m.records.setRepository(repo)
-	m.lessons.setRepository(repo)
-	m.statistics.setRepository(repo)
+	m.accountPanel.setRepository(sources.AccountScreen)
+	m.positions.setRepository(sources.Positions)
+	m.records.setRepository(sources.Records)
+	m.lessons.setRepository(sources.Lessons)
+	m.statistics.setRepository(sources.Statistics)
 	m.dataChanged()
 	return nil
 }
@@ -152,7 +184,7 @@ func (m *Model) loadAccounts(ensure bool) error {
 // stock section is shown.
 func (m *Model) Reload() {
 	if m.repo == nil {
-		_ = m.SetRepository(nil)
+		_ = m.SetRepository(Sources{})
 		return
 	}
 	if err := m.loadAccounts(true); err != nil {
