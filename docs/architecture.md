@@ -68,4 +68,5 @@ go test ./... -count=1
 ```
 
 页面行为用 `app.NewDriver` 驱动真实绘制与输入；需要截图或布局检查时使用 headless 协议。
+页面测试用 `internal/pages/pagetest` 的 driver 与点击动词，外壳测试共用同一套动词。
 提交采用 `type(scope): 中文摘要`，一次一个逻辑改动。

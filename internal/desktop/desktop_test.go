@@ -14,6 +14,7 @@ import (
 
 	"transactions/internal/buildinfo"
 	"transactions/internal/config"
+	"transactions/internal/pages/pagetest"
 	"transactions/internal/store/storetest"
 )
 
@@ -76,80 +77,35 @@ func clickLast(t *testing.T, driver *app.Driver, name string) {
 // want, for a control whose name is its value.
 func clickContains(t *testing.T, driver *app.Driver, want string) {
 	t.Helper()
-	for _, hit := range driver.Snapshot().Hits {
-		if strings.Contains(hit.Label, want) && !hit.IsLabel {
-			b := hit.Bounds
-			if err := driver.Click(b.X+b.Width/2, b.Y+b.Height/2); err != nil {
-				t.Fatal(err)
-			}
-			return
-		}
-	}
-	t.Fatalf("no control containing %q on screen", want)
+	pagetest.ClickContains(t, driver, want)
 }
 
 // click presses the middle of the control with the given name, as a user would.
 func click(t *testing.T, driver *app.Driver, name string) {
 	t.Helper()
-	for _, hit := range driver.Snapshot().Hits {
-		if hit.Label == name && !hit.IsLabel {
-			b := hit.Bounds
-			if err := driver.Click(b.X+b.Width/2, b.Y+b.Height/2); err != nil {
-				t.Fatal(err)
-			}
-			return
-		}
-	}
-	t.Fatalf("no control named %q on screen", name)
+	pagetest.Click(t, driver, name)
 }
 
 // rightClickText presses the secondary button on the first painted text that
 // contains want, which opens the context menu of the row it belongs to.
 func rightClickText(t *testing.T, driver *app.Driver, want string) {
 	t.Helper()
-	for _, label := range driver.Snapshot().Labels {
-		if !strings.Contains(label.Value, want) {
-			continue
-		}
-		b := label.Bounds
-		if err := driver.ClickButton(b.X+b.Width/2, b.Y+b.Height/2, gfx.PointerButtonSecondary); err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-	t.Fatalf("no text %q on screen", want)
+	pagetest.RightClickText(t, driver, want)
 }
 
 func clickRole(t *testing.T, driver *app.Driver, label string, role gfx.Role) {
 	t.Helper()
-	for _, hit := range driver.Snapshot().Hits {
-		if hit.Label != label || hit.Role != role {
-			continue
-		}
-		b := hit.Bounds
-		if err := driver.Click(b.X+b.Width/2, b.Y+b.Height/2); err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-	t.Fatalf("no %s named %q on screen", role, label)
+	pagetest.ClickRole(t, driver, label, role)
 }
 
 func shows(driver *app.Driver, want string) bool {
-	for _, label := range driver.Snapshot().Labels {
-		if strings.Contains(label.Value, want) {
-			return true
-		}
-	}
-	return false
+	return pagetest.Shows(driver, want)
 }
 
 // settle lets the window's motion finish, as a user waiting a moment would.
 func settle(t *testing.T, driver *app.Driver) {
 	t.Helper()
-	if err := driver.Advance(300 * time.Millisecond); err != nil {
-		t.Fatal(err)
-	}
+	pagetest.Settle(t, driver)
 }
 
 // labelBoundsOf is where a text sits, failing when the page does not paint it.
@@ -650,9 +606,7 @@ func TestRecordTagsMultiSelect(t *testing.T) {
 func TestRecordMarkSelectKeepsTheDialogStill(t *testing.T) {
 	driver, _ := open(t)
 	click(t, driver, "记一笔")
-	if err := driver.Advance(300 * time.Millisecond); err != nil {
-		t.Fatal(err)
-	}
+	settle(t, driver)
 	before, ok := labelBounds(driver, "取消")
 	if !ok {
 		t.Fatal("the dialog has no 取消")

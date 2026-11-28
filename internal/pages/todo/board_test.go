@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"github.com/vivaui/viva/app"
-	"github.com/vivaui/viva/ui"
 
 	"transactions/internal/domain"
+	"transactions/internal/pages/pagetest"
 )
 
 // boardRepo is a workspace of cards and items in memory. Completing an item moves
@@ -88,26 +88,7 @@ func paintCards(t *testing.T, cards []domain.TodoCard, history []domain.TodoHist
 	model := New()
 	model.SetRepository(repo)
 	model.SelectTab(tab)
-	theme := ui.LightTheme()
-	page := ui.NewPage(ui.PageConfig{View: model.View, Theme: &theme})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
-	if err != nil {
-		t.Fatalf("NewDriver: %v", err)
-	}
-	t.Cleanup(driver.Close)
-	return driver, repo
-}
-
-// click is one press in the middle of the first control whose label is label.
-func click(driver *app.Driver, label string) bool {
-	for _, hit := range driver.Snapshot().Hits {
-		if hit.Label != label || hit.Disabled {
-			continue
-		}
-		bounds := hit.Bounds
-		return driver.Click(bounds.X+bounds.Width/2, bounds.Y+bounds.Height/2) == nil
-	}
-	return false
+	return pagetest.Run(t, model.View), repo
 }
 
 // TestCompletingAnItemKeepsTheBoardPainting is the crash that came with marking an
@@ -118,7 +99,7 @@ func TestCompletingAnItemKeepsTheBoardPainting(t *testing.T) {
 	if got := len(driver.Snapshot().Hits); got == 0 {
 		t.Fatal("the board painted no controls")
 	}
-	if !click(driver, "标记完成：第一件") {
+	if !pagetest.TryClick(t, driver, "标记完成：第一件") {
 		t.Fatal("the first row has no completion control")
 	}
 	// The paint after the click is the one that used to panic.
@@ -128,7 +109,7 @@ func TestCompletingAnItemKeepsTheBoardPainting(t *testing.T) {
 	if len(repo.cards[0].Items) != 1 || repo.cards[0].Items[0].ID != "i2" {
 		t.Fatalf("the store kept %+v, want the second item only", repo.cards[0].Items)
 	}
-	if click(driver, "标记完成：第一件") {
+	if pagetest.TryClick(t, driver, "标记完成：第一件") {
 		t.Fatal("the completed item is still on the board")
 	}
 }
@@ -143,7 +124,7 @@ func TestRestoringAHistoryItemKeepsTheHistoryPainting(t *testing.T) {
 	if got := len(driver.Snapshot().Hits); got == 0 {
 		t.Fatal("the history painted no controls")
 	}
-	if !click(driver, "恢复") {
+	if !pagetest.TryClick(t, driver, "恢复") {
 		t.Fatal("the first history row has no restore control")
 	}
 	if len(driver.Snapshot().Hits) == 0 {
@@ -212,10 +193,10 @@ func TestProgressRecordsWrapInsteadOfTruncating(t *testing.T) {
 	}}, nil, 0)
 
 	// The row's own expansion, then the progress dialog.
-	if !click(driver, "展开进度 第一件") {
+	if !pagetest.TryClick(t, driver, "展开进度 第一件") {
 		t.Fatal("the board row has no expansion control")
 	}
-	if !click(driver, "编辑记录") {
+	if !pagetest.TryClick(t, driver, "编辑记录") {
 		t.Fatal("the expanded row has no progress dialog")
 	}
 
@@ -254,10 +235,10 @@ func TestProgressTimesStayAligned(t *testing.T) {
 		}},
 	}}, nil, 0)
 
-	if !click(driver, "展开进度 第一件") {
+	if !pagetest.TryClick(t, driver, "展开进度 第一件") {
 		t.Fatal("the board row has no expansion control")
 	}
-	if !click(driver, "编辑记录") {
+	if !pagetest.TryClick(t, driver, "编辑记录") {
 		t.Fatal("the expanded row has no progress dialog")
 	}
 

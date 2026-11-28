@@ -25,6 +25,7 @@ internal/desktop/        应用外壳：窗口、自绘标题栏、Sidebar、主
 internal/icons/          由 SVG 编译出的矢量图标
 internal/pages/          功能页：accounting、stock、todo、events、diary、settings
   page/                  外壳与页面之间的契约（View 与可选能力）
+  pagetest/              页面测试脚手架（driver / 点击 / 推进时间）
   accounting/records/    记录页（表格 / 工具栏 / 分页 / 空态 / 行操作）
   accounting/records/composer/  记录弹窗
   accounting/ledger/     记账各页共享的账本列表与当前账本
