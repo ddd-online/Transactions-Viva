@@ -285,20 +285,21 @@ func (p *accountPanel) overview() domain.StockOverview {
 	held := heldPositions(p.positions, byCode)
 	var marketValue, unrealized, quoteFailed int64
 	for _, position := range held {
-		flow := domain.RoundFlowOf(byCode[position.StockCode])
 		if position.Quantity <= 0 {
-			unrealized += flow.CashFlow
+			unrealized += domain.RoundFlowOf(byCode[position.StockCode]).CashFlow
 			continue
 		}
-		quote, ok := p.feed.quote(position.StockCode)
-		value := position.TotalCostCents
-		if ok && quote.LatestPrice > 0 {
-			value = domain.AmountOf(quote.LatestPrice, int64(position.Quantity))
-		} else {
+		quote, hasQuote := p.feed.quote(position.StockCode)
+		var latest *domain.StockQuote
+		if hasQuote {
+			latest = &quote
+		}
+		valuation := domain.ValuePosition(position, byCode[position.StockCode], latest)
+		if !hasQuote || quote.LatestPrice <= 0 {
 			quoteFailed++
 		}
-		marketValue += value
-		unrealized += value + flow.CashFlow
+		marketValue += valuation.MarketValueCents
+		unrealized += valuation.PnlCents
 	}
 	overview := domain.StockOverview{
 		Principal: p.summary.Principal, AvailableCash: p.summary.AvailableCash,

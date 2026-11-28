@@ -405,19 +405,25 @@ func (p *positionsPanel) rail(c ui.C) {
 	})
 }
 
+// valuation is the shared card/header worth of a position: the latest quote
+// when the feed resolved one, the position's cost otherwise.
+func (p *positionsPanel) valuation(position *domain.StockPosition) domain.PositionValuation {
+	quote, hasQuote := p.feed.quote(position.StockCode)
+	var latest *domain.StockQuote
+	if hasQuote {
+		latest = &quote
+	}
+	return domain.ValuePosition(*position, p.tradesByCode[position.StockCode], latest)
+}
+
 func (p *positionsPanel) positionCard(c ui.C, position *domain.StockPosition) {
 	theme := c.Theme()
 	selected := position.StockCode == p.selectedCode
 	quote, hasQuote := p.feed.quote(position.StockCode)
 	knownQuote := hasQuote && quote.LatestPrice > 0
 
-	marketValue := position.TotalCostCents
-	if knownQuote {
-		marketValue = domain.AmountOf(quote.LatestPrice, int64(position.Quantity))
-	}
-	flow := domain.RoundFlowOf(p.tradesByCode[position.StockCode])
-	pnl := marketValue + flow.CashFlow
-	rate := domain.FloatingPnlRate(pnl, flow.CashFlow)
+	value := p.valuation(position)
+	pnl, rate := value.PnlCents, value.Rate
 
 	priceText := "—"
 	changeText := "—"
@@ -583,13 +589,8 @@ func (p *positionsPanel) detailMetrics(c ui.C, position *domain.StockPosition) {
 	quote, hasQuote := p.feed.quote(position.StockCode)
 	knownQuote := hasQuote && quote.LatestPrice > 0
 
-	marketValue := position.TotalCostCents
-	if knownQuote {
-		marketValue = domain.AmountOf(quote.LatestPrice, int64(position.Quantity))
-	}
-	flow := domain.RoundFlowOf(p.tradesByCode[position.StockCode])
-	pnl := marketValue + flow.CashFlow
-	rate := domain.FloatingPnlRate(pnl, flow.CashFlow)
+	value := p.valuation(position)
+	marketValue, pnl, rate := value.MarketValueCents, value.PnlCents, value.Rate
 
 	priceText := "—"
 	changeText, changeNote := "—", ""
