@@ -360,28 +360,26 @@ type aboutSection struct {
 	proxyTestDone string
 
 	// One lookup and one download at a time, with the release notes in a modal.
-	// Progress arrives from the download goroutine through updateMu and wakes
-	// the window through Spec.UpdateInvalidate.
-	updateStatus        string
-	updateRelease       UpdateRelease
-	updateError         string
-	updatePath          string
-	updateNotesOpen     bool
-	updateCheckToken    int
-	updateDownloadID    int
-	updateMu            sync.Mutex
-	updateFnMu          sync.Mutex
-	updatePercent       int
-	updateSpeed         string
-	updateCheckFn       func(context.Context) (UpdateRelease, error)
-	updateDownloadFn    func(context.Context, string, string, func(UpdateProgress)) (string, error)
-	updateInstallFn     func(string) error
-	updateInvalidate    func()
-	updateCheckState    *ui.EffectState[UpdateRelease, int]
-	updateDownloadState *ui.EffectState[string, updateDownloadRequest]
+	// The work starts where the button is pressed and lives until the app exits;
+	// leaving 设置 does not cancel it. Progress arrives through updateMu; finished
+	// work arrives on updateResults and is applied by the next settings paint.
+	updateStatus    string
+	updateRelease   UpdateRelease
+	updateError     string
+	updatePath      string
+	updateNotesOpen bool
+	updateMu        sync.Mutex
+	updatePercent   int
+	updateSpeed     string
 	// updateCheckedAt is when the last answer came back: the row keeps it, so a
 	// re-check that finds nothing new still says that it ran.
 	updateCheckedAt time.Time
+
+	updateCtx        context.Context
+	updateCancel     context.CancelFunc
+	updateTaskCancel context.CancelFunc
+	updateTaskID     int
+	updateResults    chan updateResult
 }
 
 // diaryState is the 日记配置 section's draft: the export scope, the period it
@@ -515,24 +513,8 @@ func New() *Model {
 		}
 		return m.proxyTestFn(setting)
 	})
-	m.updateCheckState = ui.NewEffectKeyed(func(ctx context.Context, _ int) (UpdateRelease, error) {
-		m.updateFnMu.Lock()
-		check := m.updateCheckFn
-		m.updateFnMu.Unlock()
-		if check == nil {
-			return UpdateRelease{}, nil
-		}
-		return check(ctx)
-	})
-	m.updateDownloadState = ui.NewEffectKeyed(func(ctx context.Context, request updateDownloadRequest) (string, error) {
-		m.updateFnMu.Lock()
-		download := m.updateDownloadFn
-		m.updateFnMu.Unlock()
-		if download == nil {
-			return "", nil
-		}
-		return download(ctx, request.URL, request.Digest, m.reportUpdateProgress)
-	})
+	m.aboutSection.updateCtx, m.aboutSection.updateCancel = context.WithCancel(context.Background())
+	m.aboutSection.updateResults = make(chan updateResult, 8)
 	return m
 }
 
@@ -565,10 +547,8 @@ func (m *Model) Section() string { return sectionOf(m.tab).key }
 
 // View declares the page: the category list, a divider and the chosen section.
 func (m *Model) View(c ui.C) {
+	m.drainUpdateResults()
 	spec := m.spec
-	// The update's work is declared here and by the shell on every paint, so
-	// switching sections does not cancel a download (see KeepUpdate).
-	m.KeepUpdate(c)
 	if m.backupTab != m.tab {
 		m.backupTab = m.tab
 		m.backupLoaded = false

@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"strings"
@@ -27,10 +28,21 @@ type UpdateProgress struct {
 	Speed   string
 }
 
-type updateDownloadRequest struct {
-	URL     string
-	Digest  string
-	Attempt int
+type updateTaskKind int
+
+const (
+	updateCheckKind updateTaskKind = iota
+	updateDownloadKind
+)
+
+// updateResult is finished work handed from the task goroutine to the UI
+// thread; the next settings paint applies it.
+type updateResult struct {
+	kind    updateTaskKind
+	taskID  int
+	release UpdateRelease
+	path    string
+	err     error
 }
 
 const (
@@ -43,64 +55,12 @@ const (
 	updateFailed      = "failed"
 )
 
-// KeepUpdate declares the update work for as long as the window is painting.
-// Viva cancels an effect the paint stops declaring, so a download declared only
-// by the 关于软件 section would be aborted by leaving 设置 and start over when
-// the section came back. The shell calls this on every paint; View calls it
-// too, so the section still runs its work when it is painted on its own.
-func (m *Model) KeepUpdate(c ui.C) {
-	if m.updateStatus == "" {
-		m.updateStatus = updateIdle
-	}
-	if m.updateCheckToken > 0 {
-		ui.Effect(c, m.updateCheckState, m.updateCheckToken)
-		if result, err, ok := m.updateCheckState.Take(); ok {
-			m.updateCheckedAt = time.Now()
-			if err != nil {
-				m.updateStatus = updateFailed
-				m.updateError = err.Error()
-			} else if result.HasUpdate {
-				m.updateStatus = updateAvailable
-				m.updateRelease = result
-				m.updateError = ""
-			} else {
-				m.updateStatus = updateNoUpdate
-				m.updateRelease = result
-				m.updateError = ""
-			}
-		}
-	}
-	if m.updateDownloadID > 0 {
-		ui.Effect(c, m.updateDownloadState, updateDownloadRequest{
-			URL: m.updateRelease.DownloadURL, Digest: m.updateRelease.Digest,
-			Attempt: m.updateDownloadID,
-		})
-		if path, err, ok := m.updateDownloadState.Take(); ok {
-			if err != nil {
-				m.updateStatus = updateFailed
-				m.updateError = err.Error()
-				m.setUpdateProgress(0, "")
-			} else {
-				m.updateStatus = updateDownloaded
-				m.updatePath = path
-				m.updateError = ""
-				m.setUpdateProgress(100, "")
-			}
-		}
-	}
-}
-
 // update is the 更新 group: one action at a time, release notes behind a
 // button, and the download's own progress bar.
 func (m *Model) update(c ui.C, spec Spec) {
 	theme := c.Theme()
 	metrics := theme.Metrics
-	m.updateFnMu.Lock()
-	m.updateCheckFn = spec.UpdateCheck
-	m.updateDownloadFn = spec.UpdateDownload
-	m.updateInstallFn = spec.UpdateInstall
-	m.updateInvalidate = spec.UpdateInvalidate
-	m.updateFnMu.Unlock()
+	m.drainUpdateResults()
 	if m.updateStatus == "" {
 		m.updateStatus = updateIdle
 	}
@@ -117,7 +77,7 @@ func (m *Model) update(c ui.C, spec Spec) {
 		case updateNoUpdate:
 			m.updateResultRow(c, true, "已是最新版本", m.checkedNote(spec), func() {
 				if ui.Button(c, "重新检查").Outline().Clicked() {
-					m.startUpdateCheck()
+					m.startUpdateCheck(spec.UpdateCheck, spec.UpdateInvalidate)
 				}
 			})
 		case updateAvailable:
@@ -127,7 +87,7 @@ func (m *Model) update(c ui.C, spec Spec) {
 						m.updateNotesOpen = true
 					}
 					if ui.Button(c, "下载更新").Clicked() {
-						m.startUpdateDownload()
+						m.startUpdateDownload(spec.UpdateDownload, spec.UpdateInvalidate)
 					}
 				})
 		case updateDownloading:
@@ -149,7 +109,7 @@ func (m *Model) update(c ui.C, spec Spec) {
 						m.updateNotesOpen = true
 					}
 					if ui.Button(c, "开始更新").Clicked() {
-						m.installUpdate()
+						m.installUpdate(spec.UpdateInstall)
 					}
 				})
 				ui.Row(c).FillWidth().Height(6).Radius(3).Background(theme.Success)
@@ -160,7 +120,7 @@ func (m *Model) update(c ui.C, spec Spec) {
 				// filled secondary the card's actions wear; the quiet outline stays for
 				// the retry beside a finished check that has nothing to offer.
 				if ui.Button(c, "重新检查").Secondary().Clicked() {
-					m.startUpdateCheck()
+					m.startUpdateCheck(spec.UpdateCheck, spec.UpdateInvalidate)
 				}
 			})
 		default:
@@ -170,7 +130,7 @@ func (m *Model) update(c ui.C, spec Spec) {
 					typography.Caption(c, "从 GitHub 的发布页获取最新版本。")
 				})
 				if ui.Button(c, "检查更新").Secondary().Clicked() {
-					m.startUpdateCheck()
+					m.startUpdateCheck(spec.UpdateCheck, spec.UpdateInvalidate)
 				}
 			})
 		}
@@ -209,36 +169,68 @@ func (m *Model) updateResultRow(c ui.C, success bool, title, note string, action
 	})
 }
 
-func (m *Model) startUpdateCheck() {
+// beginUpdateTask cancels the previous task and returns the new task's context
+// and id.
+func (m *Model) beginUpdateTask() (context.Context, int) {
+	m.cancelUpdateTask()
+	m.updateTaskID++
+	id := m.updateTaskID
+	ctx, cancel := context.WithCancel(m.updateCtx)
+	m.updateTaskCancel = cancel
+	return ctx, id
+}
+
+func (m *Model) startUpdateCheck(check func(context.Context) (UpdateRelease, error), invalidate func()) {
+	if check == nil {
+		return
+	}
+	ctx, id := m.beginUpdateTask()
 	m.updateStatus = updateChecking
 	m.updateError = ""
-	m.updateCheckToken++
+	go func() {
+		release, err := check(ctx)
+		m.finishUpdate(updateResult{kind: updateCheckKind, taskID: id, release: release, err: err}, invalidate)
+	}()
 }
 
-func (m *Model) startUpdateDownload() {
-	if m.updateRelease.DownloadURL == "" {
+func (m *Model) startUpdateDownload(download func(context.Context, string, string, func(UpdateProgress)) (string, error), invalidate func()) {
+	if download == nil || m.updateRelease.DownloadURL == "" {
 		return
 	}
+	ctx, id := m.beginUpdateTask()
 	m.updateStatus = updateDownloading
 	m.updateError = ""
-	m.updateDownloadID++
 	m.setUpdateProgress(0, "")
+	url, digest := m.updateRelease.DownloadURL, m.updateRelease.Digest
+	go func() {
+		path, err := download(ctx, url, digest, func(progress UpdateProgress) {
+			m.reportUpdateProgress(progress, invalidate)
+		})
+		m.finishUpdate(updateResult{kind: updateDownloadKind, taskID: id, path: path, err: err}, invalidate)
+	}()
 }
 
-// cancelUpdateDownload stops the in-flight download. The effect is declared
-// for updateDownloadID; zeroing it undeclares the effect on the next paint and
-// cancels the request.
+// cancelUpdateTask cancels the running check or download; its late result is
+// ignored by the task id.
+func (m *Model) cancelUpdateTask() {
+	if m.updateTaskCancel != nil {
+		m.updateTaskCancel()
+		m.updateTaskCancel = nil
+	}
+}
+
 func (m *Model) cancelUpdateDownload() {
+	m.cancelUpdateTask()
+	m.updateTaskID++
 	m.updateStatus = updateAvailable
-	m.updateDownloadID = 0
 	m.setUpdateProgress(0, "")
 }
 
-func (m *Model) installUpdate() {
-	if m.updateInstallFn == nil || m.updatePath == "" {
+func (m *Model) installUpdate(install func(string) error) {
+	if install == nil || m.updatePath == "" {
 		return
 	}
-	if err := m.updateInstallFn(m.updatePath); err != nil {
+	if err := install(m.updatePath); err != nil {
 		m.updateError = err.Error()
 		m.toaster.Show(err.Error(), "", ui.ToastError)
 		return
@@ -246,7 +238,76 @@ func (m *Model) installUpdate() {
 	m.toaster.Show("正在启动安装程序", "", ui.ToastSuccess)
 }
 
-func (m *Model) reportUpdateProgress(progress UpdateProgress) {
+// finishUpdate hands finished work to the paint and wakes the window; it runs
+// on the task goroutine, so it touches only the channel and the invalidator.
+func (m *Model) finishUpdate(result updateResult, invalidate func()) {
+	// Wait for the next settings paint; at app exit the lifetime context ends
+	// and the result is dropped with the process.
+	select {
+	case m.updateResults <- result:
+	case <-m.updateCtx.Done():
+	}
+	if invalidate != nil {
+		invalidate()
+	}
+}
+
+// drainUpdateResults applies work that finished since the last paint.
+func (m *Model) drainUpdateResults() {
+	for {
+		select {
+		case result := <-m.updateResults:
+			m.applyUpdateResult(result)
+		default:
+			return
+		}
+	}
+}
+
+func (m *Model) applyUpdateResult(result updateResult) {
+	if result.taskID != m.updateTaskID {
+		return
+	}
+	switch result.kind {
+	case updateCheckKind:
+		m.updateCheckedAt = time.Now()
+		if result.err != nil {
+			m.updateStatus = updateFailed
+			m.updateError = result.err.Error()
+			return
+		}
+		m.updateRelease = result.release
+		m.updateError = ""
+		if result.release.HasUpdate {
+			m.updateStatus = updateAvailable
+		} else {
+			m.updateStatus = updateNoUpdate
+		}
+	case updateDownloadKind:
+		if result.err != nil {
+			m.updateStatus = updateFailed
+			m.updateError = result.err.Error()
+			m.setUpdateProgress(0, "")
+			return
+		}
+		m.updateStatus = updateDownloaded
+		m.updatePath = result.path
+		m.updateError = ""
+		m.setUpdateProgress(100, "")
+	}
+}
+
+// CancelUpdate stops any update work; the shell calls it when the app exits.
+// Leaving 设置 does not call it, so a download keeps running.
+func (m *Model) CancelUpdate() {
+	m.cancelUpdateTask()
+	if m.updateCancel != nil {
+		m.updateCancel()
+	}
+	m.updateTaskID++
+}
+
+func (m *Model) reportUpdateProgress(progress UpdateProgress, invalidate func()) {
 	percent := progress.Percent
 	if percent < 0 {
 		percent = 0
@@ -260,9 +321,6 @@ func (m *Model) reportUpdateProgress(progress UpdateProgress) {
 		m.updateSpeed = progress.Speed
 	}
 	m.updateMu.Unlock()
-	m.updateFnMu.Lock()
-	invalidate := m.updateInvalidate
-	m.updateFnMu.Unlock()
 	if invalidate != nil {
 		invalidate()
 	}

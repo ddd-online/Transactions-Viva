@@ -164,3 +164,24 @@ func waitFor(t *testing.T, driver *app.Driver, want string) {
 	}
 	t.Fatalf("no text containing %q", want)
 }
+
+// TestCancelUpdateStopsTheTask: the task's context lives until the shell exits;
+// CancelUpdate is the exit hook that stops it.
+func TestCancelUpdateStopsTheTask(t *testing.T) {
+	model := New()
+	model.aboutSection.updateRelease = UpdateRelease{
+		Version: "9.9.9", DownloadURL: "https://example.invalid/a.exe",
+	}
+	canceled := make(chan struct{})
+	model.startUpdateDownload(func(ctx context.Context, _, _ string, _ func(UpdateProgress)) (string, error) {
+		<-ctx.Done()
+		close(canceled)
+		return "", ctx.Err()
+	}, nil)
+	model.CancelUpdate()
+	select {
+	case <-canceled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("CancelUpdate did not stop the download")
+	}
+}

@@ -69,7 +69,8 @@ config 不依赖 UI；domain 不依赖 UI、数据库或操作系统；repositor
 `pages/page`；股票页另有 `stockquote` / `stocklimit` / `ladderdoc`）；页面
 不直接 import `internal/store`，也不持有 `ui.C`、`ui.Box` 或 `gfx.Canvas`；页面与调用工作空间的
 服务包各自声明它实际读写的仓储方法，不依赖某个功能的并集接口；后台工作走 `ui.Effect`
-或 `Invalidator`，不从页面函数里起 goroutine；坐标与像素只交给布局，不手算 `gfx.Rect`。打开系统
+或 `Invalidator`，不从页面函数里起 goroutine；只有必须比一次绘制活得更久的任务（如更新下载）
+由页面持有可取消的 context 与结果通道，外壳在退出时取消，见设置页的更新任务；坐标与像素只交给布局，不手算 `gfx.Rect`。打开系统
 文件 / 目录对话框的点击处理一律放进 `c.After`：原生对话框的模态循环会给窗口派发消息，在绘制中
 调用会让同一次点击被嵌套重绘再投递一次，甚至结束窗口。
 

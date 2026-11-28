@@ -34,8 +34,9 @@ func TestInstallUpdateLaunchesThenQuits(t *testing.T) {
 }
 
 // TestUpdateDownloadSurvivesLeavingSettings drives a download from 关于软件,
-// leaves settings for 记账 and comes back: the download is the shell's work, not
-// the section's, so a section change neither cancels it nor starts it again.
+// leaves settings for 记账 and comes back: the download belongs to the task that
+// started it, not to a paint, so a section change neither cancels it nor starts
+// it again.
 func TestUpdateDownloadSurvivesLeavingSettings(t *testing.T) {
 	driver, model := open(t)
 	var downloads atomic.Int32

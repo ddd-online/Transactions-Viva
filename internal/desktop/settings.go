@@ -88,7 +88,7 @@ func (m *Model) settingsSpecFor(section string) settings.Spec {
 		spec.UpdateCheck = m.checkUpdate
 		spec.UpdateDownload = m.downloadUpdate
 		spec.UpdateInstall = m.installUpdate
-		spec.UpdateInvalidate = m.invalidate
+		spec.UpdateInvalidate = m.requestRepaint
 	}
 	return spec
 }
@@ -498,6 +498,14 @@ func (m *Model) persist() error {
 		return nil
 	}
 	return m.configStore.Save(m.config)
+}
+
+// requestRepaint wakes the window without touching settings state. Update tasks
+// run off the UI thread and call it from their goroutines.
+func (m *Model) requestRepaint() {
+	if m.invalidator != nil {
+		m.invalidator.Invalidate()
+	}
 }
 
 // invalidate asks for a frame after a change that did not come from a click.

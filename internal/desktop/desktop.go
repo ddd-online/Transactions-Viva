@@ -259,7 +259,10 @@ func Run(dev bool) error {
 	// host's schedule, so a native prompt could wait for an unrelated frame.
 	model.development = reloadHost
 	model.openConfiguredWorkspace()
-	defer model.closeWorkspace()
+	defer func() {
+		model.settings.CancelUpdate()
+		model.closeWorkspace()
+	}()
 	page := ui.NewPage(ui.PageConfig{Tree: &model.tree, View: model.page, Theme: &model.theme})
 	if reloadHost {
 		// `viva dev` drives the page through the reload worker inside
@@ -426,9 +429,6 @@ const (
 // page declares the whole window: title bar, navigation and content. The
 // window's own surface is the shell the card floats on.
 func (m *Model) page(c ui.C) {
-	// The update keeps running while another section is shown: an effect the
-	// paint stops declaring is cancelled, so the shell declares it every paint.
-	m.settings.KeepUpdate(c)
 	leading, trailing := m.titlebarInsets(c)
 	theme := c.Theme()
 	ui.Column(c).Fill().Background(theme.Muted).Children(func() {
