@@ -107,24 +107,23 @@ func TestTagSelectionFollowsTheCategory(t *testing.T) {
 	m, _ := newTestModel(t)
 	m.openForm()
 	m.form.category = "餐饮美食"
-	m.syncTagOptions()
-	if got := len(m.tagSelect.state.Choices()); got != 10 {
-		t.Fatalf("餐饮美食 choices = %d, want 10", got)
+	if got := len(m.tagOptions()); got != 10 {
+		t.Fatalf("餐饮美食 options = %d, want 10", got)
 	}
-	m.tagSelect.state.SetValues([]string{"咖啡", "外卖"})
-	m.syncTags()
+	m.tagSelect.SetValues([]string{"咖啡", "外卖"})
+	m.form.tags = append(m.form.tags[:0], m.tagSelect.Values()...)
 	if len(m.form.tags) != 2 || m.form.tags[0] != "咖啡" {
 		t.Fatalf("tags = %v", m.form.tags)
 	}
 	m.resetTagSelect()
-	if len(m.form.tags) != 0 || len(m.tagSelect.state.Values()) != 0 {
-		t.Fatalf("reset left %v / %v", m.form.tags, m.tagSelect.state.Values())
+	if len(m.form.tags) != 0 || len(m.tagSelect.Values()) != 0 {
+		t.Fatalf("reset left %v / %v", m.form.tags, m.tagSelect.Values())
 	}
 
-	m.tagSelect.state.SetValues([]string{"咖啡"})
-	m.syncTags()
+	m.tagSelect.SetValues([]string{"咖啡"})
+	m.form.tags = append(m.form.tags[:0], m.tagSelect.Values()...)
 	m.changeCategory()
-	if len(m.form.tags) != 0 || len(m.tagSelect.state.Values()) != 0 {
+	if len(m.form.tags) != 0 || len(m.tagSelect.Values()) != 0 {
 		t.Fatal("changing the category kept the old tags")
 	}
 }

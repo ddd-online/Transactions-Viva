@@ -21,6 +21,7 @@ import (
 	"transactions/internal/components/layout"
 	"transactions/internal/components/selectbox"
 	"transactions/internal/components/state"
+	"transactions/internal/components/tagpicker"
 	"transactions/internal/components/typography"
 	"transactions/internal/domain"
 	"transactions/internal/icons"
@@ -117,7 +118,7 @@ type Model struct {
 	categories []domain.Category
 	tagsByKind map[string][]string
 	tagKeyed   map[string][]string
-	tagSelect  tagSelect
+	tagSelect  tagpicker.Field
 	loadErr    string
 	toaster    ui.Toaster
 	bounds     gfx.Rect
@@ -153,7 +154,7 @@ func New(ledgers *ledger.Store) *Model {
 		return m.charts[index].Title
 	}
 	m.list.Reorder = m.moveChart
-	m.initTagSelect()
+	m.tagSelect = tagpicker.New()
 	return m
 }
 

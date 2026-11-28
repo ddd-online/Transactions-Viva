@@ -8,7 +8,6 @@ import (
 	"context"
 	"strings"
 
-	viva "github.com/vivaui/viva/components"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/text"
 	"github.com/vivaui/viva/ui"
@@ -18,6 +17,7 @@ import (
 	"transactions/internal/components/selectbox"
 	"transactions/internal/components/semantic"
 	"transactions/internal/components/tag"
+	"transactions/internal/components/tagpicker"
 	"transactions/internal/components/typography"
 	"transactions/internal/domain"
 	"transactions/internal/icons"
@@ -70,9 +70,9 @@ type Model struct {
 	categories map[string][]string
 	tags       map[string][]string
 
-	// tagSelect is the Viva multi-select behind the form's 标签 field, with the
-	// stable identities its painted hit regions need.
-	tagSelect tagSelect
+	// tagSelect is the shared 标签 field behind the form; the component owns
+	// its identities and its values.
+	tagSelect tagpicker.Field
 
 	formOpen bool
 	form     form
@@ -104,21 +104,6 @@ type formFields struct {
 	mark        ui.FormFieldState
 }
 
-// tagSelect is the form's 标签 multi-select. Its identities come from a tree of
-// its own, so its options and removals do not share scopes with the table.
-type tagSelect struct {
-	tree    gfx.Tree
-	feature gfx.Scope
-	options gfx.Scope
-	removes gfx.Scope
-	input   gfx.ID
-	trigger gfx.ID
-	dismiss gfx.ID
-	scope   gfx.ID
-	state   viva.MultiSelectState
-	values  []string // the options the state was built from
-}
-
 // New returns an empty 模板 page over a cache of its own.
 func New(cache *tpl.Cache) *Model { return NewWithLedger(cache, ledger.NewStore()) }
 
@@ -135,10 +120,7 @@ func NewWithLedger(cache *tpl.Cache, ledgers *ledger.Store) *Model {
 		cache: cache, ledgers: ledgers, ledgerID: ledgers.Active(),
 		categories: map[string][]string{}, tags: map[string][]string{},
 	}
-	m.tagSelect.feature = m.tagSelect.tree.Feature("template-tags")
-	m.tagSelect.options = m.tagSelect.tree.Sub(m.tagSelect.feature, m.tagSelect.tree.Name("option"))
-	m.tagSelect.removes = m.tagSelect.tree.Sub(m.tagSelect.feature, m.tagSelect.tree.Name("remove"))
-	m.tagSelect.state.MatchCaseInsensitive = true
+	m.tagSelect = tagpicker.New()
 	m.list.Key = func(index int) int { return index }
 	m.list.Label = func(index int) string {
 		items := m.items()
@@ -221,7 +203,7 @@ func (m *Model) View(c ui.C) {
 // CloseOverlays closes the dialogs when the shell leaves the screen.
 func (m *Model) CloseOverlays() {
 	m.formOpen, m.deleteOpen = false, false
-	m.tagSelect.state.Open = false
+	m.tagSelect.Close()
 	m.form.err = ""
 }
 
@@ -422,12 +404,9 @@ func (m *Model) resetForm() {
 	m.resetTagSelect()
 }
 
-// resetTagSelect clears the multi-select's query and chosen tags.
+// resetTagSelect clears the field's query and chosen tags.
 func (m *Model) resetTagSelect() {
-	m.tagSelect.state.Open = false
-	query := &m.tagSelect.state.Query
-	query.ReplaceRange(text.Range{Start: 0, End: query.RuneCount()}, "")
-	m.tagSelect.state.SetValues(nil)
+	m.tagSelect.SetValues(nil)
 	m.form.tags = nil
 }
 
@@ -514,7 +493,6 @@ func (m *Model) formModal(c ui.C) {
 		return
 	}
 	theme := c.Theme()
-	m.syncTagOptions()
 	ui.Modal(c, &m.formOpen, "新建模板", ui.ModalSpec{Width: 520}, func() {
 		ui.Column(c).FillWidth().Gap(14).Children(func() {
 			ui.FormField(c, &m.fields.name, "模板名称").FillWidth().Height(64).Children(func() {
@@ -555,86 +533,29 @@ func (m *Model) formModal(c ui.C) {
 	})
 }
 
-// tagField paints Viva's multi-select in the 标签 field. It is disabled (with a
-// hint in the placeholder) until the category has tags.
+// tagField paints the form's 标签 field. It is disabled (with a hint in the
+// placeholder) until the category has tags.
 func (m *Model) tagField(c ui.C) {
-	theme := c.Theme()
 	options := m.tagOptions()
 	disabled := len(options) == 0
-	placeholder := "选择一个或多个标签"
+	placeholder := ""
 	switch {
 	case m.form.category == "":
 		placeholder = "请先选择分类"
 	case disabled:
 		placeholder = "该分类下暂无标签"
 	}
-	// These four are focus and input identities, so they come from the page's
-	// tree (ui.ID) rather than the component's option scopes.
-	m.tagSelect.input = ui.ID(c)
-	m.tagSelect.trigger = ui.ID(c)
-	m.tagSelect.dismiss = ui.ID(c)
-	m.tagSelect.scope = ui.ID(c)
-	// The dialog has its own compositing layer; 20 keeps both the field and its
-	// popup above it.
-	ui.Slot(c).FillWidth().Height(theme.Metrics.ControlHeight).Draw(func(d *ui.DrawContext) {
-		viva.PaintMultiSelect(d.Canvas, *d.Theme, d.Rect, &m.tagSelect.state, viva.MultiSelectOptions{
-			InputID: m.tagSelect.input, TriggerID: m.tagSelect.trigger,
-			DismissID: m.tagSelect.dismiss, Scope: m.tagSelect.scope,
-			OptionIDs: m.tagSelect.options, RemoveIDs: m.tagSelect.removes,
-			Label: "标签", Placeholder: placeholder,
-			EmptyLabel: "没有匹配项", CreatePrefix: "创建：",
-			Viewport: c.Bounds(), Layer: 20, MaxRows: 7, Disabled: disabled,
-		})
-		if disabled {
-			return
-		}
-		changed := false
-		switch {
-		case d.Canvas.Clicked(m.tagSelect.input):
-			m.tagSelect.state.Open, changed = true, true
-		case d.Canvas.Clicked(m.tagSelect.trigger):
-			m.tagSelect.state.Open, changed = !m.tagSelect.state.Open, true
-		case d.Canvas.Clicked(m.tagSelect.dismiss):
-			m.tagSelect.state.Open, changed = false, true
-		default:
-			if index, ok := d.Canvas.ClickedIn(m.tagSelect.options); ok {
-				changed = m.tagSelect.state.Choose(index) || changed
-			}
-			if index, ok := d.Canvas.ClickedIn(m.tagSelect.removes); ok {
-				changed = m.tagSelect.state.Remove(index) || changed
-			}
-		}
-		m.syncTags()
-		if changed {
-			d.Canvas.RequestFrame()
-		}
+	m.tagSelect.View(c, tagpicker.Spec{
+		Placeholder: placeholder,
+		Options:     func() []string { return options },
+		Disabled:    disabled,
+		OnChange:    func([]string) { m.syncFormTags() },
 	})
 }
 
-// syncTagOptions hands the multi-select its choices when the category changes.
-func (m *Model) syncTagOptions() {
-	values := m.tagOptions()
-	same := len(values) == len(m.tagSelect.values)
-	for index := range values {
-		if !same || values[index] != m.tagSelect.values[index] {
-			same = false
-			break
-		}
-	}
-	if same {
-		return
-	}
-	m.tagSelect.values = append(m.tagSelect.values[:0], values...)
-	choices := make([]viva.MultiSelectOption, len(values))
-	for index, value := range values {
-		choices[index] = viva.MultiSelectOption{Value: value, Label: value}
-	}
-	m.tagSelect.state.SetOptions(choices)
-}
-
-// syncTags copies the multi-select's values into the form.
-func (m *Model) syncTags() {
-	m.form.tags = append(m.form.tags[:0], m.tagSelect.state.Values()...)
+// syncFormTags copies the field's chosen tags into the form.
+func (m *Model) syncFormTags() {
+	m.form.tags = append(m.form.tags[:0], m.tagSelect.Values()...)
 }
 
 // Key routes the multi-select popup's navigation keys while the dialog is open.
@@ -642,18 +563,17 @@ func (m *Model) Key(event gfx.KeyEvent) gfx.EventResult {
 	if !m.formOpen {
 		return gfx.EventResult{}
 	}
-	if event.Target != m.tagSelect.input &&
-		(!m.tagSelect.state.Open || event.Key != gfx.KeyEscape && event.Key != gfx.KeyTab) {
+	result, handled := m.tagSelect.Key(event)
+	if !handled {
 		return gfx.EventResult{}
 	}
-	result := m.tagSelect.state.Key(event)
-	m.syncTags()
+	m.syncFormTags()
 	return result
 }
 
 // Scroll moves the multi-select popup while it is open.
 func (m *Model) Scroll(event gfx.ScrollEvent) gfx.EventResult {
-	if !m.formOpen || !m.tagSelect.state.Open || !m.tagSelect.state.Wheel(event) {
+	if !m.formOpen || !m.tagSelect.Scroll(event) {
 		return gfx.EventResult{}
 	}
 	return gfx.EventResult{Handled: true, Repaint: true}
@@ -662,10 +582,10 @@ func (m *Model) Scroll(event gfx.ScrollEvent) gfx.EventResult {
 // TagsEditor is the native editor of the multi-select query while the field has
 // focus, for Config.TextInput.
 func (m *Model) TagsEditor(id gfx.ID) *text.Editor {
-	if !m.formOpen || id != m.tagSelect.input {
+	if !m.formOpen {
 		return nil
 	}
-	return &m.tagSelect.state.Query
+	return m.tagSelect.Editor(id)
 }
 
 // deleteModal is the 删除模板 confirmation.

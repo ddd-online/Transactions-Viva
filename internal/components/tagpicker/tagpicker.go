@@ -31,6 +31,12 @@ type Field struct {
 
 // Spec is what one paint needs from the page.
 type Spec struct {
+	// Label, Placeholder and MaxRows are the field's words and the popup's
+	// height. Empty values take the 标签 defaults, so the common case only
+	// names its options.
+	Label       string
+	Placeholder string
+	MaxRows     int
 	// Options are the choices for the current type and category. The field
 	// asks once per paint; a changed list replaces the popup's rows while the
 	// chosen values stay.
@@ -43,13 +49,13 @@ type Spec struct {
 	OnChange func(values []string)
 }
 
-// The field is the 标签 control, so its words and its popup's layer are the
-// component's, not the page's.
+// The field is the 标签 control, so its default words and its popup's layer are
+// the component's, not the page's.
 const (
-	label       = "标签"
-	placeholder = "选择一个或多个标签"
-	dialogLayer = 20
-	maxRows     = 7
+	defaultLabel       = "标签"
+	defaultPlaceholder = "选择一个或多个标签"
+	defaultMaxRows     = 7
+	dialogLayer        = 20
 )
 
 // New builds a field with identities of its own.
@@ -76,6 +82,16 @@ func (f *Field) View(c ui.C, spec Spec) {
 	f.disabled = spec.Disabled
 	if f.disabled {
 		f.state.Open = false
+	}
+	label, placeholder, maxRows := spec.Label, spec.Placeholder, spec.MaxRows
+	if label == "" {
+		label = defaultLabel
+	}
+	if placeholder == "" {
+		placeholder = defaultPlaceholder
+	}
+	if maxRows <= 0 {
+		maxRows = defaultMaxRows
 	}
 
 	// These four are focus and input identities, so they come from the page's

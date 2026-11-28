@@ -47,7 +47,7 @@ func (m *Model) showModal(kind modalKind) {
 }
 
 func (m *Model) closeModal() {
-	m.tagSelect.state.Open = false
+	m.tagSelect.Close()
 	m.dialogOpen = false
 	m.modal = modalNone
 }
@@ -92,7 +92,6 @@ func (m *Model) openLine(chart *domain.Chart, index int) {
 			m.form.lineDescription = condition.Description
 		}
 	}
-	m.syncTagOptions()
 	m.setTags(m.form.lineTags)
 	m.showModal(modalLine)
 }
