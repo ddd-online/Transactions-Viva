@@ -22,6 +22,7 @@ func (m *Model) saveProxy(setting config.ProxySetting) (config.ProxySetting, err
 	}
 	previous := m.config.Proxy
 	m.config.Proxy = validated
+	m.proxyResolvedValid = false
 	if err := m.persist(); err != nil {
 		m.config.Proxy = previous
 		return config.ProxySetting{}, err

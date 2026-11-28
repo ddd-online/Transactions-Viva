@@ -57,33 +57,50 @@ type setting struct {
 // section is one category of the panel, in the order the list shows.
 type section struct {
 	tab   tab
+	key   string
 	title string
 	rows  []setting
 }
 
+// Section keys are the stable names the shell's snapshot builder switches on.
+const (
+	SectionGeneral = "general"
+	SectionLedgers = "ledgers"
+	SectionStock   = "stock"
+	SectionDiary   = "diary"
+	SectionData    = "data"
+	SectionAbout   = "about"
+)
+
 var sections = [...]section{
 	{
 		tab:   tabGeneral,
+		key:   SectionGeneral,
 		title: "通用设置",
 	},
 	{
 		tab:   tabLedgers,
+		key:   SectionLedgers,
 		title: "账本管理",
 	},
 	{
 		tab:   tabStockSettings,
+		key:   SectionStock,
 		title: "股票设置",
 	},
 	{
 		tab:   tabDiary,
+		key:   SectionDiary,
 		title: "日记配置",
 	},
 	{
 		tab:   tabData,
+		key:   SectionData,
 		title: "数据备份",
 	},
 	{
 		tab:   tabAbout,
+		key:   SectionAbout,
 		title: "关于软件",
 	},
 }
@@ -99,8 +116,8 @@ func sectionOf(tab tab) section {
 	return sections[0]
 }
 
-// Spec is what the shell hands the page each paint: the configuration's current
-// values and the commands that write it. A command returns an error; the page
+// Spec is what the shell hands the page for one section: the configuration's
+// current values and the commands that write it. A command returns an error; the page
 // shows it as a toast and leaves the value to the shell.
 type Spec struct {
 	Workspace     string
@@ -276,9 +293,9 @@ type Model struct {
 	tab     tab
 	toaster ui.Toaster
 
-	// specSource is what the shell binds the page to: the current values and
-	// the commands, read once per paint. The page owns no configuration.
-	specSource func() Spec
+	// spec is the snapshot the shell last handed in; the page repaints from
+	// this and never reads a repository itself.
+	spec Spec
 
 	// pageScroll is the keyboard's handle on the section's scroller: PageUp and
 	// PageDown move it, so the controls below the fold are reachable without a
@@ -438,16 +455,16 @@ func (m *Model) Key(event gfx.KeyEvent) gfx.EventResult {
 	return m.pageScroll.Key(event)
 }
 
-// SetSpecSource binds the page to the shell's current values and commands. The
-// shell calls it once when it builds the page; a test passes its own snapshot.
-func (m *Model) SetSpecSource(source func() Spec) { m.specSource = source }
+// SetSnapshot hands the page the section's read snapshot. The shell rebuilds it
+// only when that section's data changed.
+func (m *Model) SetSnapshot(spec Spec) { m.spec = spec }
+
+// Section names the chosen panel section for the shell's snapshot builder.
+func (m *Model) Section() string { return sectionOf(m.tab).key }
 
 // View declares the page: the category list, a divider and the chosen section.
 func (m *Model) View(c ui.C) {
-	spec := Spec{}
-	if m.specSource != nil {
-		spec = m.specSource()
-	}
+	spec := m.spec
 	// The update's work is declared here and by the shell on every paint, so
 	// switching sections does not cancel a download (see KeepUpdate).
 	m.KeepUpdate(c)

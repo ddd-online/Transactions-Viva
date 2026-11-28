@@ -57,6 +57,9 @@ func (m *Model) openSection(section Section) {
 		// Entering a section that rereads the workspace asks its page to do so;
 		// a click on the section already open keeps the draft being edited.
 		m.pageFor(section).ReloadOnEnter()
+		if section == SectionSettings {
+			m.settingsDirty = true
+		}
 	}
 	m.closeLeft(previous, tab)
 }

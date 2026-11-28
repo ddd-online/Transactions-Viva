@@ -41,7 +41,7 @@ func TestUpdateFlow(t *testing.T) {
 		},
 	}
 	invalidator := &app.Invalidator{}
-	model.SetSpecSource(func() Spec { return spec })
+	model.SetSnapshot(spec)
 	page := ui.NewPage(ui.PageConfig{View: model.View})
 	driver, err := app.NewDriver(ui.Configure(page, app.Config{Invalidator: invalidator}), nil)
 	if err != nil {
@@ -83,7 +83,7 @@ func TestUpdateRecheckAsksAgain(t *testing.T) {
 			return UpdateRelease{}, nil
 		},
 	}
-	model.SetSpecSource(func() Spec { return spec })
+	model.SetSnapshot(spec)
 	page := ui.NewPage(ui.PageConfig{View: model.View})
 	driver, err := app.NewDriver(ui.Configure(page, app.Config{}), nil)
 	if err != nil {

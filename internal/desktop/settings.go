@@ -19,81 +19,119 @@ import (
 // open; the section disables them, so this only guards a stale click.
 var errNoDiaryWorkspace = errors.New("还没有打开工作空间")
 
-// settingsSpec is what the settings page paints and the commands it calls. The
-// shell owns the configuration, the theme and the navigation, so every write
-// goes through here.
-func (m *Model) settingsSpec() settings.Spec {
-	stock, stockErr := m.stockSettingsConfig()
-	workspaceDir := m.config.WorkspaceDir
+// settingsSpecFor is the read snapshot of one settings section. The shell
+// builds it when that section is entered, switched to or written, never on a
+// paint that changed nothing, so scrolling does no reads and the system proxy
+// is resolved only for 关于软件.
+func (m *Model) settingsSpecFor(section string) settings.Spec {
+	var spec settings.Spec
+	switch section {
+	case settings.SectionGeneral:
+		spec.Workspace = m.settingsWorkspace()
+		spec.Appearance = m.config.Appearance
+		spec.CloseBehavior = m.config.CloseBehavior
+		spec.Features = m.config.Features
+		spec.TrayAvailable = m.trayOK
+		spec.OnPickWorkspace = m.pickWorkspaceDir
+		spec.OnAppearance = m.setAppearance
+		spec.OnCloseBehavior = m.setCloseBehavior
+		spec.OnFeature = m.setFeature
+	case settings.SectionLedgers:
+		spec.Ledgers = m.accounting.Ledgers()
+		spec.ActiveLedger = m.accounting.ActiveLedger()
+		spec.OnCreateLedger = m.createLedger
+		spec.OnUpdateLedger = m.updateLedger
+		spec.OnDeleteLedger = m.deleteLedger
+	case settings.SectionStock:
+		stock, stockErr := m.stockSettingsConfig()
+		spec.StockAccounts = m.stock.Accounts()
+		spec.ActiveStockAccount = m.stock.ActiveAccount()
+		spec.OnCreateStockAccount = m.createStockAccount
+		spec.OnUpdateStockAccount = m.updateStockAccount
+		spec.OnDeleteStockAccount = m.deleteStockAccount
+		spec.Stock = stock
+		spec.StockError = stockErr
+		spec.OnSetStockAccount = m.setStockAccount
+		spec.OnSaveStockTags = m.saveStockTags
+		spec.OnSaveStockReviewTemplate = m.saveStockReviewTemplate
+		spec.OnSaveStockFee = m.saveStockFee
+		spec.OnRollbackStockOperation = m.rollbackStockOperation
+		spec.OnArchiveStockAccount = m.archiveStockAccount
+		spec.OnResetStockAccount = m.resetStockAccount
+	case settings.SectionDiary:
+		spec.DiaryBooks = m.diary.Books()
+		spec.ActiveDiaryBook = m.diary.ActiveBook()
+		spec.OnCreateDiaryBook = m.createDiaryBook
+		spec.OnUpdateDiaryBook = m.updateDiaryBook
+		spec.OnDeleteDiaryBook = m.deleteDiaryBook
+		spec.ImportDiary = m.importDiary
+		spec.ExportDiary = m.exportDiary
+	case settings.SectionData:
+		spec.Workspace = m.settingsWorkspace()
+		spec.OnPickWorkspace = m.pickWorkspaceDir
+		spec.BackupDir = m.backupDir()
+		spec.AutoBackup = m.config.AutoBackup
+		spec.RecentWorkspaces = m.config.RecentWorkspaces
+		spec.OnBackupNow = m.createManualBackup
+		spec.OnListBackups = m.listBackups
+		spec.OnRestoreBackup = m.restoreBackup
+		spec.OnDeleteBackup = m.deleteBackup
+		spec.OnPickRestoreFile = m.pickRestoreBackup
+		spec.OnChangeBackupDir = m.changeBackupDir
+		spec.OnOpenPath = m.openPath
+		spec.OnSetAutoBackup = m.setAutoBackup
+		spec.OnOpenRecentWorkspace = m.openRecentWorkspace
+		spec.OnRemoveRecentWorkspace = m.removeRecentWorkspace
+	case settings.SectionAbout:
+		spec.OpenURL = m.openExternalURL
+		spec.CopyText = m.copyToClipboard
+		spec.Proxy = m.config.Proxy
+		spec.ProxyResolved = m.proxySnapshotValue()
+		spec.OnSaveProxy = m.saveProxy
+		spec.OnTestProxy = m.testProxy
+		spec.UpdateVersion = buildinfo.Version
+		spec.UpdateCheck = m.checkUpdate
+		spec.UpdateDownload = m.downloadUpdate
+		spec.UpdateInstall = m.installUpdate
+		spec.UpdateInvalidate = m.invalidate
+	}
+	return spec
+}
+
+// settingsWorkspace is the directory the settings rows name.
+func (m *Model) settingsWorkspace() string {
 	if m.workspace != nil {
-		workspaceDir = m.workspace.Directory()
+		return m.workspace.Directory()
 	}
-	return settings.Spec{
-		Workspace:       workspaceDir,
-		Appearance:      m.config.Appearance,
-		CloseBehavior:   m.config.CloseBehavior,
-		Features:        m.config.Features,
-		TrayAvailable:   m.trayOK,
-		Ledgers:         m.accounting.Ledgers(),
-		ActiveLedger:    m.accounting.ActiveLedger(),
-		OnPickWorkspace: m.pickWorkspaceDir,
-		OnAppearance:    m.setAppearance,
-		OnCloseBehavior: m.setCloseBehavior,
-		OnFeature:       m.setFeature,
-		OnCreateLedger:  m.createLedger,
-		OnUpdateLedger:  m.updateLedger,
-		OnDeleteLedger:  m.deleteLedger,
-		OpenURL:         m.openExternalURL,
-		CopyText:        m.copyToClipboard,
+	return m.config.WorkspaceDir
+}
 
-		StockAccounts:             m.stock.Accounts(),
-		ActiveStockAccount:        m.stock.ActiveAccount(),
-		OnCreateStockAccount:      m.createStockAccount,
-		OnUpdateStockAccount:      m.updateStockAccount,
-		OnDeleteStockAccount:      m.deleteStockAccount,
-		Stock:                     stock,
-		StockError:                stockErr,
-		OnSetStockAccount:         m.setStockAccount,
-		OnSaveStockTags:           m.saveStockTags,
-		OnSaveStockReviewTemplate: m.saveStockReviewTemplate,
-		OnSaveStockFee:            m.saveStockFee,
-		OnRollbackStockOperation:  m.rollbackStockOperation,
-		OnArchiveStockAccount:     m.archiveStockAccount,
-		OnResetStockAccount:       m.resetStockAccount,
-		ImportDiary:               m.importDiary,
-		ExportDiary:               m.exportDiary,
-
-		BackupDir:               m.backupDir(),
-		AutoBackup:              m.config.AutoBackup,
-		RecentWorkspaces:        m.config.RecentWorkspaces,
-		OnBackupNow:             m.createManualBackup,
-		OnListBackups:           m.listBackups,
-		OnRestoreBackup:         m.restoreBackup,
-		OnDeleteBackup:          m.deleteBackup,
-		OnPickRestoreFile:       m.pickRestoreBackup,
-		OnChangeBackupDir:       m.changeBackupDir,
-		OnOpenPath:              m.openPath,
-		OnSetAutoBackup:         m.setAutoBackup,
-		OnOpenRecentWorkspace:   m.openRecentWorkspace,
-		OnRemoveRecentWorkspace: m.removeRecentWorkspace,
-
-		Proxy:         m.config.Proxy,
-		ProxyResolved: m.proxyResolved(),
-		OnSaveProxy:   m.saveProxy,
-		OnTestProxy:   m.testProxy,
-
-		UpdateVersion:    buildinfo.Version,
-		UpdateCheck:      m.checkUpdate,
-		UpdateDownload:   m.downloadUpdate,
-		UpdateInstall:    m.installUpdate,
-		UpdateInvalidate: m.invalidate,
-
-		DiaryBooks:        m.diary.Books(),
-		ActiveDiaryBook:   m.diary.ActiveBook(),
-		OnCreateDiaryBook: m.createDiaryBook,
-		OnUpdateDiaryBook: m.updateDiaryBook,
-		OnDeleteDiaryBook: m.deleteDiaryBook,
+// proxySnapshotValue resolves the system proxy once per entry to 关于软件; a
+// later rebuild of the same entry reuses the answer.
+func (m *Model) proxySnapshotValue() string {
+	if !m.proxyResolvedValid {
+		m.proxyResolvedValue = m.proxyResolved()
+		m.proxyResolvedValid = true
 	}
+	return m.proxyResolvedValue
+}
+
+// ensureSettingsSnapshot rebuilds the chosen section's snapshot only when it was
+// entered, switched to or written since the last paint.
+func (m *Model) ensureSettingsSnapshot(section string) {
+	if !m.settingsDirty && m.settingsSection == section {
+		return
+	}
+	if section == settings.SectionAbout && m.settingsSection != section {
+		m.proxyResolvedValid = false
+	}
+	builder := m.settingsSnapshotBuilder
+	if builder == nil {
+		builder = m.settingsSpecFor
+	}
+	m.settings.SetSnapshot(builder(section))
+	m.settingsSection = section
+	m.settingsDirty = false
 }
 
 // The diary book commands belong to the diary section, which owns the books the
@@ -486,6 +524,9 @@ func prependWorkspace(directory string, recent []string) []string {
 // persist writes the configuration through the store Run loaded. A model
 // without one (tests, New) keeps its configuration in memory.
 func (m *Model) persist() error {
+	if m.section == SectionSettings {
+		m.settingsDirty = true
+	}
 	if m.configStore == nil {
 		return nil
 	}
@@ -494,6 +535,9 @@ func (m *Model) persist() error {
 
 // invalidate asks for a frame after a change that did not come from a click.
 func (m *Model) invalidate() {
+	if m.section == SectionSettings {
+		m.settingsDirty = true
+	}
 	if m.invalidator != nil {
 		m.invalidator.Invalidate()
 	}

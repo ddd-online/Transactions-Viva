@@ -26,7 +26,7 @@ func TestBackupPickerOpensAfterThePaint(t *testing.T) {
 			return nil
 		},
 	}
-	model.SetSpecSource(func() Spec { return spec })
+	model.SetSnapshot(spec)
 	page := ui.NewPage(ui.PageConfig{View: func(c ui.C) {
 		declaring = true
 		defer func() { declaring = false }()

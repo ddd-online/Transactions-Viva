@@ -96,6 +96,17 @@ type Model struct {
 	settings *settings.Model
 	backups  *backup.Service
 
+	// settings snapshots are pushed, not pulled: the shell rebuilds the chosen
+	// section's read snapshot when it is entered or written, never on a paint
+	// that changed nothing.
+	settingsSection         string
+	settingsDirty           bool
+	settingsSnapshotBuilder func(string) settings.Spec
+	// proxyResolvedValue caches the one system-proxy resolution an entry to
+	// 关于软件 is allowed; progress repaints reuse it.
+	proxyResolvedValue string
+	proxyResolvedValid bool
+
 	// pages is each section's page contract, resolved once when the shell was
 	// built: View plus the optional capabilities the section declares.
 	pages map[Section]page.Set
@@ -197,7 +208,7 @@ func NewWithConfig(cfg config.AppConfig, store *config.Store) *Model {
 	m.events.SetLinksOpen(cfg.KeyEventLinkedOpen)
 	m.events.SetCommands(m.eventCommands())
 	m.notes.SetCommands(m.notesCommands())
-	m.settings.SetSpecSource(m.settingsSpec)
+	m.settingsDirty = true
 	m.pages = map[Section]page.Set{
 		SectionAccounting: page.New(m.accounting),
 		SectionStock:      page.New(m.stock),
@@ -489,6 +500,9 @@ func (m *Model) content(c ui.C) {
 			if m.workspace == nil && m.section != SectionSettings {
 				m.workspaceGate(c)
 				return
+			}
+			if m.section == SectionSettings {
+				m.ensureSettingsSnapshot(m.settings.Section())
 			}
 			m.pageFor(m.section).View(c)
 		})
