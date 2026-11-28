@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/vivaui/viva/gfx"
-	"github.com/vivaui/viva/text"
 	"github.com/vivaui/viva/ui"
 
 	"transactions/internal/components"
@@ -198,12 +197,9 @@ type Model struct {
 	titleText string
 	titleID   gfx.ID
 
-	// The body editor. The text and its undo history live in doc; blocks
-	// mirrors doc's lines one for one, and lines is doc's last split.
-	doc        *text.Editor
-	blocks     []domain.NoteBlock
-	lines      []string
-	linesDirty bool
+	// The body editor. document owns the text, the blocks and the line index;
+	// the page reads them and sends structural edits through its methods.
+	document   document
 	bodyKey    gfx.ID
 	bodyDraw   func(*ui.DrawContext)
 	bodyInput  ui.Handlers
@@ -279,13 +275,12 @@ type Model struct {
 	// for the text measurements the movements and the caret hit test need
 	// between paints (there is no other way to measure a proportional face).
 	// Nothing else is painted through them.
-	now             time.Duration
-	undoneAt        time.Duration
-	canvas          *gfx.Canvas
-	theme           *ui.Theme
-	bodyPane        gfx.Rect
-	lineStartsCache []int
-	slash           slashState
+	now      time.Duration
+	undoneAt time.Duration
+	canvas   *gfx.Canvas
+	theme    *ui.Theme
+	bodyPane gfx.Rect
+	slash    slashState
 	// imageMenu is the picture block's right-click menu: the block it commands and
 	// the point under the pointer it hangs from.
 	imageMenu   imageMenuState
@@ -327,7 +322,7 @@ func New() *Model {
 		blockMenu:     blockMenuState{block: -1},
 		resize:        resizeState{block: -1},
 		imageMenu:     imageMenuState{block: -1},
-		doc:           text.NewEditor(""),
+		document:      newDocument(),
 		viewer:        imageviewer.New(),
 		split:         ui.SplitterState{Pos: layout.RailWidth},
 	}
@@ -382,9 +377,7 @@ func (m *Model) SetDataSource(sources Sources) {
 	m.history = nil
 	m.noteImages = map[string]gfx.Bitmap{}
 	if m.repo == nil {
-		m.blocks = nil
-		m.lines = nil
-		m.doc = text.NewEditor("")
+		m.document.clear()
 		m.bodyLayout = bodyLayout{}
 	}
 }
@@ -434,8 +427,7 @@ func (m *Model) Reload() {
 	m.selected = ""
 	m.titleText = ""
 	m.focusTitle = false
-	m.blocks, m.lines = nil, nil
-	m.doc = text.NewEditor("")
+	m.document.clear()
 	m.history = nil
 	m.rebuildRows()
 	if m.window != nil {
@@ -1219,26 +1211,7 @@ func (m *Model) openNote(id string) {
 // in doc and the block attributes beside it, one block per line.
 func (m *Model) loadBlocks(blocks []domain.NoteBlock) {
 	m.countsDirty = true
-	if len(blocks) == 0 {
-		blocks = []domain.NoteBlock{{Kind: domain.NoteBlockText}}
-	}
-	m.blocks = make([]domain.NoteBlock, len(blocks))
-	copy(m.blocks, blocks)
-	lines := make([]string, len(blocks))
-	for index, block := range blocks {
-		if block.Kind == domain.NoteBlockImage {
-			lines[index] = ""
-			m.blocks[index].Text = ""
-			continue
-		}
-		lines[index] = block.Text
-	}
-	m.doc = text.NewEditor(strings.Join(lines, "\n"))
-	// A loaded note opens at its first line: the editor starts with the caret at
-	// the end, which would open the note at its last one.
-	m.doc.MoveTo(0, false)
-	m.lines = lines
-	m.linesDirty = false
+	m.document.load(blocks)
 	m.bodyLayout = bodyLayout{}
 }
 
@@ -1445,8 +1418,7 @@ func (m *Model) confirmDelete() {
 		m.selected = ""
 		m.titleText = ""
 		m.focusTitle = false
-		m.blocks, m.lines = nil, nil
-		m.doc = text.NewEditor("")
+		m.document.clear()
 		m.history = nil
 		m.phase, m.dirty = saveSaved, false
 	}
@@ -1515,19 +1487,10 @@ func (m *Model) flush() {
 	if m.repo == nil || m.selected == "" || !m.dirty {
 		return
 	}
-	m.syncLines()
+	m.document.commit()
 	node := m.nodes[m.selected]
 	node.Title = m.titleText
-	blocks := make([]domain.NoteBlock, len(m.blocks))
-	for index, block := range m.blocks {
-		block.NoteID = m.selected
-		if block.Kind == domain.NoteBlockImage {
-			block.Text = ""
-		} else if index < len(m.lines) {
-			block.Text = m.lines[index]
-		}
-		blocks[index] = block
-	}
+	blocks := m.document.noteBlocks(m.selected)
 	saved, err := m.repo.SaveNote(context.Background(), domain.Note{Node: node, Blocks: blocks})
 	if err != nil {
 		m.phase = saveFailed
@@ -1536,22 +1499,14 @@ func (m *Model) flush() {
 	}
 	m.phase, m.dirty = saveSaved, false
 	m.nodes[m.selected] = saved.Node
-	m.blocks = saved.Blocks
-	m.lines = make([]string, len(m.blocks))
-	for index := range m.blocks {
-		if m.blocks[index].Kind == domain.NoteBlockImage {
-			m.lines[index] = ""
-			continue
-		}
-		m.lines[index] = m.blocks[index].Text
-	}
+	m.document.relabel(saved.Blocks)
 	m.rowsDirty = true
 }
 
 // syncLines splits the editor's text into the block lines. It never pads or
 // truncates: the caller that changed the text keeps the block list in step.
 func (m *Model) syncLines() {
-	m.lines = strings.Split(m.doc.String(), "\n")
+	m.document.sync()
 }
 
 // report shows a write or read failure and keeps it on the page.

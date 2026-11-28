@@ -4,7 +4,6 @@ import (
 	"math"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/text"
@@ -256,7 +255,7 @@ func lineHeight(size float32) float32 { return size + 7 }
 // layoutBody lays the blocks out at width, rebuilding only when the text or the
 // width changed.
 func (m *Model) layoutBody(canvas *gfx.Canvas, width float32, theme *ui.Theme) {
-	value := m.doc.String()
+	value := m.document.editor.String()
 	if m.bodyLayout.value == value && m.bodyLayout.width == width {
 		return
 	}
@@ -266,8 +265,8 @@ func (m *Model) layoutBody(canvas *gfx.Canvas, width float32, theme *ui.Theme) {
 	}
 	layout := bodyLayout{width: width, value: value}
 	y := bodyTopInset
-	for index := range m.blocks {
-		block := m.blocks[index]
+	for index := range m.document.blocks {
+		block := m.document.blocks[index]
 		top := y + blockGap
 		layout.tops = append(layout.tops, top)
 		if block.Kind == domain.NoteBlockDivider {
@@ -298,8 +297,8 @@ func (m *Model) layoutBody(canvas *gfx.Canvas, width float32, theme *ui.Theme) {
 		}
 		first := top
 		line := ""
-		if index < len(m.lines) {
-			line = m.lines[index]
+		if index < len(m.document.lines) {
+			line = m.document.lines[index]
 		}
 		wrap, cached := m.wraps[index]
 		if !cached || wrap.text != line || wrap.size != style.Size || wrap.weight != style.Weight {
@@ -386,7 +385,7 @@ func (m *Model) drawBody(d *ui.DrawContext) {
 	if !m.bodyKey.IsZero() {
 		canvas.HitWithOptions(m.bodyKey, rect, "笔记正文", gfx.HitOptions{
 			Role: gfx.RoleTextField, Cursor: gfx.PointerCursorText, Multiline: true,
-			Value: m.doc.String(), TextBounds: rect, TextSize: theme.Metrics.FontSizeM,
+			Value: m.document.editor.String(), TextBounds: rect, TextSize: theme.Metrics.FontSizeM,
 			TextColor: gfx.Color{}, HideNativeOverlays: true, Placement: m,
 		})
 	}
@@ -397,15 +396,15 @@ func (m *Model) drawBody(d *ui.DrawContext) {
 // composition underline.
 func (m *Model) paintText(canvas *gfx.Canvas, theme *ui.Theme, rect gfx.Rect,
 	column, offsetY, width float32) {
-	selection := m.doc.Selection()
-	selStart, selEnd := m.doc.ByteOffset(selection.Start), m.doc.ByteOffset(selection.End)
+	selection := m.document.editor.Selection()
+	selStart, selEnd := m.document.editor.ByteOffset(selection.Start), m.document.editor.ByteOffset(selection.End)
 	if selStart > selEnd {
 		selStart, selEnd = selEnd, selStart
 	}
 	outline := theme.Primary.WithAlpha(0.22)
 	compositionStart, compositionEnd := 0, 0
-	if composition, ok := m.doc.Composition(); ok {
-		compositionStart, compositionEnd = m.doc.ByteOffset(composition.Start), m.doc.ByteOffset(composition.End)
+	if composition, ok := m.document.editor.Composition(); ok {
+		compositionStart, compositionEnd = m.document.editor.ByteOffset(composition.Start), m.document.editor.ByteOffset(composition.End)
 	}
 	lineStarts := m.lineStarts()
 	for index := range m.bodyLayout.rows {
@@ -414,13 +413,13 @@ func (m *Model) paintText(canvas *gfx.Canvas, theme *ui.Theme, rect gfx.Rect,
 		if y+row.height < rect.Y || y > rect.Y+rect.Height {
 			continue
 		}
-		block := m.blocks[row.block]
+		block := m.document.blocks[row.block]
 		if !takesText(block.Kind) {
 			continue
 		}
 		line := ""
-		if row.block < len(m.lines) {
-			line = m.lines[row.block]
+		if row.block < len(m.document.lines) {
+			line = m.document.lines[row.block]
 		}
 		rowText := ""
 		if row.start < len(line) {
@@ -471,7 +470,7 @@ func (m *Model) paintImages(canvas *gfx.Canvas, theme *ui.Theme, rect gfx.Rect,
 	column, offsetY float32) {
 	for index := range m.bodyLayout.rows {
 		row := m.bodyLayout.rows[index]
-		block := m.blocks[row.block]
+		block := m.document.blocks[row.block]
 		if block.Kind != domain.NoteBlockImage {
 			continue
 		}
@@ -506,7 +505,7 @@ func (m *Model) paintDividers(canvas *gfx.Canvas, theme *ui.Theme, rect gfx.Rect
 	column, offsetY, width float32) {
 	for index := range m.bodyLayout.rows {
 		row := m.bodyLayout.rows[index]
-		if row.block >= len(m.blocks) || m.blocks[row.block].Kind != domain.NoteBlockDivider {
+		if row.block >= len(m.document.blocks) || m.document.blocks[row.block].Kind != domain.NoteBlockDivider {
 			continue
 		}
 		y := offsetY + row.y
@@ -522,10 +521,10 @@ func (m *Model) paintDividers(canvas *gfx.Canvas, theme *ui.Theme, rect gfx.Rect
 
 // selectedBlockID is the picture block the user clicked, if any.
 func (m *Model) selectedBlockID() string {
-	if m.selectedImage < 0 || m.selectedImage >= len(m.blocks) {
+	if m.selectedImage < 0 || m.selectedImage >= len(m.document.blocks) {
 		return ""
 	}
-	return m.blocks[m.selectedImage].ID
+	return m.document.blocks[m.selectedImage].ID
 }
 
 // followCaret moves the offset so the caret stays in sight, when the caret moved
@@ -533,7 +532,7 @@ func (m *Model) selectedBlockID() string {
 // without moving the caret, and that offset is the user's: a caret that stayed
 // where it was must not pull the view back.
 func (m *Model) followCaret(area *ui.ScrollState) {
-	caret := m.doc.ByteOffset(m.doc.Caret())
+	caret := m.document.editor.ByteOffset(m.document.editor.Caret())
 	if area.Viewport <= 0 || (caret == m.caretShown && area.Viewport == m.caretViewport) {
 		return
 	}
@@ -576,52 +575,14 @@ func (m *Model) Scroll(event gfx.ScrollEvent) gfx.EventResult {
 	return result
 }
 
-// lineStarts is the byte offset of each block's line inside doc.
-func (m *Model) lineStarts() []int {
-	starts := m.lineStartsCache[:0]
-	offset := 0
-	for index, line := range m.lines {
-		starts = append(starts, offset)
-		offset += len(line)
-		if index < len(m.lines)-1 {
-			offset++
-		}
-	}
-	m.lineStartsCache = starts
-	return starts
-}
+// lineStarts is the byte offset of each block's line inside the text.
+func (m *Model) lineStarts() []int { return m.document.lineStarts() }
 
 // position turns a byte offset into a block and an offset inside its line.
-func (m *Model) position(offset int) (int, int) {
-	lineStarts := m.lineStarts()
-	block := 0
-	for index := range lineStarts {
-		if offset >= lineStarts[index] {
-			block = index
-		}
-	}
-	inLine := offset
-	if block < len(lineStarts) {
-		inLine = offset - lineStarts[block]
-	}
-	line := ""
-	if block < len(m.lines) {
-		line = m.lines[block]
-	}
-	return block, max(0, min(inLine, len(line)))
-}
+func (m *Model) position(offset int) (int, int) { return m.document.position(offset) }
 
 // blockStart is the byte offset of a block's first character.
-func (m *Model) blockStart(block int) int {
-	if block <= 0 {
-		return 0
-	}
-	starts := m.lineStarts()
-	if block < len(starts) {
-		return starts[block]
-	}
-	return len(m.doc.String())
-}
+func (m *Model) blockStart(block int) int { return m.document.blockStart(block) }
 
 // rowOf finds the painted row of a block that holds an offset inside its line.
 func (m *Model) rowOf(block, inLine int) (bodyRow, bool) {
@@ -641,12 +602,12 @@ func (m *Model) rowOf(block, inLine int) (bodyRow, bool) {
 
 // state is the editor's native text state.
 func (m *Model) state() window.TextState {
-	sel := m.doc.Selection()
+	sel := m.document.editor.Selection()
 	state := window.TextState{
-		Value:     m.doc.String(),
+		Value:     m.document.editor.String(),
 		Selection: window.TextRange{Start: sel.Start, End: sel.End},
 	}
-	if composition, ok := m.doc.Composition(); ok {
+	if composition, ok := m.document.editor.Composition(); ok {
 		state.Composition = window.TextRange{Start: composition.Start, End: composition.End}
 		state.Composing = true
 	}
@@ -670,9 +631,9 @@ func (m *Model) bodyEvent(event window.TextEvent) (window.TextState, error) {
 	if m.selected == "" {
 		return window.TextState{}, nil
 	}
-	if m.doc.CompositionActive() {
+	if m.document.editor.CompositionActive() {
 		// The input method owns the text until it commits.
-		event.Apply(m.doc)
+		event.Apply(m.document.editor)
 		m.afterEdit()
 		return m.state(), nil
 	}
@@ -699,8 +660,7 @@ func (m *Model) bodyEvent(event window.TextEvent) (window.TextState, error) {
 		m.afterEdit()
 		return m.state(), nil
 	case window.TextSetSelection, window.TextSetMarked, window.TextUnmark, window.TextCancelComposition:
-		event.Apply(m.doc)
-		m.linesDirty = true
+		event.Apply(m.document.editor)
 		return m.state(), nil
 	case window.TextCommandEvent:
 		switch event.Command {
@@ -716,16 +676,16 @@ func (m *Model) bodyEvent(event window.TextEvent) (window.TextState, error) {
 			return m.state(), nil
 		case window.TextDeleteBackward:
 			start := m.backspaceStart()
-			if start < 0 || start >= len(m.blocks) {
+			if start < 0 || start >= len(m.document.blocks) {
 				return m.state(), nil
 			}
-			if !takesText(m.blocks[start].Kind) {
+			if !takesText(m.document.blocks[start].Kind) {
 				// A rule has no words to join, so a backspace at the start of the line
 				// under it takes the rule away instead. A picture's line keeps its guard:
 				// one keystroke is not how a picture is deleted. A selection is left to
 				// the text system, which deletes the words it holds.
-				selection := m.doc.Selection()
-				if selection.Start == selection.End && m.blocks[start].Kind == domain.NoteBlockDivider {
+				selection := m.document.editor.Selection()
+				if selection.Start == selection.End && m.document.blocks[start].Kind == domain.NoteBlockDivider {
 					m.deleteDivider(start)
 				}
 				return m.state(), nil
@@ -740,13 +700,12 @@ func (m *Model) bodyEvent(event window.TextEvent) (window.TextState, error) {
 			m.afterEdit()
 			return m.state(), nil
 		default:
-			event.Apply(m.doc)
+			event.Apply(m.document.editor)
 			m.moveCaretToText()
-			m.linesDirty = true
 			return m.state(), nil
 		}
 	}
-	event.Apply(m.doc)
+	event.Apply(m.document.editor)
 	return m.state(), nil
 }
 
@@ -754,32 +713,18 @@ func (m *Model) bodyEvent(event window.TextEvent) (window.TextState, error) {
 // lines add text blocks after startBlock, removed lines drop the blocks the join
 // swallowed.
 func (m *Model) applyEvent(event window.TextEvent, startBlock int) {
-	before := m.lineCount()
-	event.Apply(m.doc)
-	m.syncLines()
-	delta := len(m.lines) - before
-	if delta > 0 {
-		for count := 0; count < delta; count++ {
-			m.insertBlock(startBlock+1+count, domain.NoteBlock{Kind: domain.NoteBlockText})
-		}
-	}
-	if delta < 0 {
-		remove := min(-delta, len(m.blocks)-startBlock-1)
-		for count := 0; count < remove; count++ {
-			m.removeBlock(startBlock + 1)
-		}
-	}
+	m.document.applyText(event, startBlock)
 	m.moveCaretToText()
 }
 
 // backspaceStart is the block a backspace joins into: the one holding the
 // character before the caret.
 func (m *Model) backspaceStart() int {
-	selection := m.doc.Selection()
+	selection := m.document.editor.Selection()
 	if selection.Start != selection.End {
 		return m.selectionStart()
 	}
-	offset := m.doc.ByteOffset(m.doc.Caret())
+	offset := m.document.editor.ByteOffset(m.document.editor.Caret())
 	if offset <= 0 {
 		return 0
 	}
@@ -789,32 +734,22 @@ func (m *Model) backspaceStart() int {
 
 // selectionStart is the block the selection begins in.
 func (m *Model) selectionStart() int {
-	selection := m.doc.Selection()
+	selection := m.document.editor.Selection()
 	start := min(selection.Start, selection.End)
-	block, _ := m.position(m.doc.ByteOffset(start))
+	block, _ := m.position(m.document.editor.ByteOffset(start))
 	return block
 }
 
 // lineCount is the number of lines in doc.
-func (m *Model) lineCount() int { return strings.Count(m.doc.String(), "\n") + 1 }
+func (m *Model) lineCount() int { return m.document.lineCount() }
 
-// insertBlock adds a block at an index.
+// insertBlock adds a block at an index through the document.
 func (m *Model) insertBlock(index int, block domain.NoteBlock) {
-	index = max(0, min(index, len(m.blocks)))
-	blocks := make([]domain.NoteBlock, 0, len(m.blocks)+1)
-	blocks = append(blocks, m.blocks[:index]...)
-	blocks = append(blocks, block)
-	blocks = append(blocks, m.blocks[index:]...)
-	m.blocks = blocks
+	m.document.insert(index, block)
 }
 
-// removeBlock drops one block. Its line was already joined away by the event.
-func (m *Model) removeBlock(index int) {
-	if index < 0 || index >= len(m.blocks) {
-		return
-	}
-	m.blocks = append(m.blocks[:index], m.blocks[index+1:]...)
-}
+// removeBlock drops one block through the document.
+func (m *Model) removeBlock(index int) { m.document.remove(index) }
 
 // pasteText inserts pasted text, splitting the block on its line breaks.
 func (m *Model) pasteText(event window.TextEvent) {
@@ -827,7 +762,6 @@ func (m *Model) pasteText(event window.TextEvent) {
 func (m *Model) afterEdit() {
 	m.moveCaretToText()
 	m.syncLines()
-	m.linesDirty = false
 	m.bodyLayout = bodyLayout{}
 	m.selectedImage = -1
 	m.markEdited(m.now)
@@ -837,17 +771,17 @@ func (m *Model) afterEdit() {
 // and a rule own a line of the document but not its letters, so the caret never
 // stops on them.
 func (m *Model) moveCaretToText() {
-	for passes := 0; passes < len(m.blocks)+1; passes++ {
-		block, _ := m.position(m.doc.ByteOffset(m.doc.Caret()))
-		if block < 0 || block >= len(m.blocks) || takesText(m.blocks[block].Kind) {
+	for passes := 0; passes < len(m.document.blocks)+1; passes++ {
+		block, _ := m.position(m.document.editor.ByteOffset(m.document.editor.Caret()))
+		if block < 0 || block >= len(m.document.blocks) || takesText(m.document.blocks[block].Kind) {
 			return
 		}
-		if block+1 < len(m.blocks) {
-			m.doc.MoveTo(m.bytesToRune(m.blockStart(block+1)), false)
+		if block+1 < len(m.document.blocks) {
+			m.document.editor.MoveTo(m.bytesToRune(m.blockStart(block+1)), false)
 			continue
 		}
 		if block > 0 {
-			m.doc.MoveTo(m.bytesToRune(m.blockStart(block)-1), false)
+			m.document.editor.MoveTo(m.bytesToRune(m.blockStart(block)-1), false)
 			continue
 		}
 		return
@@ -855,10 +789,7 @@ func (m *Model) moveCaretToText() {
 }
 
 // bytesToRune converts a byte offset into a rune index.
-func (m *Model) bytesToRune(offset int) int {
-	value := m.doc.String()
-	return utf8.RuneCountInString(value[:max(0, min(offset, len(value)))])
-}
+func (m *Model) bytesToRune(offset int) int { return m.document.bytesToRune(offset) }
 
 // pastePicture inserts the clipboard's picture as a block.
 func (m *Model) pastePicture() {
@@ -903,22 +834,21 @@ func (m *Model) insertDivider() {
 // the line beneath it: the line that was under the rule keeps its words and its place,
 // and the caret stays at its start. It is one undo step, like the rule's insertion.
 func (m *Model) deleteDivider(index int) {
-	if index < 0 || index >= len(m.blocks) || index+1 >= len(m.blocks) ||
-		m.blocks[index].Kind != domain.NoteBlockDivider {
+	if index < 0 || index >= len(m.document.blocks) || index+1 >= len(m.document.blocks) ||
+		m.document.blocks[index].Kind != domain.NoteBlockDivider {
 		return
 	}
 	m.newHistoryStep()
 	// The rule owns one empty line: from its start to the start of the line under it is
 	// the whole of what goes.
 	start := m.blockStart(index)
-	m.doc.ReplaceRange(text.Range{
+	m.document.editor.ReplaceRange(text.Range{
 		Start: m.bytesToRune(start),
 		End:   m.bytesToRune(m.blockStart(index + 1)),
 	}, "")
 	m.syncLines()
 	m.removeBlock(index)
-	m.doc.MoveTo(m.bytesToRune(start), false)
-	m.linesDirty = false
+	m.document.editor.MoveTo(m.bytesToRune(start), false)
 	m.bodyLayout = bodyLayout{}
 	m.selectedImage = -1
 	m.markEdited(m.now)
@@ -932,17 +862,17 @@ func (m *Model) dividerMarks(typed string) bool {
 	if typed != "-" {
 		return false
 	}
-	block, inLine := m.position(m.doc.ByteOffset(m.doc.Caret()))
-	if block < 0 || block >= len(m.blocks) || block >= len(m.lines) ||
-		m.blocks[block].Kind != domain.NoteBlockText {
+	block, inLine := m.position(m.document.editor.ByteOffset(m.document.editor.Caret()))
+	if block < 0 || block >= len(m.document.blocks) || block >= len(m.document.lines) ||
+		m.document.blocks[block].Kind != domain.NoteBlockText {
 		return false
 	}
-	line := m.lines[block]
+	line := m.document.lines[block]
 	if line != "--" || inLine != len(line) {
 		return false
 	}
 	m.newHistoryStep()
-	m.doc.ReplaceRange(text.Range{
+	m.document.editor.ReplaceRange(text.Range{
 		Start: m.bytesToRune(m.blockStart(block)),
 		End:   m.bytesToRune(m.blockStart(block) + len(line)),
 	}, "")
@@ -962,25 +892,25 @@ func (m *Model) insertColdBlock(block domain.NoteBlock, trail bool) {
 		return
 	}
 	m.syncLines()
-	offset := m.doc.ByteOffset(m.doc.Caret())
+	offset := m.document.editor.ByteOffset(m.document.editor.Caret())
 	current, inLine := m.position(offset)
-	if current < 0 || current >= len(m.blocks) {
+	if current < 0 || current >= len(m.document.blocks) {
 		return
 	}
 	line := ""
-	if current < len(m.lines) {
-		line = m.lines[current]
+	if current < len(m.document.lines) {
+		line = m.document.lines[current]
 	}
-	empty := inLine == 0 && strings.TrimSpace(line) == "" && takesText(m.blocks[current].Kind)
+	empty := inLine == 0 && strings.TrimSpace(line) == "" && takesText(m.document.blocks[current].Kind)
 	// The picture or the rule occupies a line of its own and no letter lands on
 	// it: the caret goes to a text line near it, never to the block itself.
 	end := m.blockStart(current) + len(line)
 	at := current
 	if empty {
-		m.blocks[current] = block
+		m.document.replace(current, block)
 	} else {
-		m.doc.MoveTo(m.bytesToRune(end), false)
-		m.doc.Insert("\n")
+		m.document.editor.MoveTo(m.bytesToRune(end), false)
+		m.document.editor.Insert("\n")
 		m.syncLines()
 		m.insertBlock(current+1, block)
 		at = current + 1
@@ -991,7 +921,6 @@ func (m *Model) insertColdBlock(block domain.NoteBlock, trail bool) {
 		m.caretUnderCold(at)
 	}
 	m.syncLines()
-	m.linesDirty = false
 	m.bodyLayout = bodyLayout{}
 	m.selectedImage = -1
 	m.markEdited(m.now)
@@ -1002,15 +931,15 @@ func (m *Model) insertColdBlock(block domain.NoteBlock, trail bool) {
 // openTextLine opens a new empty text block right under the cold block at index
 // at and puts the caret in it.
 func (m *Model) openTextLine(at int) {
-	if at+1 >= len(m.blocks) {
+	if at+1 >= len(m.document.blocks) {
 		m.appendTextBlock()
 		return
 	}
-	m.doc.MoveTo(m.bytesToRune(m.blockStart(at+1)), false)
-	m.doc.Insert("\n")
+	m.document.editor.MoveTo(m.bytesToRune(m.blockStart(at+1)), false)
+	m.document.editor.Insert("\n")
 	m.syncLines()
 	m.insertBlock(at+1, domain.NoteBlock{Kind: domain.NoteBlockText})
-	m.doc.MoveTo(m.bytesToRune(m.blockStart(at+1)), false)
+	m.document.editor.MoveTo(m.bytesToRune(m.blockStart(at+1)), false)
 }
 
 // caretUnderCold puts the caret on the nearest text line under the cold block at
@@ -1019,11 +948,11 @@ func (m *Model) openTextLine(at int) {
 // open at the end, so the next word has a line of its own.
 func (m *Model) caretUnderCold(at int) {
 	index := at + 1
-	for index < len(m.blocks) && !takesText(m.blocks[index].Kind) {
+	for index < len(m.document.blocks) && !takesText(m.document.blocks[index].Kind) {
 		index++
 	}
-	if index < len(m.blocks) {
-		m.doc.MoveTo(m.bytesToRune(m.blockStart(index)), false)
+	if index < len(m.document.blocks) {
+		m.document.editor.MoveTo(m.bytesToRune(m.blockStart(index)), false)
 		return
 	}
 	m.appendTextBlock()
@@ -1032,11 +961,11 @@ func (m *Model) caretUnderCold(at int) {
 // appendTextBlock adds an empty text block under the last one and puts the caret
 // in it.
 func (m *Model) appendTextBlock() {
-	m.doc.MoveTo(m.bytesToRune(len(m.doc.String())), false)
-	m.doc.Insert("\n")
+	m.document.editor.MoveTo(m.bytesToRune(len(m.document.editor.String())), false)
+	m.document.editor.Insert("\n")
 	m.syncLines()
-	m.insertBlock(len(m.blocks), domain.NoteBlock{Kind: domain.NoteBlockText})
-	m.doc.MoveTo(m.bytesToRune(m.blockStart(len(m.blocks)-1)), false)
+	m.insertBlock(len(m.document.blocks), domain.NoteBlock{Kind: domain.NoteBlockText})
+	m.document.editor.MoveTo(m.bytesToRune(m.blockStart(len(m.document.blocks)-1)), false)
 }
 
 // pushHistory keeps the state before a keystroke. Consecutive keystrokes share
@@ -1055,9 +984,9 @@ func (m *Model) pushSnapshot() {
 	if len(m.history) >= historyLimit {
 		m.history = m.history[1:]
 	}
-	blocks := make([]domain.NoteBlock, len(m.blocks))
-	copy(blocks, m.blocks)
-	m.history = append(m.history, snapshot{text: m.doc.String(), blocks: blocks, sel: m.doc.Selection()})
+	blocks := make([]domain.NoteBlock, len(m.document.blocks))
+	copy(blocks, m.document.blocks)
+	m.history = append(m.history, snapshot{text: m.document.editor.String(), blocks: blocks, sel: m.document.editor.Selection()})
 	m.histAt = m.now
 }
 
@@ -1076,14 +1005,9 @@ func (m *Model) undo() {
 	snap := m.history[len(m.history)-1]
 	m.history = m.history[:len(m.history)-1]
 	m.histOpen = false
-	m.doc = text.NewEditor(snap.text)
-	m.doc.SetSelection(snap.sel)
-	m.blocks = make([]domain.NoteBlock, len(snap.blocks))
-	copy(m.blocks, snap.blocks)
-	m.lines = strings.Split(snap.text, "\n")
+	m.document.restore(snap.text, snap.blocks, snap.sel)
 	m.bodyLayout = bodyLayout{}
 	m.selectedImage = -1
-	m.linesDirty = false
 	m.markEdited(m.now)
 	m.flush()
 }
@@ -1098,20 +1022,20 @@ func slashTrigger(text string) bool { return text == "/" || text == "、" }
 // slashStart reports whether a slash typed now should open the block menu: the
 // block is empty text and the caret is at its start.
 func (m *Model) slashStart() bool {
-	offset := m.doc.ByteOffset(m.doc.Caret())
+	offset := m.document.editor.ByteOffset(m.document.editor.Caret())
 	block, inLine := m.position(offset)
-	if block < 0 || block >= len(m.blocks) || !takesText(m.blocks[block].Kind) {
+	if block < 0 || block >= len(m.document.blocks) || !takesText(m.document.blocks[block].Kind) {
 		return false
 	}
-	if block >= len(m.lines) {
+	if block >= len(m.document.lines) {
 		return false
 	}
-	return inLine == 0 && strings.TrimSpace(m.lines[block]) == ""
+	return inLine == 0 && strings.TrimSpace(m.document.lines[block]) == ""
 }
 
 // openSlash opens the "/" menu under the caret, for the block the caret is in.
 func (m *Model) openSlash() {
-	offset := m.doc.ByteOffset(m.doc.Caret())
+	offset := m.document.editor.ByteOffset(m.document.editor.Caret())
 	block, _ := m.position(offset)
 	at := gfx.Point{}
 	if rect, ok := m.CaretBounds(); ok {
@@ -1161,12 +1085,11 @@ func (m *Model) chooseSlash(item bodyCommand) {
 		m.insertDivider()
 		return
 	}
-	if block < 0 || block >= len(m.blocks) {
+	if block < 0 || block >= len(m.document.blocks) {
 		return
 	}
 	m.newHistoryStep()
-	m.blocks[block].Kind = item.kind
-	m.blocks[block].Level = item.level
+	m.document.setKind(block, item.kind, item.level)
 	m.bodyLayout = bodyLayout{}
 	m.focusBody = true
 	m.markEdited(m.now)
@@ -1196,8 +1119,8 @@ func (m *Model) bodyPointer(event gfx.PointerEvent) gfx.EventResult {
 		// A picture's menu hangs from the press: the block under it is the picture
 		// commanded, and the note's caret stays where it was. The other menus close
 		// first, so only one is on screen.
-		if block := m.blockAtPoint(event.Y); block >= 0 && block < len(m.blocks) &&
-			m.blocks[block].Kind == domain.NoteBlockImage {
+		if block := m.blockAtPoint(event.Y); block >= 0 && block < len(m.document.blocks) &&
+			m.document.blocks[block].Kind == domain.NoteBlockImage {
 			m.closeSlash()
 			m.blockMenu.open = false
 			m.openImageMenu(block, gfx.Point{X: event.X, Y: event.Y})
@@ -1222,17 +1145,17 @@ func (m *Model) bodyPointer(event gfx.PointerEvent) gfx.EventResult {
 	offsetY := bodyOffset(m.bodyPane)
 	for index := range m.bodyLayout.rows {
 		row := m.bodyLayout.rows[index]
-		if row.block >= len(m.blocks) {
+		if row.block >= len(m.document.blocks) {
 			continue
 		}
 		y := offsetY + row.y
 		if event.Y < y || event.Y > y+row.height {
 			continue
 		}
-		switch m.blocks[row.block].Kind {
+		switch m.document.blocks[row.block].Kind {
 		case domain.NoteBlockImage:
 			if m.selectedImage == row.block {
-				block := m.blocks[row.block]
+				block := m.document.blocks[row.block]
 				m.openLightbox(block.ImagePath, block.ImageWidth, block.ImageHeight)
 				return gfx.EventResult{Handled: true, Repaint: true}
 			}
@@ -1257,8 +1180,8 @@ func (m *Model) bodyPointer(event gfx.PointerEvent) gfx.EventResult {
 // caretAfterDivider puts the caret in the text line under a rule, or opens one
 // when the rule is the last block: a press on a rule means the words after it.
 func (m *Model) caretAfterDivider(block int) {
-	if block+1 < len(m.blocks) {
-		m.doc.MoveTo(m.bytesToRune(m.blockStart(block+1)), false)
+	if block+1 < len(m.document.blocks) {
+		m.document.editor.MoveTo(m.bytesToRune(m.blockStart(block+1)), false)
 		m.moveCaretToText()
 		return
 	}
@@ -1268,15 +1191,15 @@ func (m *Model) caretAfterDivider(block int) {
 // appendBlockAtEnd adds or focuses the empty block under the last block.
 func (m *Model) appendBlockAtEnd() {
 	m.newHistoryStep()
-	last := len(m.blocks) - 1
-	if last >= 0 && last < len(m.lines) && m.blocks[last].Kind == domain.NoteBlockText &&
-		strings.TrimSpace(m.lines[last]) == "" {
-		m.doc.MoveTo(m.bytesToRune(m.blockStart(last)+len(m.lines[last])), false)
+	last := len(m.document.blocks) - 1
+	if last >= 0 && last < len(m.document.lines) && m.document.blocks[last].Kind == domain.NoteBlockText &&
+		strings.TrimSpace(m.document.lines[last]) == "" {
+		m.document.editor.MoveTo(m.bytesToRune(m.blockStart(last)+len(m.document.lines[last])), false)
 		return
 	}
-	m.doc.MoveTo(m.bytesToRune(len(m.doc.String())), false)
-	m.doc.Insert("\n")
-	m.insertBlock(len(m.blocks), domain.NoteBlock{Kind: domain.NoteBlockText})
+	m.document.editor.MoveTo(m.bytesToRune(len(m.document.editor.String())), false)
+	m.document.editor.Insert("\n")
+	m.insertBlock(len(m.document.blocks), domain.NoteBlock{Kind: domain.NoteBlockText})
 	m.afterEdit()
 	m.flush()
 }
@@ -1293,7 +1216,7 @@ func (m *Model) bodyKeyEvent(event gfx.KeyEvent) gfx.EventResult {
 			return gfx.EventResult{Handled: true, Repaint: true}
 		}
 	}
-	if m.doc.CompositionActive() {
+	if m.document.editor.CompositionActive() {
 		return gfx.EventResult{}
 	}
 	extend := event.Modifiers&gfx.ModifierShift != 0
@@ -1323,7 +1246,7 @@ func (m *Model) bodyKeyEvent(event gfx.KeyEvent) gfx.EventResult {
 // moveVertical moves the caret one painted row up or down, skipping pictures
 // and keeping the horizontal position.
 func (m *Model) moveVertical(direction int, extend bool) {
-	block, inLine := m.position(m.doc.ByteOffset(m.doc.Caret()))
+	block, inLine := m.position(m.document.editor.ByteOffset(m.document.editor.Caret()))
 	row, ok := m.rowOf(block, inLine)
 	if !ok {
 		return
@@ -1336,7 +1259,7 @@ func (m *Model) moveVertical(direction int, extend bool) {
 			return
 		}
 		row = next
-		if takesText(m.blocks[block].Kind) {
+		if takesText(m.document.blocks[block].Kind) {
 			break
 		}
 	}
@@ -1364,8 +1287,8 @@ func (m *Model) caretColumn(row bodyRow, inLine int) float32 {
 	if m.canvas == nil {
 		return 0
 	}
-	line := m.lines[row.block]
-	style := m.style(m.theme, m.blocks[row.block])
+	line := m.document.lines[row.block]
+	style := m.style(m.theme, m.document.blocks[row.block])
 	text := line[:max(0, min(inLine, len(line)))]
 	return m.canvas.TextCaretStyle(text, style, len(text))
 }
@@ -1375,25 +1298,25 @@ func (m *Model) placeInRow(block int, row bodyRow, column float32, extend bool) 
 	if m.canvas == nil {
 		return
 	}
-	line := m.lines[block]
-	style := m.style(m.theme, m.blocks[block])
+	line := m.document.lines[block]
+	style := m.style(m.theme, m.document.blocks[block])
 	rowText := ""
 	if row.start < len(line) {
 		rowText = line[row.start:min(row.end, len(line))]
 	}
 	offset := m.canvas.TextOffsetAtStyle(rowText, style, column)
 	global := m.blockStart(block) + row.start + offset
-	m.doc.MoveTo(m.bytesToRune(global), extend)
+	m.document.editor.MoveTo(m.bytesToRune(global), extend)
 }
 
 // moveLine moves the caret to the start or the end of its block.
 func (m *Model) moveLine(end bool, extend bool) {
-	block, _ := m.position(m.doc.ByteOffset(m.doc.Caret()))
+	block, _ := m.position(m.document.editor.ByteOffset(m.document.editor.Caret()))
 	start := m.blockStart(block)
 	if end {
-		start += len(m.lines[block])
+		start += len(m.document.lines[block])
 	}
-	m.doc.MoveTo(m.bytesToRune(start), extend)
+	m.document.editor.MoveTo(m.bytesToRune(start), extend)
 }
 
 // movePage moves the caret a screen up or down.
@@ -1422,14 +1345,14 @@ func (m *Model) OffsetAt(point gfx.Point) (int, bool) {
 	if !found {
 		row = m.bodyLayout.rows[0]
 	}
-	line := m.lines[row.block]
-	style := m.style(m.theme, m.blocks[row.block])
+	line := m.document.lines[row.block]
+	style := m.style(m.theme, m.document.blocks[row.block])
 	rowText := ""
 	if row.start < len(line) {
 		rowText = line[row.start:min(row.end, len(line))]
 	}
 	inLine := row.start
-	if takesText(m.blocks[row.block].Kind) {
+	if takesText(m.document.blocks[row.block].Kind) {
 		inRow := m.canvas.TextOffsetAtStyle(rowText, style, point.X-m.bodyLayout.column)
 		inLine = row.start + inRow
 	}
@@ -1441,13 +1364,13 @@ func (m *Model) CaretBounds() (gfx.Rect, bool) {
 	if m.selected == "" || m.canvas == nil {
 		return gfx.Rect{}, false
 	}
-	block, inLine := m.position(m.doc.ByteOffset(m.doc.Caret()))
+	block, inLine := m.position(m.document.editor.ByteOffset(m.document.editor.Caret()))
 	row, ok := m.rowOf(block, inLine)
 	if !ok {
 		return gfx.Rect{}, false
 	}
-	line := m.lines[block]
-	style := m.style(m.theme, m.blocks[block])
+	line := m.document.lines[block]
+	style := m.style(m.theme, m.document.blocks[block])
 	rowText := ""
 	if row.start < len(line) {
 		rowText = line[row.start:min(row.end, len(line))]

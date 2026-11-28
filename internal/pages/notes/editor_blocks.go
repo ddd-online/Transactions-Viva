@@ -2,11 +2,9 @@ package notes
 
 import (
 	"strconv"
-	"strings"
 
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/keymap"
-	"github.com/vivaui/viva/text"
 	"github.com/vivaui/viva/ui"
 
 	"transactions/internal/components/state"
@@ -218,10 +216,10 @@ func (m *Model) blockGrip(c ui.C, block int) {
 // caret's kind rather than the hovered block's. When a narrow window takes the mark
 // away, nothing is left unexplained — it is simply one less echo.
 func (m *Model) headingMark(c ui.C, block int) {
-	if block < 0 || block >= len(m.blocks) {
+	if block < 0 || block >= len(m.document.blocks) {
 		return
 	}
-	heading := m.blocks[block]
+	heading := m.document.blocks[block]
 	if heading.Kind != domain.NoteBlockHeading {
 		return
 	}
@@ -250,11 +248,11 @@ func headingIcon(level int) gfx.Icon {
 // menu is open, or the one under the pointer.
 func (m *Model) litBlock() int {
 	switch {
-	case m.dragBlock >= 0 && m.dragBlock < len(m.blocks):
+	case m.dragBlock >= 0 && m.dragBlock < len(m.document.blocks):
 		return m.dragBlock
-	case m.blockMenu.open && m.blockMenu.block >= 0 && m.blockMenu.block < len(m.blocks):
+	case m.blockMenu.open && m.blockMenu.block >= 0 && m.blockMenu.block < len(m.document.blocks):
 		return m.blockMenu.block
-	case m.hoverBlock >= 0 && m.hoverBlock < len(m.blocks):
+	case m.hoverBlock >= 0 && m.hoverBlock < len(m.document.blocks):
 		return m.hoverBlock
 	}
 	return -1
@@ -264,10 +262,10 @@ func (m *Model) litBlock() int {
 // the one whose block menu is open. The grip says a block can be dragged; the band
 // says which block is meant, and it stays while the menu commands that block.
 func (m *Model) blockWash() int {
-	if m.gripHover >= 0 && m.gripHover < len(m.blocks) {
+	if m.gripHover >= 0 && m.gripHover < len(m.document.blocks) {
 		return m.gripHover
 	}
-	if m.blockMenu.open && m.blockMenu.block >= 0 && m.blockMenu.block < len(m.blocks) {
+	if m.blockMenu.open && m.blockMenu.block >= 0 && m.blockMenu.block < len(m.document.blocks) {
 		return m.blockMenu.block
 	}
 	return -1
@@ -301,7 +299,7 @@ func (m *Model) paintBlockWash(canvas *gfx.Canvas, theme *ui.Theme, column, offs
 
 // blockMenuItems declares one block's commands. Every kind offers gripCommands
 // today; a kind that takes no text, or one that can be replaced rather than
-// converted, declares its own list here from m.blocks[block].Kind. The menu is
+// converted, declares its own list here from m.document.blocks[block].Kind. The menu is
 // grouped the way the tree's row menu is: what the block becomes, what is put at
 // it, then what is taken away — and the last one is the only destructive row.
 func (m *Model) blockMenuItems(c ui.C, items *ui.MenuItems, block int) {
@@ -327,14 +325,14 @@ func (m *Model) blockMenuItems(c ui.C, items *ui.MenuItems, block int) {
 // says it is. Every paint declares them all, and Shortcut reports the one this
 // paint delivers.
 func (m *Model) blockShortcuts(c ui.C) {
-	if m.doc == nil {
+	if m.document.editor == nil {
 		return
 	}
 	for _, command := range gripCommands {
 		if command.modifiers == 0 || !ui.Shortcut(c, command.modifiers, command.key) {
 			continue
 		}
-		block, _ := m.position(m.doc.ByteOffset(m.doc.Caret()))
+		block, _ := m.position(m.document.editor.ByteOffset(m.document.editor.Caret()))
 		m.chooseBlockMenu(c, block, command)
 		return
 	}
@@ -385,7 +383,7 @@ func (m *Model) chooseBlockMenu(c ui.C, block int, item bodyCommand) {
 	// paint after this one gives it back to the note (see View). That paint has to
 	// be asked for: closing a menu asks for none of its own.
 	c.After(func() { m.focusBody = true })
-	if block < 0 || block >= len(m.blocks) {
+	if block < 0 || block >= len(m.document.blocks) {
 		return
 	}
 	if item.kind == "" {
@@ -401,8 +399,7 @@ func (m *Model) chooseBlockMenu(c ui.C, block int, item bodyCommand) {
 		return
 	}
 	m.newHistoryStep()
-	m.blocks[block].Kind = item.kind
-	m.blocks[block].Level = item.level
+	m.document.setKind(block, item.kind, item.level)
 	m.bodyLayout = bodyLayout{}
 	m.focusBody = true
 	m.markEdited(m.now)
@@ -411,31 +408,11 @@ func (m *Model) chooseBlockMenu(c ui.C, block int, item bodyCommand) {
 
 // deleteBlock removes one block and its line.
 func (m *Model) deleteBlock(block int) {
-	if block < 0 || block >= len(m.blocks) {
+	if block < 0 || block >= len(m.document.blocks) {
 		return
 	}
 	m.newHistoryStep()
-	lines := make([]string, 0, len(m.lines))
-	for index, line := range m.lines {
-		if index != block {
-			lines = append(lines, line)
-		}
-	}
-	if len(lines) == 0 {
-		lines = append(lines, "")
-	}
-	blocks := make([]domain.NoteBlock, 0, len(lines))
-	for index, one := range m.blocks {
-		if index != block {
-			blocks = append(blocks, one)
-		}
-	}
-	if len(blocks) == 0 {
-		blocks = append(blocks, domain.NoteBlock{Kind: domain.NoteBlockText})
-	}
-	m.doc = text.NewEditor(strings.Join(lines, "\n"))
-	m.blocks = blocks
-	m.lines = lines
+	m.document.deleteBlock(block)
 	m.bodyLayout = bodyLayout{}
 	m.selectedImage = -1
 	m.focusBody = true
@@ -457,7 +434,7 @@ func (m *Model) blockDrops(d *ui.DrawContext) {
 	// lines is still one target, and its box is read from the layout instead of
 	// scanned for.
 	for block := range m.bodyLayout.extent {
-		if block >= len(m.blocks) {
+		if block >= len(m.document.blocks) {
 			break
 		}
 		extent := m.bodyLayout.extent[block]
@@ -485,7 +462,7 @@ func (m *Model) blockDrops(d *ui.DrawContext) {
 			},
 			func(source, target gfx.ID) { m.dropBlock(target) })
 	}
-	if m.selectedImage >= 0 && m.selectedImage < len(m.blocks) {
+	if m.selectedImage >= 0 && m.selectedImage < len(m.document.blocks) {
 		m.paintImageGrip(canvas, theme, offsetY)
 	}
 }
@@ -509,7 +486,7 @@ func (m *Model) gripY(block int) (float32, bool) {
 	if !ok {
 		return 0, false
 	}
-	if block >= 0 && block < len(m.blocks) && m.blocks[block].Kind == domain.NoteBlockImage {
+	if block >= 0 && block < len(m.document.blocks) && m.document.blocks[block].Kind == domain.NoteBlockImage {
 		return row.y, true
 	}
 	return row.y + (row.height-gripSize)/2, true
@@ -535,12 +512,12 @@ func (m *Model) blockPart(id gfx.ID) int {
 // paintImageGrip paints the selected picture's resize handle under it.
 func (m *Model) paintImageGrip(canvas *gfx.Canvas, theme *ui.Theme, offsetY float32) {
 	row, ok := m.firstRowOfBlock(m.selectedImage)
-	if !ok || m.selectedImage >= len(m.blocks) {
+	if !ok || m.selectedImage >= len(m.document.blocks) {
 		return
 	}
 	width := m.bodyLayout.width
-	_, height := domain.NoteImageSize(m.blocks[m.selectedImage].ImageWidth, m.blocks[m.selectedImage].ImageHeight,
-		m.blocks[m.selectedImage].ImageScale, float64(width))
+	_, height := domain.NoteImageSize(m.document.blocks[m.selectedImage].ImageWidth, m.document.blocks[m.selectedImage].ImageHeight,
+		m.document.blocks[m.selectedImage].ImageScale, float64(width))
 	if height <= 0 {
 		return
 	}
@@ -573,10 +550,10 @@ func (m *Model) blockMouse(event gfx.PointerEvent) gfx.EventResult {
 	if index, ok := event.Target.In(m.bodyInput.Parts()); ok && index == partImageGrip {
 		switch event.Kind {
 		case gfx.PointerDown:
-			if m.selectedImage >= 0 && m.selectedImage < len(m.blocks) {
+			if m.selectedImage >= 0 && m.selectedImage < len(m.document.blocks) {
 				m.resize = resizeState{
 					block: m.selectedImage, from: event.Y,
-					scale: m.blocks[m.selectedImage].ImageScale,
+					scale: m.document.blocks[m.selectedImage].ImageScale,
 				}
 				return gfx.EventResult{Handled: true}
 			}
@@ -589,7 +566,7 @@ func (m *Model) blockMouse(event gfx.PointerEvent) gfx.EventResult {
 	if m.resize.block >= 0 {
 		switch event.Kind {
 		case gfx.PointerMove:
-			block := m.blocks[m.resize.block]
+			block := m.document.blocks[m.resize.block]
 			delta := event.Y - m.resize.from
 			width := m.bodyLayout.width
 			_, rawHeight := domain.NoteImageSize(block.ImageWidth, block.ImageHeight, m.resize.scale, float64(width))
@@ -599,7 +576,7 @@ func (m *Model) blockMouse(event gfx.PointerEvent) gfx.EventResult {
 					next = 40
 				}
 				block.ImageScale = domain.NoteImageScale(float64(next) / float64(block.ImageHeight))
-				m.blocks[m.resize.block] = block
+				m.document.replace(m.resize.block, block)
 				m.bodyLayout = bodyLayout{}
 			}
 			return gfx.EventResult{Handled: true, Repaint: true}
@@ -617,7 +594,7 @@ func (m *Model) blockMouse(event gfx.PointerEvent) gfx.EventResult {
 func (m *Model) dropBlock(target gfx.ID) {
 	m.blockMenu.open = false
 	from, to := m.dragBlock, m.blockPart(target)
-	if from < 0 || to < 0 || from == to || from >= len(m.blocks) || to >= len(m.blocks) {
+	if from < 0 || to < 0 || from == to || from >= len(m.document.blocks) || to >= len(m.document.blocks) {
 		return
 	}
 	m.moveBlock(from, to, m.dropAfter)
@@ -625,12 +602,12 @@ func (m *Model) dropBlock(target gfx.ID) {
 
 // moveBlock reorders the blocks and rebuilds the text in the same order.
 func (m *Model) moveBlock(from, to int, after bool) {
-	if from < 0 || from >= len(m.blocks) || to < 0 || to >= len(m.blocks) || from == to {
+	if from < 0 || from >= len(m.document.blocks) || to < 0 || to >= len(m.document.blocks) || from == to {
 		return
 	}
 	m.newHistoryStep()
-	order := make([]int, 0, len(m.blocks))
-	for index := range m.blocks {
+	order := make([]int, 0, len(m.document.blocks))
+	for index := range m.document.blocks {
 		if index != from {
 			order = append(order, index)
 		}
@@ -648,14 +625,7 @@ func (m *Model) moveBlock(from, to int, after bool) {
 	order = append(order, 0)
 	copy(order[at+1:], order[at:])
 	order[at] = from
-	blocks := make([]domain.NoteBlock, 0, len(order))
-	lines := make([]string, 0, len(order))
-	for _, index := range order {
-		blocks = append(blocks, m.blocks[index])
-		lines = append(lines, m.lines[index])
-	}
-	m.blocks, m.lines = blocks, lines
-	m.doc = text.NewEditor(strings.Join(lines, "\n"))
+	m.document.reorder(order)
 	m.bodyLayout = bodyLayout{}
 	m.selectedImage = -1
 	m.focusBody = true
