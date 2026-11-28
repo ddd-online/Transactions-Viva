@@ -44,7 +44,7 @@ internal/proxy/          更新代理三态、地址归一化与 HTTP client（�
 internal/update/         GitHub release 检查、下载 / 校验与安装
 internal/stockquote/     腾讯行情
 internal/stocklimit/     东财涨停池与天梯缓存
-internal/components/     可复用 UI：layout / datepicker / pagination / selectbox / semantic / chartanim
+internal/components/     可复用 UI：layout / datepicker / pagination / selectbox / semantic / chartanim / tagpicker
 internal/pages/settings/controls/  设置页的滚动页 / 分组卡片 / 设置行
 internal/domain/         纯领域规则与数据形状
 internal/repository/     页面共享的数据形状、查询参数与错误哨兵

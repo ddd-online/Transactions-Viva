@@ -5,7 +5,6 @@ package composer
 import (
 	"strings"
 
-	viva "github.com/vivaui/viva/components"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/text"
 	"github.com/vivaui/viva/ui"
@@ -13,6 +12,7 @@ import (
 	"transactions/internal/components/datepicker"
 	"transactions/internal/components/layout"
 	"transactions/internal/components/selectbox"
+	"transactions/internal/components/tagpicker"
 	"transactions/internal/components/typography"
 	"transactions/internal/domain"
 	tpl "transactions/internal/pages/accounting/template"
@@ -77,28 +77,13 @@ type fields struct {
 	amount      ui.FormFieldState
 }
 
-// tags is the Viva multi-select behind the 标签 field, with the stable identities
-// its painted hit regions need.
-type tags struct {
-	tree    gfx.Tree
-	feature gfx.Scope
-	options gfx.Scope
-	removes gfx.Scope
-	input   gfx.ID
-	trigger gfx.ID
-	dismiss gfx.ID
-	scope   gfx.ID
-	state   viva.MultiSelectState
-	values  []string // the options the state was built from
-}
-
 // State is the dialog's own state. Build it with New and keep it in the page's
 // model.
 type State struct {
 	open        bool
 	draft       Draft
 	fields      fields
-	tags        tags
+	tags        tagpicker.Field
 	datePick    datepicker.State
 	eventPick   datepicker.State
 	mark        string
@@ -110,12 +95,7 @@ type State struct {
 
 // New builds the dialog's state and its identities.
 func New() State {
-	var state State
-	state.tags.feature = state.tags.tree.Feature("record-tags")
-	state.tags.options = state.tags.tree.Sub(state.tags.feature, state.tags.tree.Name("option"))
-	state.tags.removes = state.tags.tree.Sub(state.tags.feature, state.tags.tree.Name("remove"))
-	state.tags.state.AllowCreate = true
-	state.tags.state.MatchCaseInsensitive = true
+	state := State{tags: tagpicker.New()}
 	state.datePick = datepicker.NewState()
 	state.eventPick = datepicker.NewState()
 	return state
@@ -133,21 +113,20 @@ func (state *State) Open(draft Draft) {
 	if draft.Outlier {
 		state.mark = markOutlier
 	}
-	state.tags.state.Open = false
+	state.tags.Close()
 	state.datePick.Open, state.eventPick.Open = false, false
-	state.setTags(draft.Tags)
+	state.tags.SetValues(draft.Tags)
 }
 
 // Close hides the dialog and everything it floats.
 func (state *State) Close() {
 	state.open = false
-	state.tags.state.Open = false
+	state.tags.Close()
 	state.datePick.Open, state.eventPick.Open = false, false
 }
 
 // View declares the dialog while it is open.
 func (state *State) View(c ui.C, spec Spec) {
-	state.syncTagOptions(spec.TagOptions, state.draft.Kind, state.draft.Category)
 	title := "新增记录"
 	if state.draft.EditingID != "" {
 		title = "编辑记录"
@@ -271,95 +250,29 @@ func (state *State) dateSpec(label, placeholder string, value *string, viewport 
 	}
 }
 
-// multiSelect paints Viva's multi-select in the 标签 field and routes its pointer
-// choices back into the state and the draft.
+// multiSelect paints the 标签 field and copies a press's result into the draft.
 func (state *State) multiSelect(c ui.C, spec Spec) {
-	// These four are focus and input identities, so they come from the page's
-	// tree (ui.ID) rather than the component's option scopes.
-	state.tags.input = ui.ID(c)
-	state.tags.trigger = ui.ID(c)
-	state.tags.dismiss = ui.ID(c)
-	state.tags.scope = ui.ID(c)
-	// The dialog has its own compositing layer; 20 keeps both the field and its
-	// popup above it (6 painted them under the dialog, so the field vanished).
-	ui.Slot(c).FillWidth().Height(c.Theme().Metrics.ControlHeight).Draw(func(d *ui.DrawContext) {
-		viva.PaintMultiSelect(d.Canvas, *d.Theme, d.Rect, &state.tags.state, viva.MultiSelectOptions{
-			InputID: state.tags.input, TriggerID: state.tags.trigger,
-			DismissID: state.tags.dismiss, Scope: state.tags.scope,
-			OptionIDs: state.tags.options, RemoveIDs: state.tags.removes,
-			Label: "标签", Placeholder: "选择一个或多个标签",
-			EmptyLabel: "没有匹配项", CreatePrefix: "创建：",
-			Viewport: c.Bounds(), Layer: 20, MaxRows: 7,
-		})
-		changed := false
-		switch {
-		case d.Canvas.Clicked(state.tags.input):
-			state.tags.state.Open, changed = true, true
-		case d.Canvas.Clicked(state.tags.trigger):
-			state.tags.state.Open, changed = !state.tags.state.Open, true
-		case d.Canvas.Clicked(state.tags.dismiss):
-			state.tags.state.Open, changed = false, true
-		default:
-			if index, ok := d.Canvas.ClickedIn(state.tags.options); ok {
-				changed = state.tags.state.Choose(index) || changed
+	state.tags.View(c, tagpicker.Spec{
+		Options: func() []string {
+			if spec.TagOptions == nil {
+				return nil
 			}
-			if index, ok := d.Canvas.ClickedIn(state.tags.removes); ok {
-				changed = state.tags.state.Remove(index) || changed
-			}
-		}
-		state.syncTags()
-		if changed {
-			d.Canvas.RequestFrame()
-		}
+			return spec.TagOptions(state.draft.Kind, state.draft.Category)
+		},
+		AllowCreate: true,
+		OnChange: func(tags []string) {
+			state.draft.Tags = append(state.draft.Tags[:0], tags...)
+		},
 	})
-}
-
-// syncTagOptions hands the multi-select its choices when they change.
-func (state *State) syncTagOptions(options func(kind, category string) []string, kind, category string) {
-	if options == nil {
-		return
-	}
-	values := options(kind, category)
-	same := len(values) == len(state.tags.values)
-	for index := range values {
-		if !same || values[index] != state.tags.values[index] {
-			same = false
-			break
-		}
-	}
-	if same {
-		return
-	}
-	state.tags.values = append(state.tags.values[:0], values...)
-	choices := make([]viva.MultiSelectOption, len(values))
-	for index, value := range values {
-		choices[index] = viva.MultiSelectOption{Value: value, Label: value}
-	}
-	state.tags.state.SetOptions(choices)
-}
-
-// syncTags copies the multi-select's values into the draft.
-func (state *State) syncTags() {
-	state.draft.Tags = append(state.draft.Tags[:0], state.tags.state.Values()...)
-}
-
-// setTags replaces the multi-select's values when the dialog opens or a template
-// is applied.
-func (state *State) setTags(values []string) {
-	query := &state.tags.state.Query
-	query.ReplaceRange(text.Range{Start: 0, End: query.RuneCount()}, "")
-	state.tags.state.Open = false
-	state.tags.state.SetValues(values)
-	state.syncTags()
 }
 
 // Editor is the native editor of the tags query while the field is focused, for
 // Config.TextInput.
 func (state *State) Editor(id gfx.ID) *text.Editor {
-	if !state.open || id != state.tags.input {
+	if !state.open {
 		return nil
 	}
-	return &state.tags.state.Query
+	return state.tags.Editor(id)
 }
 
 // Key routes the tags popup's navigation keys and returns the words typed into
@@ -379,18 +292,17 @@ func (state *State) Key(event gfx.KeyEvent) gfx.EventResult {
 			}
 		}
 	}
-	if event.Target != state.tags.input &&
-		(!state.tags.state.Open || event.Key != gfx.KeyEscape && event.Key != gfx.KeyTab) {
+	result, handled := state.tags.Key(event)
+	if !handled {
 		return gfx.EventResult{}
 	}
-	result := state.tags.state.Key(event)
-	state.syncTags()
+	state.draft.Tags = append(state.draft.Tags[:0], state.tags.Values()...)
 	return result
 }
 
 // Scroll moves the tags popup while it is open.
 func (state *State) Scroll(event gfx.ScrollEvent) gfx.EventResult {
-	if !state.open || !state.tags.state.Open || !state.tags.state.Wheel(event) {
+	if !state.open || !state.tags.Scroll(event) {
 		return gfx.EventResult{}
 	}
 	return gfx.EventResult{Handled: true, Repaint: true}
@@ -409,7 +321,8 @@ func (state *State) applyTemplate(spec Spec) {
 		state.draft.Kind = domain.TransactionKindLabel(entry.Kind)
 		state.draft.Category = entry.Category
 		state.draft.Description = entry.Description
-		state.setTags(entry.Tags)
+		state.draft.Tags = append(state.draft.Tags[:0], entry.Tags...)
+		state.tags.SetValues(entry.Tags)
 		return
 	}
 }
@@ -429,7 +342,7 @@ func (state *State) saveTemplate(spec Spec) {
 		Kind:        string(domain.TransactionKindForLabel(state.draft.Kind)),
 		Category:    strings.TrimSpace(state.draft.Category),
 		Description: strings.TrimSpace(state.draft.Description),
-		Tags:        append([]string(nil), state.tags.state.Values()...),
+		Tags:        state.tags.Values(),
 		Outlier:     state.mark == markOutlier,
 	})
 	if err != nil {
@@ -447,7 +360,7 @@ func (state *State) save(spec Spec) {
 	}
 	draft := state.draft
 	draft.Outlier = state.mark == markOutlier
-	draft.Tags = append([]string(nil), state.tags.state.Values()...)
+	draft.Tags = state.tags.Values()
 	if err := spec.OnSave(draft); err != nil {
 		state.err = err.Error()
 		return

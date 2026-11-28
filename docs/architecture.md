@@ -21,7 +21,7 @@ config 不依赖 UI；domain 不依赖 UI、数据库或操作系统；repositor
 - `internal/pages/page`：外壳与页面之间的契约。`View` 必需，重载、按键、滚轮、指针、页签、
   浮层是可选能力；外壳在构造时解析一次，绘制与输入都只经这一处分发。
 - `internal/components`：共享 UI，包括 `layout` 页面壳与表头、`datepicker`、`pagination`、
-  `selectbox`、`semantic`、`chartanim`。
+  `selectbox`、`semantic`、`chartanim`、`tagpicker`。
 - `internal/domain`：纯领域规则与数据形状（金额、记录、账本、事件、日记、笔记、待办、股票）。
 - `internal/repository`：页面共享的数据形状、查询参数与错误哨兵；它不依赖 SQLite。页面在自己
   包里声明它实际读写的仓储方法（见下）。
