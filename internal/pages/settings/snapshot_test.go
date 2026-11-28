@@ -43,3 +43,47 @@ func snapshotShows(driver *app.Driver, want string) bool {
 	}
 	return false
 }
+
+// TestSectionDialogsStayInTheirSection: the ledger form is ledger state; a
+// switch to 股票设置 does not paint it over the other section.
+func TestSectionDialogsStayInTheirSection(t *testing.T) {
+	model := New()
+	model.SetSnapshot(Spec{})
+	page := ui.NewPage(ui.PageConfig{View: model.View})
+	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer driver.Close()
+
+	model.tab = tabLedgers
+	model.ledgerSection.form.openWith("", "", "")
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if !snapshotShows(driver, "新增账本") {
+		t.Fatal("the ledger dialog did not paint in 账本管理")
+	}
+	model.tab = tabStockSettings
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if snapshotShows(driver, "新增账本") {
+		t.Fatal("the ledger dialog followed the user into 股票设置")
+	}
+
+	model.stock.form.openWith("", "", "")
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if !snapshotShows(driver, "新增股票账户") {
+		t.Fatal("the stock account dialog did not paint in 股票设置")
+	}
+	model.tab = tabLedgers
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if snapshotShows(driver, "新增股票账户") {
+		t.Fatal("the stock account dialog followed the user into 账本管理")
+	}
+}

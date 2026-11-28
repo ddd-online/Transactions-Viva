@@ -10,6 +10,7 @@ package settings
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -287,6 +288,18 @@ var (
 	_ page.Keyer = (*Model)(nil)
 )
 
+// generalState is 通用设置's own scroll.
+type generalState struct {
+	scroll layout.PageScroll
+}
+
+// ledgerState is 账本管理's own scroll, dialog and confirmation.
+type ledgerState struct {
+	scroll layout.PageScroll
+	form   nameForm
+	remove deleteConfirm
+}
+
 // Model is the settings page's state: the chosen section, kept while the shell
 // shows another page and back, and the toast a failed write reports.
 type Model struct {
@@ -297,19 +310,13 @@ type Model struct {
 	// this and never reads a repository itself.
 	spec Spec
 
-	// pageScroll is the keyboard's handle on the section's scroller: PageUp and
-	// PageDown move it, so the controls below the fold are reachable without a
-	// pointer.
+	// pageScroll is the keyboard's handle for the sections that still share one
+	// scroller (日记配置 / 数据备份 / 关于软件); 通用设置、账本管理与股票设置
+	// keep their own.
 	pageScroll layout.PageScroll
 
-	// ledgerForm is the 新增 / 编辑账本 dialog; id empty means create.
-	ledgerForm ledgerForm
-	// ledgerDelete is the confirmation for removing one ledger.
-	ledgerDelete ledgerDelete
-
-	// stockForm / stockDelete are the same shapes for a stock account.
-	stockForm   ledgerForm
-	stockDelete ledgerDelete
+	generalSection generalState
+	ledgerSection  ledgerState
 	// stock is 股票设置's drafts; its data is Spec.Stock.
 	stock stockState
 
@@ -400,9 +407,9 @@ type diaryState struct {
 	failure string
 }
 
-// ledgerForm is one ledger being created or edited. The two FormFieldStates are
-// the id, name and error rows' layout, kept across paints like any control.
-type ledgerForm struct {
+// nameForm is one 名称 + 描述 record being created or edited: a ledger, a
+// stock account, and next a diary book. The field states persist across paints.
+type nameForm struct {
 	open        bool
 	id          string
 	name        string
@@ -412,11 +419,97 @@ type ledgerForm struct {
 	err         string
 }
 
-// ledgerDelete names the ledger a confirmation is open for.
-type ledgerDelete struct {
+// nameFormLabels are the words a caller gives the shared form.
+type nameFormLabels struct {
+	CreateTitle            string
+	EditTitle              string
+	CreateSubmit           string
+	SaveSubmit             string
+	NamePlaceholder        string
+	DescriptionPlaceholder string
+	EmptyError             string
+}
+
+// openWith raises the form for a create (empty id) or an edit.
+func (f *nameForm) openWith(id, name, description string) {
+	*f = nameForm{open: true, id: id, name: name, description: description}
+}
+
+// errNameFormKeepOpen leaves the form open when the shell has not wired the
+// command; the old per-section submits stayed open in that case too.
+var errNameFormKeepOpen = errors.New("")
+
+// dialog paints the shared form and returns true when a successful save closed
+// it, so the caller can show its own toast. The name and description are
+// trimmed before they are written.
+func (f *nameForm) dialog(c ui.C, labels nameFormLabels, save func(id, name, description string) error) bool {
+	if !f.open {
+		return false
+	}
+	title, submit := labels.CreateTitle, labels.CreateSubmit
+	if f.id != "" {
+		title, submit = labels.EditTitle, labels.SaveSubmit
+	}
+	// FormField reserves a description row and an error row this form does not
+	// use; pinning each field to the control's own two-row height keeps the
+	// dialog compact, as the record composer does.
+	fieldHeight := c.Theme().Metrics.ControlHeight * 2
+	saved := false
+	ui.Modal(c, &f.open, title, ui.ModalSpec{Width: 420}, func() {
+		ui.Column(c).Children(func() {
+			ui.FormField(c, &f.nameField, "名称").Height(fieldHeight).Children(func() {
+				ui.TextField(c, &f.name, "名称", labels.NamePlaceholder).AutoFocus()
+			})
+			ui.FormField(c, &f.descField, "描述").Height(fieldHeight).Children(func() {
+				ui.TextField(c, &f.description, "描述", labels.DescriptionPlaceholder)
+			})
+			if f.err != "" {
+				typography.Caption(c, f.err).Color(c.Theme().Danger)
+			}
+		})
+	}, func() {
+		if ui.Button(c, "取消").Outline().Clicked() {
+			f.open = false
+		}
+		if ui.Button(c, submit).Clicked() {
+			name := strings.TrimSpace(f.name)
+			if name == "" {
+				f.err = labels.EmptyError
+				return
+			}
+			if err := save(f.id, name, strings.TrimSpace(f.description)); err != nil {
+				if errors.Is(err, errNameFormKeepOpen) {
+					return
+				}
+				f.err = err.Error()
+				return
+			}
+			f.open = false
+			saved = true
+		}
+	})
+	return saved
+}
+
+// deleteConfirm names the record a confirmation is open for.
+type deleteConfirm struct {
 	open bool
 	id   string
 	name string
+}
+
+var ledgerNameForm = nameFormLabels{
+	CreateTitle: "新增账本", EditTitle: "编辑账本",
+	CreateSubmit: "创建", SaveSubmit: "保存",
+	NamePlaceholder: "例如：家庭账本", DescriptionPlaceholder: "例如：日常开销与储蓄",
+	EmptyError: "账本名称不能为空",
+}
+
+var stockNameForm = nameFormLabels{
+	CreateTitle: "新增股票账户", EditTitle: "编辑股票账户",
+	CreateSubmit: "创建", SaveSubmit: "保存",
+	NamePlaceholder: "例如：主账户", DescriptionPlaceholder: "例如：长期持有",
+	EmptyError: "股票账户名称不能为空",
 }
 
 // New returns the settings page on 通用设置.
@@ -452,6 +545,14 @@ func New() *Model {
 // Key gives the section's scroller PageUp and PageDown, so a window too short
 // for the page still reaches every control on it.
 func (m *Model) Key(event gfx.KeyEvent) gfx.EventResult {
+	switch m.tab {
+	case tabGeneral:
+		return m.generalSection.scroll.Key(event)
+	case tabLedgers:
+		return m.ledgerSection.scroll.Key(event)
+	case tabStockSettings:
+		return m.stock.scroll.Key(event)
+	}
 	return m.pageScroll.Key(event)
 }
 
@@ -478,19 +579,25 @@ func (m *Model) View(c ui.C) {
 		ui.Divider(c)
 		m.page(c, sectionOf(m.tab), spec)
 	})
-	m.ledgerDialog(c, spec)
-	m.ledgerDeleteDialog(c, spec)
-	m.stockAccountDialog(c, spec)
-	m.stockAccountDeleteDialog(c, spec)
-	m.stockTemplateDialog(c, spec)
-	m.stockFeeDialog(c, spec)
-	m.stockOperationsDialog(c, spec)
-	m.stockArchiveDialog(c, spec)
-	m.stockResetDialog(c, spec)
-	m.backupRestoreDialog(c, spec)
-	m.backupDeleteDialog(c, spec)
-	m.bookDialog(c, spec)
-	m.bookDeleteDialog(c, spec)
+	switch m.tab {
+	case tabLedgers:
+		m.ledgerDialog(c, spec)
+		m.ledgerDeleteDialog(c, spec)
+	case tabStockSettings:
+		m.stockAccountDialog(c, spec)
+		m.stockAccountDeleteDialog(c, spec)
+		m.stockTemplateDialog(c, spec)
+		m.stockFeeDialog(c, spec)
+		m.stockOperationsDialog(c, spec)
+		m.stockArchiveDialog(c, spec)
+		m.stockResetDialog(c, spec)
+	case tabDiary:
+		m.bookDialog(c, spec)
+		m.bookDeleteDialog(c, spec)
+	case tabData:
+		m.backupRestoreDialog(c, spec)
+		m.backupDeleteDialog(c, spec)
+	}
 	ui.Toasts(c, &m.toaster)
 }
 
@@ -564,7 +671,7 @@ func (m *Model) page(c ui.C, entry section, spec Spec) {
 // belong beside the other things the application itself sets. The update proxy is
 // not here: it belongs to updating, so it is the second row of 关于软件's 更新 card.
 func (m *Model) general(c ui.C, spec Spec) {
-	controls.Page(c, &m.pageScroll, "通用设置",
+	controls.Page(c, &m.generalSection.scroll, "通用设置",
 		controls.GroupSpec{Title: "常规", Body: func() { m.generalPreferences(c, spec) }},
 		controls.GroupSpec{Title: "功能开关", Body: func() { m.featureSwitches(c, spec) }},
 	)
@@ -624,7 +731,7 @@ func (m *Model) featureSwitches(c ui.C, spec Spec) {
 // card's last row. A ledger the accounting pages are reading is marked 当前; the
 // last one cannot be deleted, because accounting always needs one to read.
 func (m *Model) ledgers(c ui.C, spec Spec) {
-	controls.Page(c, &m.pageScroll, "账本管理", controls.GroupSpec{Body: func() { m.ledgerRows(c, spec) }})
+	controls.Page(c, &m.ledgerSection.scroll, "账本管理", controls.GroupSpec{Body: func() { m.ledgerRows(c, spec) }})
 }
 
 func (m *Model) ledgerRows(c ui.C, spec Spec) {
@@ -658,7 +765,7 @@ func (m *Model) ledgerRows(c ui.C, spec Spec) {
 				remove = remove.Tooltip("删除账本")
 			}
 			if remove.Clicked() {
-				m.ledgerDelete = ledgerDelete{open: true, id: one.ID, name: one.Name}
+				m.ledgerSection.remove = deleteConfirm{open: true, id: one.ID, name: one.Name}
 			}
 		})
 	}
@@ -676,100 +783,52 @@ func (m *Model) ledgerRows(c ui.C, spec Spec) {
 // openLedgerForm raises the create dialog, or the edit dialog prefilled with the
 // chosen ledger.
 func (m *Model) openLedgerForm(spec Spec, id string) {
-	form := ledgerForm{open: true, id: id}
+	name, description := "", ""
 	for _, one := range spec.Ledgers {
 		if one.ID == id {
-			form.name, form.description = one.Name, one.Description
+			name, description = one.Name, one.Description
 		}
 	}
-	m.ledgerForm = form
+	m.ledgerSection.form.openWith(id, name, description)
 }
 
-// ledgerDialog is the 新增 / 编辑账本 form: the ledger's name and its
-// description, both trimmed before they are written.
+// ledgerDialog is the shared 名称 + 描述 form for a ledger.
 func (m *Model) ledgerDialog(c ui.C, spec Spec) {
-	if !m.ledgerForm.open {
-		return
-	}
-	title := "新增账本"
-	submit := "创建"
-	if m.ledgerForm.id != "" {
-		title, submit = "编辑账本", "保存"
-	}
-	// FormField reserves a description row and an error row this form does not
-	// use; pinning each field to the control's own two-row height keeps the
-	// dialog compact, as the record composer does.
-	fieldHeight := c.Theme().Metrics.ControlHeight * 2
-	ui.Modal(c, &m.ledgerForm.open, title, ui.ModalSpec{Width: 420}, func() {
-		ui.Column(c).Children(func() {
-			ui.FormField(c, &m.ledgerForm.nameField, "名称").Height(fieldHeight).Children(func() {
-				ui.TextField(c, &m.ledgerForm.name, "名称", "例如：家庭账本").AutoFocus()
-			})
-			ui.FormField(c, &m.ledgerForm.descField, "描述").Height(fieldHeight).Children(func() {
-				ui.TextField(c, &m.ledgerForm.description, "描述", "例如：日常开销与储蓄")
-			})
-			if m.ledgerForm.err != "" {
-				typography.Caption(c, m.ledgerForm.err).Color(c.Theme().Danger)
+	created := m.ledgerSection.form.id == ""
+	if m.ledgerSection.form.dialog(c, ledgerNameForm, func(id, name, description string) error {
+		if id == "" {
+			if spec.OnCreateLedger == nil {
+				return errNameFormKeepOpen
 			}
-		})
-	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
-			m.ledgerForm.open = false
+			return spec.OnCreateLedger(name, description)
 		}
-		if ui.Button(c, submit).Clicked() {
-			m.submitLedger(spec)
-		}
-	})
-}
-
-// submitLedger writes the form through the shell and keeps the dialog open with
-// the reason when the workspace refuses it.
-func (m *Model) submitLedger(spec Spec) {
-	name := strings.TrimSpace(m.ledgerForm.name)
-	if name == "" {
-		m.ledgerForm.err = "账本名称不能为空"
-		return
-	}
-	description := strings.TrimSpace(m.ledgerForm.description)
-	var err error
-	if m.ledgerForm.id == "" {
-		if spec.OnCreateLedger == nil {
-			return
-		}
-		err = spec.OnCreateLedger(name, description)
-		if err == nil {
-			m.toaster.Show("账本已创建", "", ui.ToastSuccess)
-		}
-	} else {
 		if spec.OnUpdateLedger == nil {
-			return
+			return errNameFormKeepOpen
 		}
-		err = spec.OnUpdateLedger(m.ledgerForm.id, name, description)
-		if err == nil {
+		return spec.OnUpdateLedger(id, name, description)
+	}) {
+		if created {
+			m.toaster.Show("账本已创建", "", ui.ToastSuccess)
+		} else {
 			m.toaster.Show("账本已保存", "", ui.ToastSuccess)
 		}
 	}
-	if err != nil {
-		m.ledgerForm.err = err.Error()
-		return
-	}
-	m.ledgerForm.open = false
 }
 
 // ledgerDeleteDialog confirms the cascade before deleting a ledger.
 func (m *Model) ledgerDeleteDialog(c ui.C, spec Spec) {
-	if !m.ledgerDelete.open {
+	if !m.ledgerSection.remove.open {
 		return
 	}
-	ui.Modal(c, &m.ledgerDelete.open, "删除账本「"+m.ledgerDelete.name+"」？", ui.ModalSpec{
+	ui.Modal(c, &m.ledgerSection.remove.open, "删除账本「"+m.ledgerSection.remove.name+"」？", ui.ModalSpec{
 		Width:       420,
 		Description: "记录、分类标签、模板与图表会一起删除，无法恢复。",
 	}, nil, func() {
 		if ui.Button(c, "取消").Outline().Clicked() {
-			m.ledgerDelete.open = false
+			m.ledgerSection.remove.open = false
 		}
 		if ui.Button(c, "删除").Destructive().Clicked() {
-			id := m.ledgerDelete.id
+			id := m.ledgerSection.remove.id
 			if spec.OnDeleteLedger == nil {
 				return
 			}
@@ -777,7 +836,7 @@ func (m *Model) ledgerDeleteDialog(c ui.C, spec Spec) {
 				m.toaster.Show("删除账本失败："+err.Error(), "", ui.ToastError)
 				return
 			}
-			m.ledgerDelete.open = false
+			m.ledgerSection.remove.open = false
 			m.toaster.Show("账本已删除", "", ui.ToastSuccess)
 		}
 	})
@@ -821,7 +880,7 @@ func (m *Model) stockAccountRows(c ui.C, spec Spec) {
 					remove = remove.Tooltip("删除股票账户")
 				}
 				if remove.Clicked() {
-					m.stockDelete = ledgerDelete{open: true, id: one.ID, name: one.Name}
+					m.stock.remove = deleteConfirm{open: true, id: one.ID, name: one.Name}
 				}
 			})
 		}
@@ -836,90 +895,51 @@ func (m *Model) stockAccountRows(c ui.C, spec Spec) {
 }
 
 func (m *Model) openStockAccountForm(spec Spec, id string) {
-	form := ledgerForm{open: true, id: id}
+	name, description := "", ""
 	for _, one := range spec.StockAccounts {
 		if one.ID == id {
-			form.name, form.description = one.Name, one.Description
+			name, description = one.Name, one.Description
 		}
 	}
-	m.stockForm = form
+	m.stock.form.openWith(id, name, description)
 }
 
+// stockAccountDialog is the same shared form, worded for a stock account.
 func (m *Model) stockAccountDialog(c ui.C, spec Spec) {
-	if !m.stockForm.open {
-		return
-	}
-	title, submit := "新增股票账户", "创建"
-	if m.stockForm.id != "" {
-		title, submit = "编辑股票账户", "保存"
-	}
-	fieldHeight := c.Theme().Metrics.ControlHeight * 2
-	ui.Modal(c, &m.stockForm.open, title, ui.ModalSpec{Width: 420}, func() {
-		ui.Column(c).Children(func() {
-			ui.FormField(c, &m.stockForm.nameField, "名称").Height(fieldHeight).Children(func() {
-				ui.TextField(c, &m.stockForm.name, "名称", "例如：主账户").AutoFocus()
-			})
-			ui.FormField(c, &m.stockForm.descField, "描述").Height(fieldHeight).Children(func() {
-				ui.TextField(c, &m.stockForm.description, "描述", "例如：长期持有")
-			})
-			if m.stockForm.err != "" {
-				typography.Caption(c, m.stockForm.err).Color(c.Theme().Danger)
+	created := m.stock.form.id == ""
+	if m.stock.form.dialog(c, stockNameForm, func(id, name, description string) error {
+		if id == "" {
+			if spec.OnCreateStockAccount == nil {
+				return errNameFormKeepOpen
 			}
-		})
-	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
-			m.stockForm.open = false
+			return spec.OnCreateStockAccount(name, description)
 		}
-		if ui.Button(c, submit).Clicked() {
-			m.submitStockAccount(spec)
-		}
-	})
-}
-
-func (m *Model) submitStockAccount(spec Spec) {
-	name := strings.TrimSpace(m.stockForm.name)
-	if name == "" {
-		m.stockForm.err = "股票账户名称不能为空"
-		return
-	}
-	description := strings.TrimSpace(m.stockForm.description)
-	var err error
-	if m.stockForm.id == "" {
-		if spec.OnCreateStockAccount == nil {
-			return
-		}
-		err = spec.OnCreateStockAccount(name, description)
-	} else {
 		if spec.OnUpdateStockAccount == nil {
-			return
+			return errNameFormKeepOpen
 		}
-		err = spec.OnUpdateStockAccount(m.stockForm.id, name, description)
-	}
-	if err != nil {
-		m.stockForm.err = err.Error()
-		return
-	}
-	m.stockForm.open = false
-	if m.stockForm.id == "" {
-		m.toaster.Show("股票账户已创建", "", ui.ToastSuccess)
-	} else {
-		m.toaster.Show("股票账户已保存", "", ui.ToastSuccess)
+		return spec.OnUpdateStockAccount(id, name, description)
+	}) {
+		if created {
+			m.toaster.Show("股票账户已创建", "", ui.ToastSuccess)
+		} else {
+			m.toaster.Show("股票账户已保存", "", ui.ToastSuccess)
+		}
 	}
 }
 
 func (m *Model) stockAccountDeleteDialog(c ui.C, spec Spec) {
-	if !m.stockDelete.open {
+	if !m.stock.remove.open {
 		return
 	}
-	ui.Modal(c, &m.stockDelete.open, "删除股票账户「"+m.stockDelete.name+"」？", ui.ModalSpec{
+	ui.Modal(c, &m.stock.remove.open, "删除股票账户「"+m.stock.remove.name+"」？", ui.ModalSpec{
 		Width:       420,
 		Description: "账户里的本金、资金记录、持仓、成交、轮次、心得与设置会一起删除，无法恢复。",
 	}, nil, func() {
 		if ui.Button(c, "取消").Outline().Clicked() {
-			m.stockDelete.open = false
+			m.stock.remove.open = false
 		}
 		if ui.Button(c, "删除").Destructive().Clicked() {
-			id := m.stockDelete.id
+			id := m.stock.remove.id
 			if spec.OnDeleteStockAccount == nil {
 				return
 			}
@@ -927,7 +947,7 @@ func (m *Model) stockAccountDeleteDialog(c ui.C, spec Spec) {
 				m.toaster.Show("删除股票账户失败："+err.Error(), "", ui.ToastError)
 				return
 			}
-			m.stockDelete.open = false
+			m.stock.remove.open = false
 			m.toaster.Show("股票账户已删除", "", ui.ToastSuccess)
 		}
 	})

@@ -29,6 +29,9 @@ type StockConfig struct {
 // stockState is the section's drafts. Data itself comes from Spec.Stock, so a
 // save is visible on the next paint without a second copy.
 type stockState struct {
+	scroll layout.PageScroll
+	form   nameForm
+	remove deleteConfirm
 	newTag string
 
 	templateOpen  bool
@@ -81,7 +84,7 @@ func (m *Model) stockSettingsSection(c ui.C, spec Spec) {
 				typography.Caption(c, spec.StockError).Color(c.Theme().Danger)
 			}})
 		}
-		controls.Page(c, &m.pageScroll, "股票设置", groups...)
+		controls.Page(c, &m.stock.scroll, "股票设置", groups...)
 		return
 	}
 	stock := spec.Stock
@@ -93,7 +96,7 @@ func (m *Model) stockSettingsSection(c ui.C, spec Spec) {
 			m.stockDataSettings(c, spec, stock)
 		}},
 	)
-	controls.Page(c, &m.pageScroll, "股票设置", groups...)
+	controls.Page(c, &m.stock.scroll, "股票设置", groups...)
 }
 
 func (m *Model) stockTradeSettings(c ui.C, spec Spec, stock *StockConfig) {
