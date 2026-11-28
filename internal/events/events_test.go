@@ -149,7 +149,7 @@ func TestAddImagesNeedsTheEvent(t *testing.T) {
 
 // failingImages wraps a repository and refuses every image row.
 type failingImages struct {
-	repository.Repository
+	Repository
 }
 
 func (failingImages) CreateKeyEventImage(context.Context, domain.KeyEventImage) (domain.KeyEventImage, error) {

@@ -21,6 +21,15 @@ import (
 	"transactions/internal/repository"
 )
 
+// Repository is the workspace data the image work needs: one day's event, its
+// image rows, and the delete commands.
+type Repository interface {
+	KeyEvent(ctx context.Context, date string) (domain.KeyEvent, error)
+	CreateKeyEventImage(ctx context.Context, image domain.KeyEventImage) (domain.KeyEventImage, error)
+	DeleteKeyEvent(ctx context.Context, date string) ([]domain.KeyEventImage, error)
+	DeleteKeyEventImage(ctx context.Context, imageID string) (domain.KeyEventImage, error)
+}
+
 // maxMotionBytes bounds a live photo's video, which is read into memory before
 // it is stored. A live photo is a few seconds long; anything larger is not one.
 const maxMotionBytes = 256 << 20
@@ -44,7 +53,7 @@ type picked struct {
 // AddImages copies the picked files into the day's event and inserts their
 // rows. Files that do not belong to a live photo pair are reported, not stored:
 // one video alone would otherwise become a "live photo" with no photo.
-func AddImages(ctx context.Context, repo repository.Repository, workspaceDir, date string, paths []string) (AddResult, error) {
+func AddImages(ctx context.Context, repo Repository, workspaceDir, date string, paths []string) (AddResult, error) {
 	var result AddResult
 	date = strings.TrimSpace(date)
 	if len(paths) == 0 {
@@ -86,7 +95,7 @@ func AddImages(ctx context.Context, repo repository.Repository, workspaceDir, da
 // addOne stores one still (and its motion part) and inserts its row. A file
 // saved before a later step failed is removed, so a failed image leaves no
 // trace on disk.
-func addOne(ctx context.Context, repo repository.Repository, workspaceDir, date string, item picked) (string, error) {
+func addOne(ctx context.Context, repo Repository, workspaceDir, date string, item picked) (string, error) {
 	name := filepath.Base(item.still)
 	picture, err := assets.Decode(item.display)
 	if err != nil {
@@ -256,7 +265,7 @@ func readLimited(path string, limit int64) ([]byte, error) {
 // DeleteEvent removes the day's event and its rows in one transaction, then its
 // files. The database comes first: a file that could not be removed is a leak,
 // while a row without files would be a broken picture in the page.
-func DeleteEvent(ctx context.Context, repo repository.Repository, workspaceDir, date string) error {
+func DeleteEvent(ctx context.Context, repo Repository, workspaceDir, date string) error {
 	images, err := repo.DeleteKeyEvent(ctx, date)
 	if err != nil {
 		return err
@@ -268,7 +277,7 @@ func DeleteEvent(ctx context.Context, repo repository.Repository, workspaceDir, 
 }
 
 // DeleteImage removes one image row and its files.
-func DeleteImage(ctx context.Context, repo repository.Repository, workspaceDir, imageID string) error {
+func DeleteImage(ctx context.Context, repo Repository, workspaceDir, imageID string) error {
 	image, err := repo.DeleteKeyEventImage(ctx, imageID)
 	if err != nil {
 		return err

@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"transactions/internal/domain"
-	"transactions/internal/repository"
 )
 
 // testNoteFolder creates one folder under the root for the note tests.
@@ -75,19 +74,6 @@ func TestNotesTreeCreateMoveAndOrder(t *testing.T) {
 		if node.ID == first.ID && node.SortOrder != 1 {
 			t.Fatalf("first note sort order = %d, want 1", node.SortOrder)
 		}
-	}
-
-	// Reordering writes exactly 0..n-1.
-	if err := workspace.ReorderNoteNodes(ctx, folder.ID, []string{first.ID, child.ID, second.ID}); err != nil {
-		t.Fatalf("ReorderNoteNodes: %v", err)
-	}
-	tree, _ = workspace.NoteTree(ctx)
-	got := map[string]int{}
-	for _, node := range tree {
-		got[node.ID] = node.SortOrder
-	}
-	if got[first.ID] != 0 || got[child.ID] != 1 || got[second.ID] != 2 {
-		t.Fatalf("reorder result = %+v", got)
 	}
 
 	// A note cannot live at the root; a folder cannot move into its own subtree.
@@ -369,6 +355,3 @@ func TestNotesRailWidthIsRemembered(t *testing.T) {
 		t.Fatalf("NoteRailHidden after showing again = %v, %v", hidden, err)
 	}
 }
-
-// The store implements the page's notes contract.
-var _ repository.NotesRepository = (*Workspace)(nil)

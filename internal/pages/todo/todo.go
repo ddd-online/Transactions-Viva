@@ -16,7 +16,6 @@ import (
 	"transactions/internal/components/typography"
 	"transactions/internal/domain"
 	"transactions/internal/icons"
-	"transactions/internal/repository"
 )
 
 type tab uint8
@@ -37,11 +36,28 @@ const (
 	viewQuadrant
 )
 
+// Repository is the workspace data the 待办 page reads and writes: the board,
+// the history, and the card / item / progress commands.
+type Repository interface {
+	TodoCards(ctx context.Context) ([]domain.TodoCard, error)
+	TodoHistory(ctx context.Context) ([]domain.TodoHistory, error)
+	CreateTodoCard(ctx context.Context, title string) (domain.TodoCard, error)
+	DeleteTodoCard(ctx context.Context, cardID string) error
+	CreateTodoItem(ctx context.Context, item domain.TodoItem) (domain.TodoItem, error)
+	UpdateTodoItem(ctx context.Context, item domain.TodoItem) (domain.TodoItem, error)
+	SetTodoItemStatus(ctx context.Context, itemID, status string) error
+	DeleteTodoItem(ctx context.Context, itemID string) error
+	AddTodoProgress(ctx context.Context, itemID, content string) (domain.TodoProgress, error)
+	UpdateTodoProgress(ctx context.Context, progressID, content string) (domain.TodoProgress, error)
+	SetTodoProgressDone(ctx context.Context, progressID string, done bool) error
+	DeleteTodoProgress(ctx context.Context, progressID string) error
+}
+
 // Model is the 待办 page's state.
 type Model struct {
 	tab tab
 
-	todos repository.TodoRepository
+	todos Repository
 
 	cards   []domain.TodoCard
 	rows    []todoRow
@@ -101,7 +117,7 @@ func (m *Model) SelectTab(index int) {
 }
 
 // SetRepository connects the section to a workspace. nil clears the page.
-func (m *Model) SetRepository(todos repository.TodoRepository) {
+func (m *Model) SetRepository(todos Repository) {
 	m.CloseOverlays()
 	m.todos = todos
 	m.cards, m.rows, m.history = nil, nil, nil

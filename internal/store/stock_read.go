@@ -73,35 +73,6 @@ func (w *Workspace) StockTrades(ctx context.Context, accountID string) ([]domain
 	return trades, rows.Err()
 }
 
-// StockRoundTrades reads the trades of one round (or the current round when
-// roundID is empty), time ascending.
-func (w *Workspace) StockRoundTrades(ctx context.Context, accountID, roundID string) ([]domain.StockTrade, error) {
-	db, err := w.dbHandle()
-	if err != nil {
-		return nil, err
-	}
-	query := "SELECT " + stockTradeColumns + " FROM stock_trade WHERE account_id = ? AND round_id = ? ORDER BY trade_time ASC, created_at ASC, id ASC"
-	args := []any{accountID, roundID}
-	if roundID == "" {
-		query = "SELECT " + stockTradeColumns + " FROM stock_trade WHERE account_id = ? AND (round_id = '' OR round_id IS NULL) ORDER BY trade_time ASC, created_at ASC, id ASC"
-		args = []any{accountID}
-	}
-	rows, err := db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("读取成交失败：%w", err)
-	}
-	defer rows.Close()
-	var trades []domain.StockTrade
-	for rows.Next() {
-		trade, err := scanStockTrade(rows)
-		if err != nil {
-			return nil, err
-		}
-		trades = append(trades, trade)
-	}
-	return trades, rows.Err()
-}
-
 // StockRounds returns every round of the account.
 func (w *Workspace) StockRounds(ctx context.Context, accountID string) ([]domain.StockTradeRound, error) {
 	db, err := w.dbHandle()

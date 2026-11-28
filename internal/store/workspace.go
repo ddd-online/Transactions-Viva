@@ -10,8 +10,9 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// Workspace owns one opened SQLite database and its directory. It implements
-// repository.Repository; callers must Close it when switching away or quitting.
+// Workspace owns one opened SQLite database and its directory. Pages bind to it
+// through the seams they declare; callers must Close it when switching away or
+// quitting.
 type Workspace struct {
 	directory string
 	database  string

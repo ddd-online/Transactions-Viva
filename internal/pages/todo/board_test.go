@@ -10,14 +10,13 @@ import (
 	"github.com/vivaui/viva/ui"
 
 	"transactions/internal/domain"
-	"transactions/internal/repository"
 )
 
 // boardRepo is a workspace of cards and items in memory. Completing an item moves
 // it out of its card and into the history, as the store does, so the page sees a
 // shorter board the moment it reloads; restoring one moves it back.
 type boardRepo struct {
-	repository.TodoRepository
+	Repository
 	cards   []domain.TodoCard
 	history []domain.TodoHistory
 }

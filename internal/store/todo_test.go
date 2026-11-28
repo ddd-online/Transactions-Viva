@@ -78,22 +78,11 @@ func TestTodoCardsItemsProgressAndHistory(t *testing.T) {
 	}
 }
 
-func TestTodoReorderAndCascade(t *testing.T) {
+func TestTodoCascade(t *testing.T) {
 	fixture := storetest.Open(t)
 	ctx := context.Background()
 	workspace := fixture.Workspace
 	first, _ := workspace.CreateTodoCard(ctx, "一")
-	second, _ := workspace.CreateTodoCard(ctx, "二")
-	if err := workspace.ReorderTodoCards(ctx, []string{second.ID, first.ID}); err != nil {
-		t.Fatal(err)
-	}
-	cards, err := workspace.TodoCards(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(cards) != 2 || cards[0].ID != second.ID {
-		t.Fatalf("reordered = %+v", cards)
-	}
 	item, err := workspace.CreateTodoItem(ctx, domain.TodoItem{
 		LedgerID: fixture.Home.ID, CardID: first.ID, Title: "事项", Urgency: -1, Importance: -1,
 	})
@@ -162,9 +151,6 @@ func TestTodoValidation(t *testing.T) {
 	}
 	if _, err := workspace.AddTodoProgress(ctx, "missing", "x"); err == nil {
 		t.Fatal("added progress to missing item")
-	}
-	if err := workspace.ReorderTodoCards(ctx, []string{"missing"}); err == nil {
-		t.Fatal("reordered missing card")
 	}
 }
 

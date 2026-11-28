@@ -346,33 +346,6 @@ func (w *Workspace) MoveNoteNode(ctx context.Context, id, parentID string, posit
 
 // ReorderNoteNodes rewrites the order of one folder's children to the given ids,
 // which must be exactly that folder's children.
-func (w *Workspace) ReorderNoteNodes(ctx context.Context, parentID string, ids []string) error {
-	parentID = strings.TrimSpace(parentID)
-	db, err := w.dbHandle()
-	if err != nil {
-		return err
-	}
-	return inTx(ctx, db, func(tx *sql.Tx) error {
-		existing, err := noteSiblingIDs(ctx, tx, parentID, "")
-		if err != nil {
-			return err
-		}
-		if len(existing) != len(ids) {
-			return invalidf("排序列表与文件夹的子项不一致")
-		}
-		seen := make(map[string]bool, len(ids))
-		for _, id := range ids {
-			seen[id] = true
-		}
-		for _, id := range existing {
-			if !seen[id] {
-				return invalidf("排序列表与文件夹的子项不一致")
-			}
-		}
-		return writeNoteOrder(ctx, tx, ids)
-	})
-}
-
 // SetNoteNodeExpanded stores a folder's fold state. The page also keeps it in
 // memory; the database copy is what survives a restart.
 func (w *Workspace) SetNoteNodeExpanded(ctx context.Context, id string, expanded bool) error {

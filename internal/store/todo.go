@@ -7,10 +7,7 @@ import (
 	"strings"
 
 	"transactions/internal/domain"
-	"transactions/internal/repository"
 )
-
-var _ repository.TodoRepository = (*Workspace)(nil)
 
 const todoCardColumns = "id, ledger_id, title, created_at, updated_at, sort_order"
 const todoItemColumns = "id, ledger_id, card_id, title, start_date, due_date, urgency, importance, status, completed_at, created_at, updated_at"
@@ -215,28 +212,6 @@ func (w *Workspace) DeleteTodoCard(ctx context.Context, cardID string) error {
 }
 
 // ReorderTodoCards writes sort_order 1..n for the given cards.
-func (w *Workspace) ReorderTodoCards(ctx context.Context, cardIDs []string) error {
-	db, err := w.dbHandle()
-	if err != nil {
-		return err
-	}
-	return inTx(ctx, db, func(tx *sql.Tx) error {
-		for index, cardID := range cardIDs {
-			result, err := tx.ExecContext(ctx, "UPDATE todo_card SET sort_order = ?, updated_at = ? WHERE id = ?",
-				index+1, nowUnix(), cardID)
-			if err != nil {
-				return err
-			}
-			if affected, err := result.RowsAffected(); err != nil {
-				return err
-			} else if affected == 0 {
-				return notFoundf("主题不存在")
-			}
-		}
-		return nil
-	})
-}
-
 // CreateTodoItem adds a doing item under an existing card.
 func (w *Workspace) CreateTodoItem(ctx context.Context, item domain.TodoItem) (domain.TodoItem, error) {
 	item, err := normalizeTodoItem(item)

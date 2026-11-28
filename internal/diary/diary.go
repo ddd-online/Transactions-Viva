@@ -17,8 +17,14 @@ import (
 	"strings"
 
 	"transactions/internal/domain"
-	"transactions/internal/repository"
 )
+
+// Repository is the workspace data the import and export need: one book's
+// entries, and the save the import makes.
+type Repository interface {
+	DiaryEntries(ctx context.Context, bookID string) ([]domain.DiaryEntry, error)
+	SaveDiary(ctx context.Context, bookID, date, content, mood string) (domain.DiaryEntry, error)
+}
 
 // File is one diary file a scan found.
 type File struct {
@@ -82,7 +88,7 @@ func Scan(directory string) ([]File, error) {
 // Import scans directory and writes every diary file it finds into the ledger.
 // One file that cannot be read is reported and the batch continues: a single
 // broken file must not throw away the other nine hundred.
-func Import(ctx context.Context, repo repository.Repository, ledgerID, directory string) (ImportResult, error) {
+func Import(ctx context.Context, repo Repository, ledgerID, directory string) (ImportResult, error) {
 	files, err := Scan(directory)
 	if err != nil {
 		return ImportResult{}, err
@@ -93,7 +99,7 @@ func Import(ctx context.Context, repo repository.Repository, ledgerID, directory
 // ImportFiles writes the files a scan found, so a caller that listed the
 // directory itself (or a test that wants one broken path among good ones) runs
 // the same import.
-func ImportFiles(ctx context.Context, repo repository.Repository, ledgerID string, files []File) (ImportResult, error) {
+func ImportFiles(ctx context.Context, repo Repository, ledgerID string, files []File) (ImportResult, error) {
 	if strings.TrimSpace(ledgerID) == "" {
 		return ImportResult{}, fmt.Errorf("导入日记失败：没有日记本")
 	}
@@ -119,7 +125,7 @@ func ImportFiles(ctx context.Context, repo repository.Repository, ledgerID strin
 // query's scope, and reports how many files it wrote. The directory is created
 // when it does not exist; a file that cannot be written is reported and the rest
 // still go out.
-func Export(ctx context.Context, repo repository.Repository, ledgerID, directory string, query domain.DiaryExportQuery) (ExportResult, error) {
+func Export(ctx context.Context, repo Repository, ledgerID, directory string, query domain.DiaryExportQuery) (ExportResult, error) {
 	if strings.TrimSpace(ledgerID) == "" {
 		return ExportResult{}, fmt.Errorf("导出日记失败：没有日记本")
 	}
