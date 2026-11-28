@@ -1,0 +1,554 @@
+package notes
+
+import (
+	"context"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
+
+	"transactions/internal/domain"
+	"transactions/internal/pages/pagetest"
+)
+
+// fakeRepository is one notes workspace in memory: a tree of folders and notes
+// and the blocks of every note. It stands in for the store so the page tests
+// need neither a database nor a shell; the page's first Reload creates 我的笔记
+// through CreateNoteNode, as it does in a new workspace.
+type fakeRepository struct {
+	nodes    map[string]domain.NoteNode
+	children map[string][]string
+	notes    map[string]domain.Note
+	next     int
+}
+
+// newFakeRepository returns an empty notes tree.
+func newFakeRepository() *fakeRepository {
+	return &fakeRepository{
+		nodes:    map[string]domain.NoteNode{},
+		children: map[string][]string{},
+		notes:    map[string]domain.Note{},
+	}
+}
+
+func (r *fakeRepository) NoteTree(context.Context) ([]domain.NoteNode, error) {
+	var nodes []domain.NoteNode
+	var walk func(parent string)
+	walk = func(parent string) {
+		for _, id := range r.children[parent] {
+			nodes = append(nodes, r.nodes[id])
+			walk(id)
+		}
+	}
+	walk("")
+	return nodes, nil
+}
+
+func (r *fakeRepository) Note(_ context.Context, id string) (domain.Note, error) {
+	note, ok := r.notes[id]
+	if !ok {
+		return domain.Note{}, fmt.Errorf("note %q not found", id)
+	}
+	return note, nil
+}
+
+func (r *fakeRepository) CreateNoteNode(_ context.Context, parentID, kind, title string) (domain.NoteNode, error) {
+	r.next++
+	id := fmt.Sprintf("node-%d", r.next)
+	order := 0
+	if kids := r.children[parentID]; len(kids) > 0 {
+		order = r.nodes[kids[len(kids)-1]].SortOrder + 1
+	}
+	node := domain.NoteNode{
+		ID:        id,
+		ParentID:  parentID,
+		Kind:      kind,
+		Title:     domain.NoteTitle(title),
+		SortOrder: order,
+		CreatedAt: int64(r.next),
+		UpdatedAt: int64(r.next),
+	}
+	r.nodes[id] = node
+	r.children[parentID] = append(r.children[parentID], id)
+	if kind == domain.NoteKindNote {
+		r.notes[id] = domain.Note{Node: node, Blocks: []domain.NoteBlock{{Kind: domain.NoteBlockText, NoteID: id}}}
+	}
+	return node, nil
+}
+
+func (r *fakeRepository) RenameNoteNode(_ context.Context, id, title string) error {
+	node, ok := r.nodes[id]
+	if !ok {
+		return fmt.Errorf("note node %q not found", id)
+	}
+	node.Title = domain.NoteTitle(title)
+	node.UpdatedAt++
+	r.nodes[id] = node
+	if note, ok := r.notes[id]; ok {
+		note.Node = node
+		r.notes[id] = note
+	}
+	return nil
+}
+
+func (r *fakeRepository) DeleteNoteNode(_ context.Context, id string) (domain.NoteDeleted, error) {
+	node, ok := r.nodes[id]
+	if !ok {
+		return domain.NoteDeleted{}, fmt.Errorf("note node %q not found", id)
+	}
+	deleted := domain.NoteDeleted{}
+	var walk func(string)
+	walk = func(current string) {
+		if current != id && r.nodes[current].Kind == domain.NoteKindNote {
+			deleted.NoteIDs = append(deleted.NoteIDs, current)
+		}
+		if note, ok := r.notes[current]; ok {
+			for _, block := range note.Blocks {
+				if block.ImagePath != "" {
+					deleted.ImagePaths = append(deleted.ImagePaths, block.ImagePath)
+				}
+			}
+			delete(r.notes, current)
+		}
+		for _, child := range append([]string(nil), r.children[current]...) {
+			walk(child)
+		}
+		delete(r.nodes, current)
+		delete(r.children, current)
+	}
+	if node.Kind == domain.NoteKindNote {
+		deleted.NoteIDs = append(deleted.NoteIDs, id)
+	}
+	walk(id)
+	parentID := node.ParentID
+	for index, child := range r.children[parentID] {
+		if child == id {
+			r.children[parentID] = append(r.children[parentID][:index], r.children[parentID][index+1:]...)
+			break
+		}
+	}
+	r.renumber(parentID)
+	return deleted, nil
+}
+
+func (r *fakeRepository) MoveNoteNode(_ context.Context, id, parentID string, position int) error {
+	node, ok := r.nodes[id]
+	if !ok {
+		return fmt.Errorf("note node %q not found", id)
+	}
+	if _, ok := r.nodes[parentID]; !ok && parentID != "" {
+		return fmt.Errorf("parent %q not found", parentID)
+	}
+	oldParent := node.ParentID
+	for index, child := range r.children[oldParent] {
+		if child == id {
+			r.children[oldParent] = append(r.children[oldParent][:index], r.children[oldParent][index+1:]...)
+			break
+		}
+	}
+	kids := r.children[parentID]
+	if position < 0 || position > len(kids) {
+		position = len(kids)
+	}
+	kids = append(kids, "")
+	copy(kids[position+1:], kids[position:])
+	kids[position] = id
+	r.children[parentID] = kids
+	node.ParentID = parentID
+	r.nodes[id] = node
+	r.renumber(parentID)
+	r.renumber(oldParent)
+	return nil
+}
+
+// renumber gives one folder's children their positions as sort orders.
+func (r *fakeRepository) renumber(parentID string) {
+	for index, child := range r.children[parentID] {
+		node := r.nodes[child]
+		node.SortOrder = index
+		r.nodes[child] = node
+	}
+}
+
+func (r *fakeRepository) SetNoteNodeExpanded(_ context.Context, id string, expanded bool) error {
+	node, ok := r.nodes[id]
+	if !ok {
+		return fmt.Errorf("note node %q not found", id)
+	}
+	node.Expanded = expanded
+	r.nodes[id] = node
+	return nil
+}
+
+func (r *fakeRepository) SetNoteFoldersExpanded(_ context.Context, expanded bool) error {
+	for id, node := range r.nodes {
+		if node.Kind != domain.NoteKindFolder {
+			continue
+		}
+		node.Expanded = expanded
+		r.nodes[id] = node
+	}
+	return nil
+}
+
+func (r *fakeRepository) SaveNote(_ context.Context, note domain.Note) (domain.Note, error) {
+	if _, ok := r.nodes[note.Node.ID]; !ok {
+		return domain.Note{}, fmt.Errorf("note %q not found", note.Node.ID)
+	}
+	note.Node.Title = domain.NoteTitle(note.Node.Title)
+	note.Node.UpdatedAt++
+	blocks := make([]domain.NoteBlock, len(note.Blocks))
+	copy(blocks, note.Blocks)
+	if len(blocks) == 0 {
+		blocks = []domain.NoteBlock{{Kind: domain.NoteBlockText, NoteID: note.Node.ID}}
+	}
+	for index := range blocks {
+		blocks[index].NoteID = note.Node.ID
+		blocks[index].SortOrder = index
+		if blocks[index].ID == "" {
+			r.next++
+			blocks[index].ID = fmt.Sprintf("block-%d", r.next)
+		}
+	}
+	note.Blocks = blocks
+	r.nodes[note.Node.ID] = note.Node
+	r.notes[note.Node.ID] = note
+	return note, nil
+}
+
+// fakeWindow is the per-workspace view state in memory: the note opened last,
+// the tree column's width and whether it is hidden.
+type fakeWindow struct {
+	lastNote   string
+	railWidth  float32
+	railHidden bool
+}
+
+func (w *fakeWindow) LastNoteID(context.Context) (string, error) { return w.lastNote, nil }
+
+func (w *fakeWindow) SetLastNoteID(_ context.Context, id string) error {
+	w.lastNote = id
+	return nil
+}
+
+func (w *fakeWindow) NoteRailWidth(context.Context) (float32, error) { return w.railWidth, nil }
+
+func (w *fakeWindow) SetNoteRailWidth(_ context.Context, width float32) error {
+	w.railWidth = width
+	return nil
+}
+
+func (w *fakeWindow) NoteRailHidden(context.Context) (bool, error) { return w.railHidden, nil }
+
+func (w *fakeWindow) SetNoteRailHidden(_ context.Context, hidden bool) error {
+	w.railHidden = hidden
+	return nil
+}
+
+// fakeImageCommands are the shell's picture capabilities in memory. The moved
+// editor tests do not use pictures; the harness carries them so the image tests
+// can share it without the shell.
+func fakeImageCommands() Commands {
+	return Commands{
+		PickImage:   func() (string, error) { return "", nil },
+		ImportImage: func(string, string) (string, int, int, error) { return "notes/fake.png", 1, 1, nil },
+		PasteImage:  func(string) (string, int, int, error) { return "notes/fake.png", 1, 1, nil },
+		CopyImage:   func(string) error { return nil },
+		LoadImage:   func(string, int) (gfx.Bitmap, error) { return gfx.Bitmap{}, nil },
+	}
+}
+
+// newNotesPage drives the 笔记 page over an empty in-memory workspace. The page's
+// first Reload makes the default folder, so the fixture starts as a new
+// workspace does and the tests have no shell to navigate.
+//
+// It uses pagetest.RunWith's driver — the light theme at the page-test viewport —
+// with the page's wheel capability wired the way the shell wires it: the note's
+// body keeps its own scroll offset, so the wheel reaches the page through Scroll
+// rather than through the framework's default area stepping.
+func newNotesPage(t *testing.T) (*app.Driver, *Model, *fakeRepository) {
+	t.Helper()
+	repo := newFakeRepository()
+	model := New()
+	model.SetDataSource(Sources{Tree: repo, Window: &fakeWindow{}})
+	model.SetCommands(fakeImageCommands())
+	driver := pagetest.RunWith(t, model.View, pagetest.Options{OnScroll: model.Scroll})
+	return driver, model, repo
+}
+
+// noteByTitle finds the only note whose title is title and reads it back from
+// the fake workspace.
+func noteByTitle(t *testing.T, repo *fakeRepository, title string) domain.Note {
+	t.Helper()
+	ctx := context.Background()
+	nodes, err := repo.NoteTree(ctx)
+	if err != nil {
+		t.Fatalf("NoteTree: %v", err)
+	}
+	for _, node := range nodes {
+		if node.Kind != domain.NoteKindNote || node.Title != title {
+			continue
+		}
+		note, err := repo.Note(ctx, node.ID)
+		if err != nil {
+			t.Fatalf("Note: %v", err)
+		}
+		return note
+	}
+	t.Fatalf("no note titled %q in the workspace", title)
+	return domain.Note{}
+}
+
+// click presses the middle of the control with the given name, as a user would.
+func click(t *testing.T, driver *app.Driver, name string) {
+	t.Helper()
+	pagetest.Click(t, driver, name)
+}
+
+// clickLast presses the last control with the given name: a menu paints after
+// the page, so the row that belongs to the menu is the last one.
+func clickLast(t *testing.T, driver *app.Driver, name string) {
+	t.Helper()
+	var last *gfx.Hit
+	for index := range driver.Snapshot().Hits {
+		hit := driver.Snapshot().Hits[index]
+		if hit.Label == name && !hit.IsLabel {
+			last = &hit
+		}
+	}
+	if last == nil {
+		t.Fatalf("no control named %q on screen", name)
+	}
+	b := last.Bounds
+	if err := driver.Click(b.X+b.Width/2, b.Y+b.Height/2); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// shows reports whether the page paints text containing want.
+func shows(driver *app.Driver, want string) bool {
+	return pagetest.Shows(driver, want)
+}
+
+// hasControl reports whether a control named name is on screen.
+func hasControl(driver *app.Driver, name string) bool {
+	for _, hit := range driver.Snapshot().Hits {
+		if hit.Label == name && !hit.IsLabel {
+			return true
+		}
+	}
+	return false
+}
+
+// painted reports whether a line of text is painted exactly as want. It is shows
+// for a menu row: the band carries controls whose names contain the menu's words —
+// 插入分隔线 beside 分隔线 — so a menu's offer has to read as that exact row.
+func painted(driver *app.Driver, want string) bool {
+	for _, label := range driver.Snapshot().Labels {
+		if label.Value == want {
+			return true
+		}
+	}
+	return false
+}
+
+// advance waits out the editor's save pause and pumps the frame the page asked
+// for.
+func advance(t *testing.T, driver *app.Driver) {
+	t.Helper()
+	pagetest.Advance(t, driver, 700*time.Millisecond)
+	if err := driver.Pump(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// noteTextBounds finds the painted text equal to value, which locates a block or
+// a picture on the body.
+func noteTextBounds(t *testing.T, driver *app.Driver, value string) gfx.Rect {
+	t.Helper()
+	for _, label := range driver.Snapshot().Labels {
+		if label.Value == value {
+			return label.Bounds
+		}
+	}
+	t.Fatalf("no painted text %q on screen", value)
+	return gfx.Rect{}
+}
+
+// noteControlBounds finds one control by its name.
+func noteControlBounds(t *testing.T, driver *app.Driver, name string) gfx.Rect {
+	t.Helper()
+	for _, hit := range driver.Snapshot().Hits {
+		if hit.Label == name && !hit.IsLabel {
+			return hit.Bounds
+		}
+	}
+	t.Fatalf("no control named %q on screen", name)
+	return gfx.Rect{}
+}
+
+// hoverBlock moves the pointer onto a block so its grip is painted.
+func hoverBlock(t *testing.T, driver *app.Driver, text string) {
+	t.Helper()
+	bounds := noteTextBounds(t, driver, text)
+	if err := driver.Move(bounds.X-16, bounds.Y+bounds.Height/2); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// blockBand finds the wash the body paints behind a block: a rounded rectangle
+// that starts left of the block's painted row and reaches past it, one line tall.
+// The grip's own box is square and narrow, so it cannot pass for one.
+func blockBand(driver *app.Driver, row gfx.Rect) (gfx.Rect, bool) {
+	for _, primitive := range driver.Snapshot().Primitives {
+		if primitive.Kind != app.RectanglePrimitive || primitive.Radius <= 0 {
+			continue
+		}
+		bounds := primitive.Bounds
+		if bounds.X >= row.X || bounds.Width <= row.Width || bounds.Height != row.Height {
+			continue
+		}
+		if bounds.Y > row.Y || bounds.Y+bounds.Height < row.Y+row.Height {
+			continue
+		}
+		return bounds, true
+	}
+	return gfx.Rect{}, false
+}
+
+// typeDivider types the three marks that turn an empty block into a rule.
+func typeDivider(t *testing.T, driver *app.Driver) {
+	t.Helper()
+	for range 3 {
+		if err := driver.Type("-"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// dividerRule finds the hairline the body paints for a divider: one logical pixel
+// tall and as wide as the text column.
+func dividerRule(driver *app.Driver, column float32) (gfx.Rect, bool) {
+	for _, primitive := range driver.Snapshot().Primitives {
+		bounds := primitive.Bounds
+		if primitive.Kind != app.RectanglePrimitive || bounds.Height > 1.5 {
+			continue
+		}
+		if bounds.Width < column*0.9 || bounds.Width > column*1.1 {
+			continue
+		}
+		return bounds, true
+	}
+	return gfx.Rect{}, false
+}
+
+// buttonFill finds the wash a band button paints when it is the block's own kind: the
+// rounded fill lands exactly on the button's rect, and a button that is not the kind
+// paints none.
+func buttonFill(t *testing.T, driver *app.Driver, label string) (gfx.Rect, bool) {
+	t.Helper()
+	var button gfx.Rect
+	found := false
+	for _, hit := range driver.Snapshot().Hits {
+		if hit.Label == label {
+			button, found = hit.Bounds, true
+		}
+	}
+	if !found {
+		t.Fatalf("no control named %q", label)
+	}
+	for _, primitive := range driver.Snapshot().Primitives {
+		if primitive.Kind != app.RectanglePrimitive || primitive.Radius <= 0 {
+			continue
+		}
+		b := primitive.Bounds
+		if b.X == button.X && b.Y == button.Y && b.Width == button.Width && b.Height == button.Height {
+			return b, true
+		}
+	}
+	return gfx.Rect{}, false
+}
+
+// noteHitRole is the role of the control named name, or zero when the name is
+// only painted text.
+func noteHitRole(t *testing.T, driver *app.Driver, name string) gfx.Role {
+	t.Helper()
+	for _, hit := range driver.Snapshot().Hits {
+		if hit.Label == name && !hit.IsLabel {
+			return hit.Role
+		}
+	}
+	return 0
+}
+
+// markLeftOfGrip is the icon painted in the gutter just left of a grip, as the
+// box the triangles of its strokes cover. The grip's own mark sits inside the
+// grip's box; vector text paints triangles too, so the search stays in the few
+// points of gutter between the grip and the pane's edge, where only this mark
+// stands.
+func markLeftOfGrip(driver *app.Driver, grip gfx.Rect) (gfx.Rect, bool) {
+	left, top := float32(1e9), float32(1e9)
+	right, bottom := float32(-1e9), float32(-1e9)
+	found := false
+	for _, primitive := range driver.Snapshot().Primitives {
+		if primitive.Kind != app.TrianglePrimitive {
+			continue
+		}
+		x0, y0 := primitive.Points[0].X, primitive.Points[0].Y
+		x1, y1 := x0, y0
+		for _, point := range primitive.Points[1:] {
+			x0, y0 = min(x0, point.X), min(y0, point.Y)
+			x1, y1 = max(x1, point.X), max(y1, point.Y)
+		}
+		if x1 > grip.X || x0 < grip.X-40 || y1 < grip.Y-8 || y0 > grip.Y+grip.Height+8 {
+			continue
+		}
+		left, top = min(left, x0), min(top, y0)
+		right, bottom = max(right, x1), max(bottom, y1)
+		found = true
+	}
+	return gfx.Rect{X: left, Y: top, Width: right - left, Height: bottom - top}, found
+}
+
+// writeLongNote writes a note whose body is taller than its pane: title, then
+// lines of text, one per block.
+func writeLongNote(t *testing.T, driver *app.Driver, title string, lines int) {
+	t.Helper()
+	createNote(t, driver)
+	if err := driver.Type(title); err != nil {
+		t.Fatal(err)
+	}
+	click(t, driver, "笔记正文")
+	for index := range lines {
+		if err := driver.Type(fmt.Sprintf("第%d行", index+1)); err != nil {
+			t.Fatal(err)
+		}
+		if err := driver.Key(gfx.KeyEnter, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	advance(t, driver)
+	// The caret ended on the last line, so the view is at the end of the note:
+	// scroll it back to the first line for what the test does next.
+	last := noteTextBounds(t, driver, fmt.Sprintf("第%d行", lines))
+	if err := driver.Scroll(gfx.ScrollEvent{
+		X: last.X + 40, Y: last.Y + last.Height/2, DeltaY: -100000,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// createNote makes a note in the selected folder through the column's 新建笔记
+// command, which the shell's tree no longer duplicates in a row menu.
+func createNote(t *testing.T, driver *app.Driver) {
+	t.Helper()
+	click(t, driver, "新建笔记")
+}

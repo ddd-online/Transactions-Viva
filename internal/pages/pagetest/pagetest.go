@@ -21,13 +21,36 @@ const (
 	defaultHeight = 800
 )
 
+// Options are the driver settings a page test may need beyond the default
+// viewport. Zero width/height take the defaults; OnScroll wires a page's
+// Scroller the way the shell does, so a wheel test reaches the page.
+type Options struct {
+	Width, Height int
+	OnScroll      func(gfx.ScrollEvent) gfx.EventResult
+}
+
 // Run starts a driver over the page's View with the light theme and returns it.
 // The driver is closed when the test ends.
 func Run(t testing.TB, view func(ui.C)) *app.Driver {
 	t.Helper()
+	return RunWith(t, view, Options{})
+}
+
+// RunWith starts a driver with the given options.
+func RunWith(t testing.TB, view func(ui.C), opts Options) *app.Driver {
+	t.Helper()
+	width, height := opts.Width, opts.Height
+	if width <= 0 {
+		width = defaultWidth
+	}
+	if height <= 0 {
+		height = defaultHeight
+	}
 	theme := ui.LightTheme()
 	page := ui.NewPage(ui.PageConfig{View: view, Theme: &theme})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: defaultWidth, Height: defaultHeight}), nil)
+	driver, err := app.NewDriver(ui.Configure(page, app.Config{
+		Width: width, Height: height, OnScroll: opts.OnScroll,
+	}), nil)
 	if err != nil {
 		t.Fatalf("pagetest: %v", err)
 	}
