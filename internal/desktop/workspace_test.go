@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"errors"
 	"sync/atomic"
 	"testing"
 
@@ -144,4 +145,37 @@ func TestWorkspacePickerRunsOutsideThePaint(t *testing.T) {
 	if got := calls.Load(); got != 1 {
 		t.Fatalf("the picker ran %d times, want one", got)
 	}
+}
+
+// TestOpenWorkspaceKeepsTheOldOneOnAFailedSave: the candidate is closed and the
+// previous bindings and configuration survive when remembering the new
+// directory fails.
+func TestOpenWorkspaceKeepsTheOldOneOnAFailedSave(t *testing.T) {
+	model := New()
+	first, second := t.TempDir(), t.TempDir()
+	if err := model.openWorkspace(first); err != nil {
+		t.Fatalf("open first: %v", err)
+	}
+	if model.workspace == nil || model.workspace.Directory() != first {
+		t.Fatalf("workspace = %v, want %q", model.workspace, first)
+	}
+	beforeLedgers := len(model.accounting.Ledgers())
+
+	model.configStore = failingConfigSaver{err: errors.New("磁盘已满")}
+	if err := model.openWorkspace(second); err == nil {
+		t.Fatal("a failed save was reported as success")
+	}
+	if model.workspace == nil || model.workspace.Directory() != first {
+		t.Fatalf("workspace after failure = %v, want the old %q", model.workspace, first)
+	}
+	if model.config.WorkspaceDir != first {
+		t.Fatalf("config workspace = %q, want %q", model.config.WorkspaceDir, first)
+	}
+	if len(model.config.RecentWorkspaces) != 1 || model.config.RecentWorkspaces[0] != first {
+		t.Fatalf("recent = %v, want the old [%s]", model.config.RecentWorkspaces, first)
+	}
+	if got := len(model.accounting.Ledgers()); got != beforeLedgers {
+		t.Fatalf("accounting still reads %d ledgers, want the old %d", got, beforeLedgers)
+	}
+	model.closeWorkspace()
 }

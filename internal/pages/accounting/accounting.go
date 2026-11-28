@@ -23,6 +23,7 @@ import (
 	tpl "transactions/internal/pages/accounting/template"
 	"transactions/internal/pages/accounting/templates"
 	"transactions/internal/pages/page"
+	"transactions/internal/repository"
 )
 
 type tab uint8
@@ -165,7 +166,7 @@ func (m *Model) ActiveLedger() string { return m.ledgers.Active() }
 // reloads the pages onto it.
 func (m *Model) CreateLedger(name, description string) error {
 	if m.repo == nil {
-		return errNoWorkspace
+		return repository.ErrNoWorkspace
 	}
 	created, err := m.repo.CreateLedger(context.Background(), name, description)
 	if err != nil {
@@ -184,7 +185,7 @@ func (m *Model) CreateLedger(name, description string) error {
 // themselves do not change.
 func (m *Model) UpdateLedger(id, name, description string) error {
 	if m.repo == nil {
-		return errNoWorkspace
+		return repository.ErrNoWorkspace
 	}
 	if err := m.repo.UpdateLedger(context.Background(), id, name, description); err != nil {
 		return err
@@ -197,7 +198,7 @@ func (m *Model) UpdateLedger(id, name, description string) error {
 // a fresh 默认账本 as if the deletion had failed.
 func (m *Model) DeleteLedger(id string) error {
 	if m.repo == nil {
-		return errNoWorkspace
+		return repository.ErrNoWorkspace
 	}
 	if len(m.ledgers.List()) <= 1 {
 		return errors.New("至少保留一个账本")
@@ -216,7 +217,7 @@ func (m *Model) DeleteLedger(id string) error {
 // keeps the active id when it survived and falls back to the first otherwise.
 func (m *Model) reloadLedgers() error {
 	if m.repo == nil {
-		return errNoWorkspace
+		return repository.ErrNoWorkspace
 	}
 	ledgers, err := m.repo.Ledgers(context.Background())
 	if err != nil {
@@ -225,9 +226,6 @@ func (m *Model) reloadLedgers() error {
 	m.ledgers.Reset(ledgers)
 	return nil
 }
-
-// errNoWorkspace is what a ledger command reports when no workspace is open.
-var errNoWorkspace = errors.New("还没有打开工作空间")
 
 // ledgerChanged reloads every accounting page after the shared 账本 Selector
 // chose another ledger.

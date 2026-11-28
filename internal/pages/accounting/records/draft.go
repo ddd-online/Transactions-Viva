@@ -2,7 +2,6 @@ package records
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
@@ -12,6 +11,7 @@ import (
 	"transactions/internal/domain"
 	"transactions/internal/pages/accounting/records/composer"
 	tpl "transactions/internal/pages/accounting/template"
+	"transactions/internal/repository"
 )
 
 // Key routes the dialog's canvas controls from the shell's Config.OnKey.
@@ -187,7 +187,7 @@ func (m *Model) saveDraft(draft composer.Draft) error {
 // ledger and returns it with the id the dialog selects.
 func (m *Model) saveTemplate(one tpl.Template) (tpl.Template, error) {
 	if m.repo == nil {
-		return one, fmt.Errorf("还没有打开工作空间")
+		return one, repository.ErrNoWorkspace
 	}
 	one.LedgerID = m.ledgerID
 	stored := tpl.ToDomain(one)

@@ -11,6 +11,7 @@ import (
 
 	"transactions/internal/domain"
 	"transactions/internal/pages/page"
+	"transactions/internal/repository"
 	"transactions/internal/stocklimit"
 	"transactions/internal/stockquote"
 )
@@ -219,7 +220,7 @@ func (m *Model) ActiveAccount() string { return m.accounts.activeID() }
 // CreateAccount adds an account and makes it the active one.
 func (m *Model) CreateAccount(name, description string) error {
 	if m.repo == nil {
-		return fmt.Errorf("还没有打开工作空间")
+		return repository.ErrNoWorkspace
 	}
 	created, err := m.repo.CreateStockAccount(context.Background(), name, description)
 	if err != nil {
@@ -236,7 +237,7 @@ func (m *Model) CreateAccount(name, description string) error {
 // UpdateAccount rewrites an account's name and description.
 func (m *Model) UpdateAccount(id, name, description string) error {
 	if m.repo == nil {
-		return fmt.Errorf("还没有打开工作空间")
+		return repository.ErrNoWorkspace
 	}
 	if err := m.repo.UpdateStockAccount(context.Background(), id, name, description); err != nil {
 		return err
@@ -247,7 +248,7 @@ func (m *Model) UpdateAccount(id, name, description string) error {
 // DeleteAccount removes an account and its stock data. The last account stays.
 func (m *Model) DeleteAccount(id string) error {
 	if m.repo == nil {
-		return fmt.Errorf("还没有打开工作空间")
+		return repository.ErrNoWorkspace
 	}
 	if err := m.repo.DeleteStockAccount(context.Background(), id); err != nil {
 		return err
@@ -318,7 +319,7 @@ func (m *Model) StockSettings() ([]string, domain.StockReviewSetting, domain.Sto
 // SaveStockTags writes the active account's tags.
 func (m *Model) SaveStockTags(tags []string) ([]string, error) {
 	if m.repo == nil {
-		return nil, fmt.Errorf("还没有打开工作空间")
+		return nil, repository.ErrNoWorkspace
 	}
 	saved, err := m.repo.SaveStockTradeTags(context.Background(), m.ActiveAccount(), tags)
 	if err == nil {
@@ -330,7 +331,7 @@ func (m *Model) SaveStockTags(tags []string) ([]string, error) {
 // SaveStockReviewTemplate writes one or both review templates.
 func (m *Model) SaveStockReviewTemplate(template string, daily *string) (domain.StockReviewSetting, error) {
 	if m.repo == nil {
-		return domain.StockReviewSetting{}, fmt.Errorf("还没有打开工作空间")
+		return domain.StockReviewSetting{}, repository.ErrNoWorkspace
 	}
 	saved, err := m.repo.SaveStockReviewTemplate(context.Background(), m.ActiveAccount(), template, daily)
 	if err == nil {
@@ -342,7 +343,7 @@ func (m *Model) SaveStockReviewTemplate(template string, daily *string) (domain.
 // SaveStockFee writes the active account's fee setting.
 func (m *Model) SaveStockFee(fee domain.RoundFee) error {
 	if m.repo == nil {
-		return fmt.Errorf("还没有打开工作空间")
+		return repository.ErrNoWorkspace
 	}
 	if _, err := m.repo.SaveStockFeeSetting(context.Background(), m.ActiveAccount(), fee); err != nil {
 		return err
@@ -354,7 +355,7 @@ func (m *Model) SaveStockFee(fee domain.RoundFee) error {
 // RollbackStockOperation undoes the active account's newest operation.
 func (m *Model) RollbackStockOperation() (domain.StockOperationRollback, error) {
 	if m.repo == nil {
-		return domain.StockOperationRollback{}, fmt.Errorf("还没有打开工作空间")
+		return domain.StockOperationRollback{}, repository.ErrNoWorkspace
 	}
 	outcome, err := m.repo.RollbackStockOperation(context.Background(), m.ActiveAccount())
 	if err == nil {
@@ -366,7 +367,7 @@ func (m *Model) RollbackStockOperation() (domain.StockOperationRollback, error) 
 // ArchiveAccount moves the active account's data to a new account and selects it.
 func (m *Model) ArchiveAccount(name string) error {
 	if m.repo == nil {
-		return fmt.Errorf("还没有打开工作空间")
+		return repository.ErrNoWorkspace
 	}
 	created, err := m.repo.ArchiveStockAccount(context.Background(), m.ActiveAccount(), name)
 	if err != nil {
@@ -383,7 +384,7 @@ func (m *Model) ArchiveAccount(name string) error {
 // ResetAccount clears the active account's stock data.
 func (m *Model) ResetAccount() error {
 	if m.repo == nil {
-		return fmt.Errorf("还没有打开工作空间")
+		return repository.ErrNoWorkspace
 	}
 	if err := m.repo.ResetStockAccount(context.Background(), m.ActiveAccount()); err != nil {
 		return err

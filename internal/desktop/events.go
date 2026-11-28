@@ -13,12 +13,8 @@ import (
 	"transactions/internal/config"
 	eventservice "transactions/internal/events"
 	eventpage "transactions/internal/pages/events"
+	"transactions/internal/repository"
 )
-
-// errNoEventWorkspace is what the event page's commands report while no
-// workspace is open. The section is not reachable then, so this only guards a
-// stale command.
-var errNoEventWorkspace = errors.New("还没有打开工作空间")
 
 // eventCommands is the platform work the 事件 page asks for: the image and save
 // pickers, the files under the workspace, and the configuration bit that keeps
@@ -40,7 +36,7 @@ func (m *Model) eventCommands() eventpage.Commands {
 func (m *Model) addEventImages(date string) (eventpage.AddImagesResult, error) {
 	var result eventpage.AddImagesResult
 	if m.workspace == nil {
-		return result, errNoEventWorkspace
+		return result, repository.ErrNoWorkspace
 	}
 	if m.pickImages == nil {
 		return result, errors.New("无法打开图片选择器")
@@ -71,7 +67,7 @@ func (m *Model) addEventImages(date string) (eventpage.AddImagesResult, error) {
 // deleteKeyEvent removes the day's event with its images and files.
 func (m *Model) deleteKeyEvent(date string) error {
 	if m.workspace == nil {
-		return errNoEventWorkspace
+		return repository.ErrNoWorkspace
 	}
 	if err := eventservice.DeleteEvent(context.Background(), m.workspace,
 		m.workspace.Directory(), date); err != nil {
@@ -84,7 +80,7 @@ func (m *Model) deleteKeyEvent(date string) error {
 // deleteEventImage removes one picture with its files.
 func (m *Model) deleteEventImage(imageID string) error {
 	if m.workspace == nil {
-		return errNoEventWorkspace
+		return repository.ErrNoWorkspace
 	}
 	if err := eventservice.DeleteImage(context.Background(), m.workspace,
 		m.workspace.Directory(), imageID); err != nil {
@@ -98,7 +94,7 @@ func (m *Model) deleteEventImage(imageID string) error {
 // The suggested name is the stored file's; a dismissed dialog is a no-op.
 func (m *Model) saveEventImage(relative string) error {
 	if m.workspace == nil {
-		return errNoEventWorkspace
+		return repository.ErrNoWorkspace
 	}
 	if m.pickSaveFile == nil {
 		return errors.New("无法打开保存对话框")
@@ -125,7 +121,7 @@ func (m *Model) saveEventImage(relative string) error {
 // loadEventImage decodes one stored image into the bitmap the page paints.
 func (m *Model) loadEventImage(relative string) (gfx.Bitmap, error) {
 	if m.workspace == nil {
-		return gfx.Bitmap{}, errNoEventWorkspace
+		return gfx.Bitmap{}, repository.ErrNoWorkspace
 	}
 	return assets.Load(m.workspace.Directory(), relative, assets.MaxDisplayEdge)
 }
@@ -134,7 +130,7 @@ func (m *Model) loadEventImage(relative string) (gfx.Bitmap, error) {
 // original so switching events and pictures does not pay for a full decode.
 func (m *Model) loadEventView(relative string) (gfx.Bitmap, error) {
 	if m.workspace == nil {
-		return gfx.Bitmap{}, errNoEventWorkspace
+		return gfx.Bitmap{}, repository.ErrNoWorkspace
 	}
 	return assets.LoadView(m.workspace.Directory(), relative, assets.ViewMaxEdge)
 }

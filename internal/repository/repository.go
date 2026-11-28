@@ -21,6 +21,9 @@ var ErrNotFound = errors.New("数据不存在")
 // or another request the store refuses.
 var ErrInvalid = errors.New("无效的数据")
 
+// ErrNoWorkspace is returned by a command that needs an open workspace.
+var ErrNoWorkspace = errors.New("还没有打开工作空间")
+
 // RecordSortField is a column the SQL query may order by. It is an enum, not a
 // column name, so the store never interpolates caller text into ORDER BY.
 type RecordSortField string

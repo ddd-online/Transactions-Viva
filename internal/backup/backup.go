@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"transactions/internal/repository"
 	"transactions/internal/store"
 )
 
@@ -255,7 +256,7 @@ func judge(probe store.DBProbe, supported int) (bool, string) {
 // workspace's image assets, then keeps only the newest two manual backups.
 func (s *Service) CreateManual(ctx context.Context, workspace *store.Workspace, directory string) (Result, error) {
 	if workspace == nil {
-		return Result{}, fmt.Errorf("还没有打开工作空间")
+		return Result{}, repository.ErrNoWorkspace
 	}
 	if problem := DirProblem(directory, workspace.Directory()); problem != "" {
 		return Result{}, errors.New(problem)
@@ -347,7 +348,7 @@ func (s *Service) AutoBackupIfNeeded(ctx context.Context, workspace *store.Works
 // must reopen the workspace afterwards.
 func (s *Service) Restore(ctx context.Context, workspace *store.Workspace, backupDir, source string) (string, error) {
 	if workspace == nil {
-		return "", fmt.Errorf("还没有打开工作空间")
+		return "", repository.ErrNoWorkspace
 	}
 	requested, err := filepath.Abs(source)
 	if err != nil {

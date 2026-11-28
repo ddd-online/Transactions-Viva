@@ -257,7 +257,7 @@ func (m *Model) ChangeBook() { m.Reload() }
 // does for ledgers.
 func (m *Model) CreateBook(name, description string) error {
 	if m.repo == nil {
-		return errNoWorkspace
+		return repository.ErrNoWorkspace
 	}
 	created, err := m.repo.CreateDiaryBook(context.Background(), name, description)
 	if err != nil {
@@ -271,7 +271,7 @@ func (m *Model) CreateBook(name, description string) error {
 // UpdateBook rewrites a book's name and description.
 func (m *Model) UpdateBook(id, name, description string) error {
 	if m.repo == nil {
-		return errNoWorkspace
+		return repository.ErrNoWorkspace
 	}
 	if err := m.repo.UpdateDiaryBook(context.Background(), id, name, description); err != nil {
 		return err
@@ -283,7 +283,7 @@ func (m *Model) UpdateBook(id, name, description string) error {
 // DeleteBook removes a book with its entries and falls back to the first book.
 func (m *Model) DeleteBook(id string) error {
 	if m.repo == nil {
-		return errNoWorkspace
+		return repository.ErrNoWorkspace
 	}
 	if err := m.repo.DeleteDiaryBook(context.Background(), id); err != nil {
 		return err
@@ -536,10 +536,6 @@ func (m *Model) moodPicker(c ui.C) {
 func luminance(color gfx.Color) float32 {
 	return 0.2126*color.Red + 0.7152*color.Green + 0.0722*color.Blue
 }
-
-// errNoWorkspace is what the book commands report while no workspace is open;
-// the settings section disables them then, so this only guards a stale click.
-var errNoWorkspace = errors.New("还没有打开工作空间")
 
 // bookPicker is the diary book field at the toolbar's leading edge: the same
 // Select the accounting pages use for 账本, over the workspace's books.

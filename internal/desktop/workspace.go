@@ -7,6 +7,7 @@ import (
 	"github.com/vivaui/viva/ui"
 
 	"transactions/internal/components/typography"
+	"transactions/internal/config"
 	"transactions/internal/pages/accounting"
 	"transactions/internal/pages/notes"
 	"transactions/internal/pages/stock"
@@ -52,22 +53,65 @@ func (m *Model) openConfiguredWorkspace() {
 	if directory == "" {
 		return
 	}
-	workspace, err := storepkg.Open(directory)
-	if err != nil {
+	if err := m.openWorkspaceWith(directory, false, true); err != nil {
 		m.workspaceErr = err.Error()
-		return
 	}
-	if err := m.adoptWorkspace(workspace); err != nil {
-		m.workspaceErr = err.Error()
-		return
-	}
-	m.autoBackupIfNeeded()
 }
 
-// adoptWorkspace makes ws the open workspace and reloads the accounting pages.
-// The previous workspace is closed only after the new one loaded; if loading
-// fails, the previous one is restored.
-func (m *Model) adoptWorkspace(workspace *storepkg.Workspace) error {
+// openWorkspace opens a user-chosen directory and remembers it.
+func (m *Model) openWorkspace(directory string) error {
+	return m.openWorkspaceWith(directory, true, true)
+}
+
+// openWorkspaceWith is the one way a workspace becomes open: validate and open
+// it (Open checks the schema and, for an existing database, runs quick_check),
+// bind every page to it, optionally remember the directory and recent list in
+// one transaction, and only then close the previous database. The day's
+// automatic backup runs only when asked and only after that success. A failed
+// bind or save restores the previous bindings and closes the candidate.
+func (m *Model) openWorkspaceWith(directory string, remember, backup bool) error {
+	directory = strings.TrimSpace(directory)
+	workspace, err := storepkg.Open(directory)
+	if err != nil {
+		return err
+	}
+	previous := m.workspace
+	if err := m.bindWorkspace(workspace); err != nil {
+		_ = workspace.Close()
+		_ = m.bindWorkspace(previous)
+		return err
+	}
+	if remember {
+		if err := m.updateConfig(func(c *config.AppConfig) error {
+			c.WorkspaceDir = directory
+			c.RecentWorkspaces = prependWorkspace(directory, c.RecentWorkspaces)
+			return nil
+		}); err != nil {
+			_ = m.bindWorkspace(previous)
+			_ = workspace.Close()
+			return err
+		}
+	}
+	m.commitWorkspace(workspace)
+	if backup {
+		m.autoBackupIfNeeded()
+	}
+	return nil
+}
+
+// commitWorkspace makes workspace current and closes the previous database.
+func (m *Model) commitWorkspace(workspace *storepkg.Workspace) {
+	previous := m.workspace
+	m.workspace = workspace
+	m.workspaceErr = ""
+	if previous != nil && previous != workspace {
+		_ = previous.Close()
+	}
+}
+
+// bindWorkspace assembles every page over ws. A nil workspace clears the
+// bindings; nothing is closed here, so a caller can restore the old bindings.
+func (m *Model) bindWorkspace(workspace *storepkg.Workspace) error {
 	if workspace == nil {
 		m.accounting.SetRepository(accounting.Sources{})
 		m.todo.SetRepository(nil)
@@ -76,25 +120,9 @@ func (m *Model) adoptWorkspace(workspace *storepkg.Workspace) error {
 		m.notes.SetDataSource(notes.Sources{})
 		_ = m.stock.SetRepository(stock.Sources{})
 		m.stock.SetLimitService(nil)
-		if m.workspace != nil {
-			_ = m.workspace.Close()
-			m.workspace = nil
-		}
 		return nil
 	}
 	if err := m.accounting.SetRepository(accountingSources(workspace)); err != nil {
-		if workspace != m.workspace {
-			_ = workspace.Close()
-		}
-		if m.workspace != nil {
-			_ = m.accounting.SetRepository(accountingSources(m.workspace))
-			m.todo.SetRepository(m.workspace)
-			m.diary.SetDataSource(m.workspace)
-			m.events.SetDataSource(m.workspace)
-			m.notes.SetDataSource(notesSources(m.workspace))
-			_ = m.stock.SetRepository(stockSources(m.workspace))
-			m.stock.SetLimitService(m.stockLimitService(m.workspace))
-		}
 		return err
 	}
 	// The 日记 page reads the same workspace and the same ledger list.
@@ -107,27 +135,9 @@ func (m *Model) adoptWorkspace(workspace *storepkg.Workspace) error {
 	// Stock accounts belong to the workspace too; the section keeps its own
 	// account list and reads no ledger.
 	if err := m.stock.SetRepository(stockSources(workspace)); err != nil {
-		if m.workspace != nil {
-			_ = m.accounting.SetRepository(accountingSources(m.workspace))
-			m.todo.SetRepository(m.workspace)
-			m.diary.SetDataSource(m.workspace)
-			m.events.SetDataSource(m.workspace)
-			m.notes.SetDataSource(notesSources(m.workspace))
-			_ = m.stock.SetRepository(stockSources(m.workspace))
-			m.stock.SetLimitService(m.stockLimitService(m.workspace))
-		}
-		if workspace != m.workspace {
-			_ = workspace.Close()
-		}
 		return err
 	}
 	m.stock.SetLimitService(m.stockLimitService(workspace))
-	previous := m.workspace
-	m.workspace = workspace
-	m.workspaceErr = ""
-	if previous != nil && previous != workspace {
-		_ = previous.Close()
-	}
 	return nil
 }
 

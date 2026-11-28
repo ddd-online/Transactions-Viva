@@ -13,11 +13,8 @@ import (
 
 	"transactions/internal/assets"
 	notespage "transactions/internal/pages/notes"
+	"transactions/internal/repository"
 )
-
-// errNoNoteWorkspace is what the notes commands report while no workspace is
-// open. The section is not reachable then, so this only guards a stale command.
-var errNoNoteWorkspace = errors.New("还没有打开工作空间")
 
 // notesCommands is the platform work the 笔记 page asks for: the picture dialog,
 // the workspace's picture files and the clipboard.
@@ -48,7 +45,7 @@ func (m *Model) pickNoteImage() (string, error) {
 // importNoteImage stores one file under notes/<noteID>/ and reports its size.
 func (m *Model) importNoteImage(noteID, source string) (string, int, int, error) {
 	if m.workspace == nil {
-		return "", 0, 0, errNoNoteWorkspace
+		return "", 0, 0, repository.ErrNoWorkspace
 	}
 	display, format, width, height, err := readNotePicture(source)
 	if err != nil {
@@ -64,7 +61,7 @@ func (m *Model) importNoteImage(noteID, source string) (string, int, int, error)
 // pasteNoteImage stores the clipboard's picture under notes/<noteID>/.
 func (m *Model) pasteNoteImage(noteID string) (string, int, int, error) {
 	if m.workspace == nil {
-		return "", 0, 0, errNoNoteWorkspace
+		return "", 0, 0, repository.ErrNoWorkspace
 	}
 	data, err := app.ClipboardImagePNG()
 	if err != nil {
@@ -88,7 +85,7 @@ func (m *Model) pasteNoteImage(noteID string) (string, int, int, error) {
 // picture the clipboard refuses as too large is scaled down until it fits.
 func (m *Model) copyNoteImage(relative string) error {
 	if m.workspace == nil {
-		return errNoNoteWorkspace
+		return repository.ErrNoWorkspace
 	}
 	full, err := assets.Resolve(m.workspace.Directory(), relative)
 	if err != nil {
@@ -136,7 +133,7 @@ func putClipboardPicture(picture image.Image) error {
 // loadNoteImage decodes one stored picture for painting.
 func (m *Model) loadNoteImage(relative string, maxEdge int) (gfx.Bitmap, error) {
 	if m.workspace == nil {
-		return gfx.Bitmap{}, errNoNoteWorkspace
+		return gfx.Bitmap{}, repository.ErrNoWorkspace
 	}
 	return assets.Load(m.workspace.Directory(), relative, maxEdge)
 }
@@ -147,7 +144,7 @@ func (m *Model) loadNoteImage(relative string, maxEdge int) (gfx.Bitmap, error) 
 // existed gets one on its first open, and never pays for it again.
 func (m *Model) loadNoteView(relative string, maxEdge int) (gfx.Bitmap, error) {
 	if m.workspace == nil {
-		return gfx.Bitmap{}, errNoNoteWorkspace
+		return gfx.Bitmap{}, repository.ErrNoWorkspace
 	}
 	return assets.LoadView(m.workspace.Directory(), relative, maxEdge)
 }

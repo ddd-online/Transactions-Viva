@@ -2,7 +2,6 @@ package desktop
 
 import (
 	"context"
-	"errors"
 	"strings"
 
 	"github.com/vivaui/viva/app"
@@ -12,12 +11,8 @@ import (
 	diarysrv "transactions/internal/diary"
 	"transactions/internal/domain"
 	"transactions/internal/pages/settings"
-	storepkg "transactions/internal/store"
+	"transactions/internal/repository"
 )
-
-// errNoDiaryWorkspace is what the 日记配置 commands report while no workspace is
-// open; the section disables them, so this only guards a stale click.
-var errNoDiaryWorkspace = errors.New("还没有打开工作空间")
 
 // settingsSpecFor is the read snapshot of one settings section. The shell
 // builds it when that section is entered, switched to or written, never on a
@@ -175,7 +170,7 @@ func (m *Model) diaryDirectory(title string) (string, error) {
 // days appear in its tree without a second visit.
 func (m *Model) importDiary() (settings.DiaryImport, error) {
 	if m.workspace == nil || m.diary.ActiveBook() == "" {
-		return settings.DiaryImport{}, errNoDiaryWorkspace
+		return settings.DiaryImport{}, repository.ErrNoWorkspace
 	}
 	directory, err := m.diaryDirectory("选择日记导入目录")
 	if err != nil {
@@ -203,7 +198,7 @@ func (m *Model) importDiary() (settings.DiaryImport, error) {
 // the section's scope. period is one day of the year or month to take.
 func (m *Model) exportDiary(scope domain.DiaryExportScope, period string) (settings.DiaryExport, error) {
 	if m.workspace == nil || m.diary.ActiveBook() == "" {
-		return settings.DiaryExport{}, errNoDiaryWorkspace
+		return settings.DiaryExport{}, repository.ErrNoWorkspace
 	}
 	directory, err := m.diaryDirectory("选择日记导出目录")
 	if err != nil {
@@ -469,24 +464,10 @@ func (m *Model) pickWorkspaceDir() error {
 	if m.workspace != nil && directory == m.workspace.Directory() {
 		return nil
 	}
-	workspace, err := storepkg.Open(directory)
-	if err != nil {
+	if err := m.openWorkspace(directory); err != nil {
 		m.workspaceErr = err.Error()
 		return err
 	}
-	if err := m.adoptWorkspace(workspace); err != nil {
-		m.workspaceErr = err.Error()
-		return err
-	}
-	if err := m.updateConfig(func(c *config.AppConfig) error {
-		c.WorkspaceDir = directory
-		c.RecentWorkspaces = prependWorkspace(directory, c.RecentWorkspaces)
-		return nil
-	}); err != nil {
-		return err
-	}
-	m.workspaceErr = ""
-	m.autoBackupIfNeeded()
 	return nil
 }
 

@@ -11,7 +11,7 @@ import (
 	"transactions/internal/backup"
 	"transactions/internal/config"
 	"transactions/internal/pages/settings"
-	storepkg "transactions/internal/store"
+	"transactions/internal/repository"
 )
 
 // backupDir is the resolved directory shown in 数据备份: the configured path or
@@ -22,7 +22,7 @@ func (m *Model) backupDir() string {
 
 func (m *Model) createManualBackup() (settings.BackupResult, error) {
 	if m.workspace == nil {
-		return settings.BackupResult{}, fmt.Errorf("还没有打开工作空间")
+		return settings.BackupResult{}, repository.ErrNoWorkspace
 	}
 	result, err := m.backups.CreateManual(context.Background(), m.workspace, m.backupDir())
 	if err != nil {
@@ -99,34 +99,25 @@ func (m *Model) pickRestoreBackup() (settings.BackupEntry, bool, error) {
 // pages pick up the restored data without restarting the process.
 func (m *Model) restoreBackup(entry settings.BackupEntry) error {
 	if m.workspace == nil {
-		return fmt.Errorf("还没有打开工作空间")
+		return repository.ErrNoWorkspace
 	}
 	directory := m.workspace.Directory()
-	pre, err := m.backups.Restore(context.Background(), m.workspace, m.backupDir(), entry.Path)
-	if pre == "" && err != nil {
-		return err
+	pre, restoreErr := m.backups.Restore(context.Background(), m.workspace, m.backupDir(), entry.Path)
+	if pre == "" && restoreErr != nil {
+		return restoreErr
 	}
 	// Restore closes the workspace before it swaps the files, so even a failed
-	// copy has left this handle unusable. Reopen whatever is on disk now.
+	// copy has left this handle unusable. Reopen whatever is on disk now through
+	// the one open operation, which revalidates and rebinds every page.
 	m.workspace = nil
-	workspace, openErr := storepkg.Open(directory)
-	if openErr != nil {
+	if openErr := m.openWorkspaceWith(directory, false, false); openErr != nil {
 		m.workspaceErr = openErr.Error()
-		if err != nil {
-			return fmt.Errorf("%w；重新打开工作空间失败：%v", err, openErr)
+		if restoreErr != nil {
+			return fmt.Errorf("%w；重新打开工作空间失败：%v", restoreErr, openErr)
 		}
 		return fmt.Errorf("恢复后重新打开工作空间失败：%w", openErr)
 	}
-	if adoptErr := m.adoptWorkspace(workspace); adoptErr != nil {
-		m.workspaceErr = adoptErr.Error()
-		return adoptErr
-	}
-	m.workspaceErr = ""
-	if err != nil {
-		return err
-	}
-	_ = pre
-	return nil
+	return restoreErr
 }
 
 func (m *Model) changeBackupDir() error {
@@ -164,23 +155,10 @@ func (m *Model) openRecentWorkspace(directory string) error {
 	if m.workspace != nil && strings.EqualFold(m.workspace.Directory(), directory) {
 		return nil
 	}
-	workspace, err := storepkg.Open(directory)
-	if err != nil {
+	if err := m.openWorkspace(directory); err != nil {
 		m.workspaceErr = err.Error()
 		return err
 	}
-	if err := m.adoptWorkspace(workspace); err != nil {
-		m.workspaceErr = err.Error()
-		return err
-	}
-	if err := m.updateConfig(func(c *config.AppConfig) error {
-		c.WorkspaceDir = directory
-		c.RecentWorkspaces = prependWorkspace(directory, c.RecentWorkspaces)
-		return nil
-	}); err != nil {
-		return err
-	}
-	m.autoBackupIfNeeded()
 	return nil
 }
 

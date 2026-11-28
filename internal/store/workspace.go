@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	_ "modernc.org/sqlite"
+
+	"transactions/internal/repository"
 )
 
 // Workspace owns one opened SQLite database and its directory. Pages bind to it
@@ -159,7 +161,7 @@ func (w *Workspace) Close() error {
 // dbHandle is the connection; methods call it after an Open check.
 func (w *Workspace) dbHandle() (*sql.DB, error) {
 	if w == nil || w.db == nil {
-		return nil, errors.New("还没有打开工作空间")
+		return nil, repository.ErrNoWorkspace
 	}
 	return w.db, nil
 }
