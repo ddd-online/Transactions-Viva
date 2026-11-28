@@ -1503,12 +1503,6 @@ func (m *Model) flush() {
 	m.rowsDirty = true
 }
 
-// syncLines splits the editor's text into the block lines. It never pads or
-// truncates: the caller that changed the text keeps the block list in step.
-func (m *Model) syncLines() {
-	m.document.sync()
-}
-
 // report shows a write or read failure and keeps it on the page.
 func (m *Model) report(err error) {
 	if err == nil {

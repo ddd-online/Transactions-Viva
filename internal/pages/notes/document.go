@@ -199,27 +199,154 @@ func (d *document) reorder(order []int) {
 	d.starts = d.starts[:0]
 }
 
-// applyText applies one text event and reconciles the blocks with the lines it
-// produced: extra lines add text blocks after startBlock, and removed lines drop
-// the blocks the join swallowed.
-func (d *document) applyText(event window.TextEvent, startBlock int) {
-	before := d.lineCount()
+// applyText applies one text event and reconciles the blocks with the text it
+// replaced: the changed span names the old blocks it covered and the newlines it
+// now holds, so a multi-line paste across blocks adds exactly the blocks its
+// own lines need.
+func (d *document) applyText(event window.TextEvent) {
+	before := d.editor.String()
 	event.Apply(d.editor)
+	after := d.editor.String()
+	if before == after {
+		d.sync()
+		return
+	}
+	start, oldEnd, newEnd := changedSpan(before, after)
+	startBlock := strings.Count(before[:start], "\n")
+	endBlock := strings.Count(before[:oldEnd], "\n")
 	d.sync()
-	if delta := len(d.lines) - before; delta > 0 {
-		for count := 0; count < delta; count++ {
-			d.insert(startBlock+1+count, domain.NoteBlock{Kind: domain.NoteBlockText})
-		}
-	} else if delta < 0 {
-		remove := min(-delta, len(d.blocks)-startBlock-1)
-		for count := 0; count < remove; count++ {
-			d.remove(startBlock + 1)
-		}
+	replacement := after[start:newEnd]
+	for index := endBlock; index > startBlock; index-- {
+		d.remove(index)
+	}
+	for count := 0; count < strings.Count(replacement, "\n"); count++ {
+		d.insert(startBlock+1+count, domain.NoteBlock{Kind: domain.NoteBlockText})
 	}
 }
 
-// lineCount is the number of lines in the editor's text.
-func (d *document) lineCount() int { return strings.Count(d.editor.String(), "\n") + 1 }
+// changedSpan is the byte range an edit replaced: the common prefix and suffix
+// of before and after name the changed start, its old end and its new end.
+func changedSpan(before, after string) (start, oldEnd, newEnd int) {
+	limit := min(len(before), len(after))
+	for start < limit && before[start] == after[start] {
+		start++
+	}
+	suffix := 0
+	for suffix < len(before)-start && suffix < len(after)-start &&
+		before[len(before)-1-suffix] == after[len(after)-1-suffix] {
+		suffix++
+	}
+	return start, len(before) - suffix, len(after) - suffix
+}
+
+// deleteDivider removes the rule at index and the line it owns.
+func (d *document) deleteDivider(index int) bool {
+	if index < 0 || index+1 >= len(d.blocks) ||
+		d.blocks[index].Kind != domain.NoteBlockDivider {
+		return false
+	}
+	start := d.blockStart(index)
+	d.replaceRange(start, d.blockStart(index+1), "")
+	d.sync()
+	d.remove(index)
+	d.moveTo(start, false)
+	return true
+}
+
+// insertCold puts a block that holds no words — a picture or a rule — at the
+// caret: it takes the empty block's place, or gets a line of its own under the
+// text. trail opens a fresh text line right under it; a rule leaves the line the
+// note already has under it.
+func (d *document) insertCold(block domain.NoteBlock, trail bool) {
+	d.sync()
+	current, inLine := d.position(d.editor.ByteOffset(d.editor.Caret()))
+	if current < 0 || current >= len(d.blocks) {
+		return
+	}
+	line := ""
+	if current < len(d.lines) {
+		line = d.lines[current]
+	}
+	empty := inLine == 0 && strings.TrimSpace(line) == "" && takesText(d.blocks[current].Kind)
+	end := d.blockStart(current) + len(line)
+	at := current
+	if empty {
+		d.replace(current, block)
+	} else {
+		d.moveTo(end, false)
+		d.insertText("\n")
+		d.sync()
+		d.insert(current+1, block)
+		at = current + 1
+	}
+	if trail {
+		d.openLine(at)
+	} else {
+		d.caretUnderCold(at)
+	}
+	d.sync()
+}
+
+// caretUnderCold puts the caret on the nearest text line under the cold block at
+// index at, opening a text block when the note ends in cold blocks.
+func (d *document) caretUnderCold(at int) {
+	index := at + 1
+	for index < len(d.blocks) && !takesText(d.blocks[index].Kind) {
+		index++
+	}
+	if index < len(d.blocks) {
+		d.moveTo(d.blockStart(index), false)
+		return
+	}
+	d.appendText()
+}
+
+// openLine opens an empty text block under the cold block at index at.
+func (d *document) openLine(at int) {
+	if at+1 >= len(d.blocks) {
+		d.appendText()
+		return
+	}
+	d.moveTo(d.blockStart(at+1), false)
+	d.insertText("\n")
+	d.sync()
+	d.insert(at+1, domain.NoteBlock{Kind: domain.NoteBlockText})
+	d.moveTo(d.blockStart(at+1), false)
+}
+
+// appendBlockAtEnd adds or focuses the empty text block under the last block.
+func (d *document) appendBlockAtEnd() {
+	last := len(d.blocks) - 1
+	if last >= 0 && last < len(d.lines) && d.blocks[last].Kind == domain.NoteBlockText &&
+		strings.TrimSpace(d.lines[last]) == "" {
+		d.moveTo(d.blockStart(last)+len(d.lines[last]), false)
+		return
+	}
+	d.moveTo(len(d.editor.String()), false)
+	d.insertText("\n")
+	d.insert(len(d.blocks), domain.NoteBlock{Kind: domain.NoteBlockText})
+}
+
+// appendText adds an empty text block under the last one and puts the caret in
+// it.
+func (d *document) appendText() {
+	d.moveTo(len(d.editor.String()), false)
+	d.insertText("\n")
+	d.sync()
+	d.insert(len(d.blocks), domain.NoteBlock{Kind: domain.NoteBlockText})
+	d.moveTo(d.blockStart(len(d.blocks)-1), false)
+}
+
+// moveTo places the caret at a byte offset.
+func (d *document) moveTo(offset int, extend bool) { d.editor.MoveTo(d.bytesToRune(offset), extend) }
+
+// insertText inserts at the caret.
+func (d *document) insertText(value string) { d.editor.Insert(value) }
+
+// replaceRange replaces a byte range.
+func (d *document) replaceRange(start, end int, value string) {
+	d.editor.ReplaceRange(text.Range{Start: d.bytesToRune(start), End: d.bytesToRune(end)}, value)
+}
 
 // lineStarts returns every line's byte offset, cached until the next sync.
 func (d *document) lineStarts() []int {

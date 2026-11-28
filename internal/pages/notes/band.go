@@ -140,7 +140,7 @@ func (m *Model) caretBlock() int {
 	if m.document.editor == nil || len(m.document.blocks) == 0 {
 		return -1
 	}
-	index, _ := m.position(m.document.editor.ByteOffset(m.document.editor.Caret()))
+	index, _ := m.document.position(m.document.editor.ByteOffset(m.document.editor.Caret()))
 	if index < 0 || index >= len(m.document.blocks) {
 		return -1
 	}

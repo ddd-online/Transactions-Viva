@@ -332,7 +332,7 @@ func (m *Model) blockShortcuts(c ui.C) {
 		if command.modifiers == 0 || !ui.Shortcut(c, command.modifiers, command.key) {
 			continue
 		}
-		block, _ := m.position(m.document.editor.ByteOffset(m.document.editor.Caret()))
+		block, _ := m.document.position(m.document.editor.ByteOffset(m.document.editor.Caret()))
 		m.chooseBlockMenu(c, block, command)
 		return
 	}

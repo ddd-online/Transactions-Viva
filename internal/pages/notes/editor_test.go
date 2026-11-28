@@ -1064,3 +1064,45 @@ func TestNotesBlockShortcuts(t *testing.T) {
 		t.Fatalf("the block is %+v, want a level-2 heading", block)
 	}
 }
+
+// TestNotesPastesMultipleLinesAtABlockBoundary drives a two-line paste at the
+// end of the first block: the page has to add exactly the block the pasted
+// second line needs and keep the block under it.
+func TestNotesPastesMultipleLinesAtABlockBoundary(t *testing.T) {
+	driver, _, fake := newNotesPage(t)
+	createNote(t, driver)
+	if err := driver.Type("粘贴"); err != nil {
+		t.Fatal(err)
+	}
+	click(t, driver, "笔记正文")
+	if err := driver.Type("a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Key(gfx.KeyEnter, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Type("b"); err != nil {
+		t.Fatal(err)
+	}
+	advance(t, driver)
+
+	bounds := noteTextBounds(t, driver, "a")
+	if err := driver.Click(bounds.X+bounds.Width-1, bounds.Y+bounds.Height/2); err != nil {
+		t.Fatal(err)
+	}
+	driver.SetClipboard("x\ny")
+	if handled, err := driver.ShortcutChord(ui.Primary, 'v'); err != nil || !handled {
+		t.Fatalf("paste: handled=%v err=%v", handled, err)
+	}
+	advance(t, driver)
+
+	note := noteByTitle(t, fake, "粘贴")
+	if len(note.Blocks) != 3 {
+		t.Fatalf("blocks = %+v, want the pasted second line to add one", note.Blocks)
+	}
+	for index, want := range []string{"ax", "y", "b"} {
+		if note.Blocks[index].Text != want {
+			t.Fatalf("block %d = %q, want %q: %+v", index, note.Blocks[index].Text, want, note.Blocks)
+		}
+	}
+}

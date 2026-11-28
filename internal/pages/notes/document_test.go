@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/vivaui/viva/text"
+	"github.com/vivaui/viva/window"
 
 	"transactions/internal/domain"
 )
@@ -186,5 +187,79 @@ func TestDocumentEmptyAndBounds(t *testing.T) {
 	checkDocument(t, &d)
 	if len(d.blocks) != 1 || d.blocks[0].Kind != domain.NoteBlockText || d.editor.String() != "" {
 		t.Fatalf("empty delete = %+v / %q", d.blocks, d.editor.String())
+	}
+}
+
+// TestDocumentMultiLinePasteAtABlockBoundary: a two-line paste inside the first
+// block adds exactly one block for its second line; the block under it stays.
+func TestDocumentMultiLinePasteAtABlockBoundary(t *testing.T) {
+	d := newDocument()
+	d.load([]domain.NoteBlock{
+		{Kind: domain.NoteBlockText, Text: "a"},
+		{Kind: domain.NoteBlockText, Text: "b"},
+	})
+	d.editor.SetSelection(text.Range{Start: 1, End: 1})
+	d.applyText(window.TextEvent{
+		Kind: window.TextInsert, Text: "x\ny",
+		Selection: window.TextRange{Start: 1, End: 1},
+	})
+	d.commit()
+	checkDocument(t, &d)
+	if len(d.blocks) != 3 || d.editor.String() != "ax\ny\nb" {
+		t.Fatalf("paste = %+v / %q", d.blocks, d.editor.String())
+	}
+	if d.blocks[0].Text != "ax" || d.blocks[1].Text != "y" || d.blocks[2].Text != "b" {
+		t.Fatalf("blocks = %+v", d.blocks)
+	}
+}
+
+// TestDocumentCrossBlockPaste: a multi-line paste over a selection that spans
+// blocks removes exactly the covered blocks, not a count guessed from lines.
+func TestDocumentCrossBlockPaste(t *testing.T) {
+	d := newDocument()
+	d.load([]domain.NoteBlock{
+		{Kind: domain.NoteBlockText, Text: "a"},
+		{Kind: domain.NoteBlockText, Text: "b"},
+		{Kind: domain.NoteBlockText, Text: "c"},
+	})
+	d.editor.SetSelection(text.Range{Start: 1, End: 4})
+	d.applyText(window.TextEvent{
+		Kind: window.TextPaste, Text: "X\nY",
+		Selection: window.TextRange{Start: 1, End: 4},
+	})
+	d.commit()
+	checkDocument(t, &d)
+	if len(d.blocks) != 2 || d.editor.String() != "aX\nYc" {
+		t.Fatalf("paste = %+v / %q", d.blocks, d.editor.String())
+	}
+	if d.blocks[0].Text != "aX" || d.blocks[1].Text != "Yc" {
+		t.Fatalf("blocks = %+v", d.blocks)
+	}
+}
+
+// TestDocumentPasteOverAColdBlock: a selection that spans an image and a
+// multi-line replacement must rebuild the covered blocks from the replacement,
+// not from the line-count difference (which is zero here).
+func TestDocumentPasteOverAColdBlock(t *testing.T) {
+	d := newDocument()
+	d.load([]domain.NoteBlock{
+		{Kind: domain.NoteBlockText, Text: "a"},
+		{Kind: domain.NoteBlockImage, ImagePath: "p.png"},
+		{Kind: domain.NoteBlockText, Text: "c"},
+	})
+	d.editor.SetSelection(text.Range{Start: 1, End: 3})
+	d.applyText(window.TextEvent{
+		Kind: window.TextPaste, Text: "X\nY\nZ",
+		Selection: window.TextRange{Start: 1, End: 3},
+	})
+	d.commit()
+	checkDocument(t, &d)
+	if len(d.blocks) != 3 || d.editor.String() != "aX\nY\nZc" {
+		t.Fatalf("paste = %+v / %q", d.blocks, d.editor.String())
+	}
+	for index, want := range []string{"aX", "Y", "Zc"} {
+		if d.blocks[index].Text != want {
+			t.Fatalf("block %d = %q, want %q", index, d.blocks[index].Text, want)
+		}
 	}
 }
