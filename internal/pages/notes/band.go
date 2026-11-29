@@ -2,6 +2,7 @@ package notes
 
 import (
 	"slices"
+	"time"
 
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
@@ -9,6 +10,7 @@ import (
 	"transactions/internal/components/breadcrumb"
 	"transactions/internal/components/layout"
 	"transactions/internal/components/state"
+	"transactions/internal/components/typography"
 	"transactions/internal/domain"
 	"transactions/internal/icons"
 )
@@ -35,11 +37,16 @@ const (
 	// fit, so a narrow window slides the block commands off the band's centre line
 	// instead of cutting the folders a note lives in down to their first glyph.
 	pathMinWidth float32 = 200
+	// noteInfoWidth is the note-info dropdown's width: the three-character labels
+	// and a minute-precision timestamp fit on one line with room between them.
+	noteInfoWidth float32 = 236
+	// noteInfoRowHeight is one pair of label and time in that dropdown.
+	noteInfoRowHeight float32 = 34
 )
 
 // editorBand is the strip under the title: where the note lives on the left, the
-// commands that change the block being written in the middle, and the right half
-// left for what comes next.
+// commands that change the block being written in the middle, and the note's own
+// menu at the far right.
 //
 // The three columns weigh the same, so the commands sit on the band's centre line
 // while the path fits in its half; the path's column keeps a floor below that, so
@@ -51,8 +58,57 @@ func (m *Model) editorBand(c ui.C) {
 			breadcrumb.Path(c, m.breadcrumbNames())
 		})
 		m.blockCommands(c)
-		ui.Row(c).Grow(1).Basis(0)
+		ui.Row(c).Grow(1).Basis(0).Justify(ui.End).Items(ui.Center).Children(func() {
+			m.noteInfoButton(c)
+		})
 	})
+}
+
+// noteInfoButton is the note's own "…" at the band's trailing edge. Its dropdown
+// is metadata, so it carries no actions yet: two pairs of label and timestamp,
+// quiet enough to read without competing with the document.
+func (m *Model) noteInfoButton(c ui.C) {
+	button := m.iconButton(c, "笔记信息", icons.EllipsisVertical, func() {
+		m.noteMenu = !m.noteMenu
+	})
+	if m.noteMenu {
+		// The trigger reads as on while its menu is open, as 搜索笔记 does.
+		button.Background(state.Selected(*c.Theme()))
+	}
+	ui.Menu(c, button, &m.noteMenu, func(items *ui.MenuItems) {
+		items.WidthRange(noteInfoWidth, noteInfoWidth)
+		node, ok := m.nodes[m.selected]
+		if !ok {
+			return
+		}
+		noteInfoRow(items, "创建于", node.CreatedAt)
+		noteInfoRow(items, "更新于", node.UpdatedAt)
+	})
+}
+
+// noteInfoRow adds one label and time to the note-info dropdown. It is a page
+// row, not an item: there is nothing to choose, so the row does not light under
+// the pointer and the keyboard never stops on it.
+func noteInfoRow(items *ui.MenuItems, label string, at int64) {
+	items.ContentPage(noteInfoRowHeight, func(c ui.C, _ ui.Rect) {
+		// The menu's own padding is 4; another 4 puts the label on the same
+		// inset as a menu item's text, so the row reads as this menu's own.
+		ui.Row(c).FillWidth().FillHeight().PadX(4).Gap(12).Items(ui.Center).Children(func() {
+			typography.Caption(c, label).Shrink(0)
+			ui.Spacer(c)
+			ui.Text(c, noteInfoTime(at)).FontSize(typography.SizeBody).Mono().
+				Color(c.Theme().PopoverForeground).Shrink(0)
+		})
+	})
+}
+
+// noteInfoTime is a note timestamp as the dropdown reads it. An absent one is a
+// dash rather than the epoch, so a half-imported note never claims 1970.
+func noteInfoTime(at int64) string {
+	if at <= 0 {
+		return "—"
+	}
+	return time.Unix(at, 0).Format("2006-01-02 15:04")
 }
 
 // bandCommands is the band's own action table: the kinds it offers, all turned

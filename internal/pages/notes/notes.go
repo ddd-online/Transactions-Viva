@@ -166,6 +166,8 @@ type Model struct {
 	nextRowKey int
 	// rowMenu is the actions menu of one row, opened by its "…" button.
 	rowMenu rowMenuState
+	// noteMenu is the band's note-info dropdown: created and updated times.
+	noteMenu bool
 	// node is the selected tree row (a folder or a note), selected the open
 	// note. They differ while a folder is selected.
 	node     string
@@ -354,6 +356,7 @@ func (m *Model) SetDataSource(sources Sources) {
 	m.filter.SetText("")
 	m.tree = ui.TreeState{}
 	m.rowMenu = rowMenuState{}
+	m.noteMenu = false
 	m.bindTree()
 	m.node, m.selected = "", ""
 	m.titleText = ""
@@ -467,6 +470,7 @@ func (m *Model) Read() {
 func (m *Model) CloseOverlays() {
 	m.form.open = false
 	m.remove.open = false
+	m.noteMenu = false
 	m.closeLightbox()
 }
 
@@ -1178,6 +1182,7 @@ func (m *Model) openNote(id string) {
 	}
 	m.selected = id
 	m.node = id
+	m.noteMenu = false
 	m.titleText = note.Node.Title
 	m.title.SetText(m.titleText)
 	m.focusTitle = false

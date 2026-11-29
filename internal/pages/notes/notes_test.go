@@ -32,6 +32,39 @@ func TestNotesFirstVisitCreatesTheFolder(t *testing.T) {
 	}
 }
 
+// TestNotesInfoMenuShowsCreatedAndUpdated opens the band's note menu: it holds
+// the two timestamps as labels and values, and Escape closes it again.
+func TestNotesInfoMenuShowsCreatedAndUpdated(t *testing.T) {
+	driver, model, fake := newNotesPage(t)
+	createNote(t, driver)
+	if err := driver.Type("复盘"); err != nil {
+		t.Fatal(err)
+	}
+	advance(t, driver)
+	note := noteByTitle(t, fake, "复盘")
+	node := model.nodes[note.Node.ID]
+	node.CreatedAt, node.UpdatedAt = 1_700_000_000, 1_700_003_600
+	model.nodes[note.Node.ID] = node
+
+	click(t, driver, "笔记信息")
+	if !painted(driver, "创建于") || !painted(driver, "更新于") {
+		t.Fatal("the note menu should label its two timestamps")
+	}
+	if !painted(driver, noteInfoTime(node.CreatedAt)) {
+		t.Fatalf("the note menu should show 创建于 %s", noteInfoTime(node.CreatedAt))
+	}
+	if !painted(driver, noteInfoTime(node.UpdatedAt)) {
+		t.Fatalf("the note menu should show 更新于 %s", noteInfoTime(node.UpdatedAt))
+	}
+
+	if err := driver.Key(gfx.KeyEscape, 0); err != nil {
+		t.Fatal(err)
+	}
+	if painted(driver, "创建于") {
+		t.Fatal("Escape should close the note menu")
+	}
+}
+
 // TestNotesFolderButtonMakesAFolder presses the band's bare folder command: it
 // opens the 新建文件夹 dialog, and 确定 makes the folder in the open note's tree.
 func TestNotesFolderButtonMakesAFolder(t *testing.T) {

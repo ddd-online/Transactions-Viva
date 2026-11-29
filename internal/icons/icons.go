@@ -360,6 +360,34 @@ var Ellipsis = gfx.Icon{
 	},
 }
 
+// ellipsis-vertical is a compiled vector icon.
+var EllipsisVertical = gfx.Icon{
+	ViewBox: 24.0,
+	Stroke:  2.0,
+	Cap:     gfx.CapRound,
+	Join:    gfx.JoinRound,
+	Commands: []gfx.PathCommand{
+		gfx.MoveTo(13.0, 12.0),
+		gfx.CubicTo(13.0, 12.5523, 12.5523, 13.0, 12.0, 13.0),
+		gfx.CubicTo(11.4477, 13.0, 11.0, 12.5523, 11.0, 12.0),
+		gfx.CubicTo(11.0, 11.4477, 11.4477, 11.0, 12.0, 11.0),
+		gfx.CubicTo(12.5523, 11.0, 13.0, 11.4477, 13.0, 12.0),
+		gfx.ClosePath(),
+		gfx.MoveTo(13.0, 19.0),
+		gfx.CubicTo(13.0, 19.5523, 12.5523, 20.0, 12.0, 20.0),
+		gfx.CubicTo(11.4477, 20.0, 11.0, 19.5523, 11.0, 19.0),
+		gfx.CubicTo(11.0, 18.4477, 11.4477, 18.0, 12.0, 18.0),
+		gfx.CubicTo(12.5523, 18.0, 13.0, 18.4477, 13.0, 19.0),
+		gfx.ClosePath(),
+		gfx.MoveTo(13.0, 5.0),
+		gfx.CubicTo(13.0, 5.55228, 12.5523, 6.0, 12.0, 6.0),
+		gfx.CubicTo(11.4477, 6.0, 11.0, 5.55228, 11.0, 5.0),
+		gfx.CubicTo(11.0, 4.44772, 11.4477, 4.0, 12.0, 4.0),
+		gfx.CubicTo(12.5523, 4.0, 13.0, 4.44772, 13.0, 5.0),
+		gfx.ClosePath(),
+	},
+}
+
 // events is a compiled vector icon.
 var Events = gfx.Icon{
 	ViewBox: 24.0,
