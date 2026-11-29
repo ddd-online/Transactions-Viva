@@ -61,8 +61,12 @@ func (m *Model) editorBand(c ui.C) {
 			ui.Spacer(c).Width(16).Grow(0).Shrink(0)
 		}
 		m.linkButton(c)
+		// The link key acts on the selection while the rest insert a block, so one
+		// hairline always stands after it; with the type keys gone (a narrow
+		// editor) that hairline is what keeps it from reading as one of the
+		// insert keys.
+		ui.Divider(c).Height(bandRuleHeight).MarginX(4)
 		if m.showBlockCommands() {
-			ui.Divider(c).Height(bandRuleHeight).MarginX(4)
 			m.blockCommands(c)
 			ui.Divider(c).Height(bandRuleHeight).MarginX(4)
 		}
