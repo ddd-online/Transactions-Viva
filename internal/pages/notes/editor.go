@@ -379,10 +379,25 @@ func (m *Model) layoutBody(canvas *gfx.Canvas, width float32, theme *ui.Theme) {
 		layout.extent = append(layout.extent, blockExtent{
 			top: first, rowHeight: height, height: top - first,
 		})
-		y = top + blockGap
+		y = top + m.blockTrailingGap(index)
 	}
 	layout.height = y
 	m.bodyLayout = layout
+}
+
+// blockTrailingGap is the air a block leaves under itself before the next block
+// opens with blockGap. Prose leaves an ordinary gap; a list item that is
+// followed by another item of the same list leaves none, so the list's items
+// stand one blockGap apart instead of two and the run reads as one object rather
+// than as a series of paragraphs. A list still parts from prose on both sides by
+// the full paragraph gap, because those neighbours are not items of it; a change
+// of kind is a different list, so it keeps that gap too.
+func (m *Model) blockTrailingGap(index int) float32 {
+	blocks := m.draft.document.blocks
+	if index+1 < len(blocks) && isListKind(blocks[index].Kind) && blocks[index].Kind == blocks[index+1].Kind {
+		return 0
+	}
+	return blockGap
 }
 
 // bodyColumn is the width the body's text wraps at, and the offset of the text

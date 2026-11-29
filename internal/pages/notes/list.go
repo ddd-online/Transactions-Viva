@@ -22,6 +22,11 @@ const (
 	listIndentStep float32 = 24
 	// listMarkerGap is the air between a marker's right edge and the text.
 	listMarkerGap float32 = 8
+	// listDotSize is the diameter of an unordered item's bullet. It is drawn,
+	// not typeset: the glyph "•" at body size is a period's worth of ink sitting
+	// on the baseline — four pixels that read as a speck rather than a mark — and
+	// its weight and bearings change with whichever face the system picked.
+	listDotSize float32 = 5
 )
 
 // listTextInset is how far an item's text starts from the text column: its
@@ -163,7 +168,8 @@ func (m *Model) listIndent(block int, outdent bool) {
 
 // paintListMarkers paints the bullet or number of each item on the first row of
 // the block, in the step left of the text. A wrapped row keeps no marker: the
-// item is one line of prose that hangs under its first one.
+// item is one line of prose that hangs under its first one. Both marks end on
+// the same right edge, so a bullet and a number at the same level line up.
 func (m *Model) paintListMarkers(canvas *gfx.Canvas, theme *ui.Theme, column, offsetY float32) {
 	style := gfx.TextStyle{Size: typography.SizeBody, Weight: gfx.WeightRegular, Color: theme.MutedForeground}
 	for index := range m.bodyLayout.rows {
@@ -178,9 +184,13 @@ func (m *Model) paintListMarkers(canvas *gfx.Canvas, theme *ui.Theme, column, of
 		y := offsetY + row.y
 		right := column + listMarkerRight(block)
 		if block.Kind == domain.NoteBlockBullet {
-			canvas.LabelAligned("•", gfx.Rect{
-				X: right - listIndentStep, Y: y, Width: listIndentStep, Height: row.height,
-			}, style, gfx.AlignEnd)
+			// The disc sits on the first line's optical centre, not on its
+			// baseline: body text here is mostly Chinese, whose glyphs are centred
+			// in the line box, so a baseline bullet reads low.
+			canvas.Rounded(gfx.Rect{
+				X: right - listDotSize, Y: y + (row.height-listDotSize)/2,
+				Width: listDotSize, Height: listDotSize,
+			}, listDotSize/2, theme.MutedForeground)
 			continue
 		}
 		number := 0

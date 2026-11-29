@@ -1,12 +1,14 @@
 package notes
 
 import (
+	"math"
 	"testing"
 
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 
+	"transactions/internal/components/typography"
 	"transactions/internal/domain"
 )
 
@@ -20,6 +22,20 @@ func typeMark(t *testing.T, driver *app.Driver, mark string) {
 			t.Fatal(err)
 		}
 	}
+}
+
+// listDots finds the bullet discs the body painted: filled rounded rectangles
+// exactly one dot wide, which no other part of the page draws.
+func listDots(driver *app.Driver) []gfx.Rect {
+	var dots []gfx.Rect
+	for _, primitive := range driver.Snapshot().Primitives {
+		if primitive.Kind != app.RectanglePrimitive || primitive.Radius != listDotSize/2 ||
+			primitive.Bounds.Width != listDotSize || primitive.Bounds.Height != listDotSize {
+			continue
+		}
+		dots = append(dots, primitive.Bounds)
+	}
+	return dots
 }
 
 // TestNotesListTypingAndEnter: "- " on an empty prose line becomes an unordered
@@ -66,14 +82,9 @@ func TestNotesListTypingAndEnter(t *testing.T) {
 	if got := footerReading(t, driver, "字符数"); got != "7" {
 		t.Fatalf("字符数 = %s, want 7 (the markers do not count)", got)
 	}
-	bullets := 0
-	for _, label := range driver.Snapshot().Labels {
-		if label.Value == "•" {
-			bullets++
-		}
-	}
-	if bullets != 2 {
-		t.Fatalf("painted %d bullets, want 2", bullets)
+	bullets := listDots(driver)
+	if len(bullets) != 2 {
+		t.Fatalf("painted %d bullets, want 2", len(bullets))
 	}
 }
 
@@ -215,10 +226,8 @@ func TestNotesListTabIndents(t *testing.T) {
 	typeMark(t, driver, "- 项")
 	depth := func() int { return model.draft.document.blocks[0].Depth }
 	markerX := func() float32 {
-		for _, label := range driver.Snapshot().Labels {
-			if label.Value == "•" {
-				return label.Bounds.X
-			}
+		if dots := listDots(driver); len(dots) == 1 {
+			return dots[0].X
 		}
 		t.Fatal("no bullet painted")
 		return 0
@@ -414,5 +423,76 @@ func TestNotesListPasteKeepsTheList(t *testing.T) {
 		blocks[0].Kind != domain.NoteBlockBullet || blocks[0].Text != "甲乙" ||
 		blocks[1].Kind != domain.NoteBlockBullet || blocks[1].Text != "丙" {
 		t.Fatalf("pasted blocks = %+v", blocks)
+	}
+}
+
+// TestNotesListRunSpacing: the items of one list stand one block gap apart while
+// a paragraph keeps two, and the list parts from prose or from another list by
+// the paragraph's gap.
+func TestNotesListRunSpacing(t *testing.T) {
+	driver, model, _ := newNotesPage(t)
+	createNote(t, driver)
+	model.draft.document.load([]domain.NoteBlock{
+		{Kind: domain.NoteBlockText, Text: "段一"},
+		{Kind: domain.NoteBlockText, Text: "段二"},
+		{Kind: domain.NoteBlockBullet, Text: "甲"},
+		{Kind: domain.NoteBlockBullet, Depth: 1, Text: "甲一"},
+		{Kind: domain.NoteBlockOrdered, Text: "乙"},
+		{Kind: domain.NoteBlockOrdered, Text: "丙"},
+	})
+	model.bodyLayout = bodyLayout{}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	top := func(text string) float32 { return noteTextBounds(t, driver, text).Y }
+	line := lineHeight(typography.SizeBody)
+	paragraph := 2*blockGap + line
+	item := blockGap + line
+	cases := []struct {
+		from, to string
+		want     float32
+		reason   string
+	}{
+		{"段一", "段二", paragraph, "two paragraphs keep the paragraph gap"},
+		{"段二", "甲", paragraph, "a list parts from the prose above it"},
+		{"甲", "甲一", item, "a child item stays close to its parent"},
+		{"甲一", "乙", paragraph, "a different list parts from the one above it"},
+		{"乙", "丙", item, "two items of one list stand one block gap apart"},
+	}
+	for _, test := range cases {
+		if got := top(test.to) - top(test.from); got != test.want {
+			t.Errorf("%s: %s → %s = %.1f, want %.1f", test.reason, test.from, test.to, got, test.want)
+		}
+	}
+}
+
+// TestNotesListMarkersEndOnOneEdge: a bullet and a number at the same level end
+// on one right edge, and the disc sits on its line's optical centre rather than
+// on the baseline.
+func TestNotesListMarkersEndOnOneEdge(t *testing.T) {
+	driver, model, _ := newNotesPage(t)
+	createNote(t, driver)
+	model.draft.document.load([]domain.NoteBlock{
+		{Kind: domain.NoteBlockBullet, Text: "点"},
+		{Kind: domain.NoteBlockOrdered, Text: "数"},
+	})
+	model.bodyLayout = bodyLayout{}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	dots := listDots(driver)
+	if len(dots) != 1 {
+		t.Fatalf("painted %d bullets, want 1", len(dots))
+	}
+	dot := dots[0]
+	number := noteTextBounds(t, driver, "1.")
+	// Both marks land on the same column; each is snapped to the device pixel
+	// grid on its own, so a sub-pixel difference is the renderer's, not a drift.
+	if got, want := dot.X+dot.Width, number.X+number.Width; math.Abs(float64(got-want)) > 1 {
+		t.Fatalf("the bullet ends at %.1f, the number at %.1f: they must share one right edge", got, want)
+	}
+	row := noteTextBounds(t, driver, "点")
+	if got, want := dot.Y+dot.Height/2, row.Y+row.Height/2; got != want {
+		t.Fatalf("the bullet centres on %.1f, its line on %.1f", got, want)
 	}
 }
