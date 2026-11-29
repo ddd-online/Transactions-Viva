@@ -84,6 +84,14 @@ type Model struct {
 	rangePick  datepicker.State
 	rangeStale bool
 
+	// The header's Selects edit these fields, never locals: Viva keys a Select's
+	// open list by the address of the value it edits, so a local would close the
+	// list on the paint it opened in.
+	granularityPick string
+	groupFieldPick  string
+	groupKindPick   string
+	categoryPick    string
+
 	charts []domain.Chart
 	// pageScroll is the keyboard's handle on the curve detail table: PageUp and
 	// PageDown move it.
@@ -462,17 +470,17 @@ func (m *Model) header(c ui.C, chart *domain.Chart) {
 		typography.Caption(c, meta).Shrink(0)
 		ui.Spacer(c)
 		if chart.ChartType == chartLine {
-			granularity := chart.Granularity
-			if granularity != granularityYear {
-				granularity = granularityMonth
+			m.granularityPick = chart.Granularity
+			if m.granularityPick != granularityYear {
+				m.granularityPick = granularityMonth
 			}
-			if selectbox.Select(c, &granularity, granularityValues[:], func(value string) string {
+			if selectbox.Select(c, &m.granularityPick, granularityValues[:], func(value string) string {
 				if value == granularityYear {
 					return "年"
 				}
 				return "月"
 			}).Label("曲线粒度").Disabled(chart.IsPreset).Changed() {
-				m.changeGranularity(chart, granularity)
+				m.changeGranularity(chart, m.granularityPick)
 			}
 		} else {
 			m.groupControls(c, chart)
@@ -486,29 +494,29 @@ func (m *Model) header(c ui.C, chart *domain.Chart) {
 }
 
 func (m *Model) groupControls(c ui.C, chart *domain.Chart) {
-	field := chart.GroupField
-	if field != groupCategory && field != groupTag {
-		field = groupType
+	m.groupFieldPick = chart.GroupField
+	if m.groupFieldPick != groupCategory && m.groupFieldPick != groupTag {
+		m.groupFieldPick = groupType
 	}
-	if selectbox.Select(c, &field, groupValues[:], groupLabel).Label("饼图分组").Disabled(chart.IsPreset).Changed() {
-		m.changeGrouping(chart, field, chart.GroupTransactionType, chart.GroupCategory)
+	if selectbox.Select(c, &m.groupFieldPick, groupValues[:], groupLabel).Label("饼图分组").Disabled(chart.IsPreset).Changed() {
+		m.changeGrouping(chart, m.groupFieldPick, chart.GroupTransactionType, chart.GroupCategory)
 	}
-	if field != groupType {
-		kind := chart.GroupTransactionType
-		if !validLineType(kind) {
-			kind = "expense"
+	if m.groupFieldPick != groupType {
+		m.groupKindPick = chart.GroupTransactionType
+		if !validLineType(m.groupKindPick) {
+			m.groupKindPick = "expense"
 		}
-		if selectbox.Select(c, &kind, lineTypeValues[:], lineTypeLabel).Label("交易类型").Disabled(chart.IsPreset).Changed() {
-			m.changeGrouping(chart, field, kind, chart.GroupCategory)
+		if selectbox.Select(c, &m.groupKindPick, lineTypeValues[:], lineTypeLabel).Label("交易类型").Disabled(chart.IsPreset).Changed() {
+			m.changeGrouping(chart, m.groupFieldPick, m.groupKindPick, chart.GroupCategory)
 		}
-		if field == groupTag {
-			names := m.categoryNames(kind)
-			category := chart.GroupCategory
-			if !contains(names, category) {
-				category = ""
+		if m.groupFieldPick == groupTag {
+			names := m.categoryNames(m.groupKindPick)
+			m.categoryPick = chart.GroupCategory
+			if !contains(names, m.categoryPick) {
+				m.categoryPick = ""
 			}
-			if selectbox.Select(c, &category, names, nil).Placeholder("选择分类").Label("分类").Disabled(chart.IsPreset).Changed() {
-				m.changeGrouping(chart, field, kind, category)
+			if selectbox.Select(c, &m.categoryPick, names, nil).Placeholder("选择分类").Label("分类").Disabled(chart.IsPreset).Changed() {
+				m.changeGrouping(chart, m.groupFieldPick, m.groupKindPick, m.categoryPick)
 			}
 		}
 	}

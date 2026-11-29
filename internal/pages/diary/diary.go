@@ -79,6 +79,9 @@ type Model struct {
 	// book, and the ledger a workspace is reading has nothing to do with it.
 	books  []domain.DiaryBook
 	bookID string
+	// bookPick is the 日记本 Select's value: a field, because Viva keys the open
+	// list by the address of the value it edits.
+	bookPick string
 
 	// dates is the active ledger's entry dates, newest first: the tree's source.
 	dates []domain.DiaryDateItem
@@ -577,12 +580,15 @@ func (m *Model) bookPicker(c ui.C) {
 	for index, book := range m.books {
 		ids[index] = book.ID
 	}
-	active := m.bookID
-	if !selectbox.Select(c, &active, ids, m.BookName).Label("日记本").Changed() {
+	// The Select's value is a field: Viva keys its open list by the address of
+	// the value it edits, so a local would close the list on the paint it opened
+	// in.
+	m.bookPick = m.bookID
+	if !selectbox.Select(c, &m.bookPick, ids, m.BookName).Label("日记本").Changed() {
 		return
 	}
-	if active != m.bookID {
-		m.SetBook(active)
+	if m.bookPick != m.bookID {
+		m.SetBook(m.bookPick)
 	}
 }
 

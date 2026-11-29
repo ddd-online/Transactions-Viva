@@ -127,10 +127,10 @@ func (m *Model) historyView(c ui.C) {
 			})
 		})
 		pagination.Bar(c, pagination.Spec{
-			Total:    len(m.history),
-			Page:     m.historyPage,
-			PageSize: m.historyPageSize,
-			OnPage:   func(page int) { m.historyPage = page },
+			Total:  len(m.history),
+			Page:   m.historyPage,
+			Size:   &m.historyPageSize,
+			OnPage: func(page int) { m.historyPage = page },
 			OnPageSize: func(size int) {
 				m.historyPageSize = size
 				m.historyPage = 1

@@ -17,6 +17,10 @@ type Store struct {
 	items  []domain.Ledger
 	ids    []string
 	active string
+	// pick is the 账本 Select's value while a paint runs: Viva keys a Select's
+	// open list by the address of the value it edits, so the value has to be a
+	// field of the store, not a local of the paint.
+	pick string
 }
 
 // NewStore returns an empty ledger list; accounting fills it from the
@@ -88,9 +92,9 @@ func Picker(c ui.C, store *Store) bool {
 	if store == nil || len(store.ids) == 0 {
 		return false
 	}
-	active := store.Active()
-	if !selectbox.Select(c, &active, store.ids, store.Name).Label("账本").Changed() {
+	store.pick = store.active
+	if !selectbox.Select(c, &store.pick, store.ids, store.Name).Label("账本").Changed() {
 		return false
 	}
-	return store.SetActive(active)
+	return store.SetActive(store.pick)
 }

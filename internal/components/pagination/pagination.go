@@ -20,12 +20,14 @@ const paginationSlots = 7
 // Spec is one page of a list: what is shown, where it is, and what to
 // do when the user moves to another page or changes the page size.
 //
-// Page is 1-based. PageSizes defaults to 15, 30 and 50 when empty; PageSize
-// should be one of them.
+// Page is 1-based. PageSizes defaults to 15, 30 and 50 when empty. Size is the
+// page's own page-size field and must stay the same value between paints: Viva
+// keys the open list of its Select by the address of the value it edits, so a
+// pointer to a temporary closes the list on the paint it opened in.
 type Spec struct {
 	Total      int
 	Page       int
-	PageSize   int
+	Size       *int
 	PageSizes  []int
 	OnPage     func(page int)
 	OnPageSize func(size int)
@@ -50,7 +52,10 @@ func Bar(c ui.C, spec Spec) {
 	if len(sizes) == 0 {
 		sizes = []int{15, 30, 50}
 	}
-	pageSize := spec.PageSize
+	pageSize := 0
+	if spec.Size != nil {
+		pageSize = *spec.Size
+	}
 	if pageSize <= 0 {
 		pageSize = sizes[0]
 	}
@@ -63,14 +68,15 @@ func Bar(c ui.C, spec Spec) {
 	items := paginationItems(page, pages)
 
 	metrics := c.Theme().Metrics
-	size := pageSize
 	ui.Row(c).Height(metrics.ControlHeight + metrics.PadSurface).FillWidth().
 		PadX(metrics.PadSurface).Gap(metrics.GapItem).Items(ui.Center).Children(func() {
 		ui.Spacer(c)
 		typography.Caption(c, "每页")
-		selectBox := selectbox.Select(c, &size, sizes, strconv.Itoa).Label("每页条数")
-		if selectBox.Changed() && spec.OnPageSize != nil {
-			spec.OnPageSize(size)
+		if spec.Size != nil {
+			selectBox := selectbox.Select(c, spec.Size, sizes, strconv.Itoa).Label("每页条数")
+			if selectBox.Changed() && spec.OnPageSize != nil {
+				spec.OnPageSize(*spec.Size)
+			}
 		}
 		typography.Caption(c, "条")
 

@@ -10,6 +10,8 @@ import (
 // accountStore is the workspace's stock accounts and the active one. All stock
 // panels share it, so a switch on one tab is the same choice on every tab.
 type accountStore struct {
+	// pick is the 账户 Select's value: see picker.
+	pick   string
 	items  []domain.StockAccount
 	ids    []string
 	active string
@@ -75,9 +77,12 @@ func (s *accountStore) picker(c ui.C) bool {
 	if s == nil || len(s.ids) == 0 {
 		return false
 	}
-	active := s.active
-	if !selectbox.Select(c, &active, s.ids, s.name).Label("账户").Changed() {
+	// The Select edits a field of the store, never a local: Viva keys its open
+	// list by the address of the value it edits, so a local would close the list
+	// on the paint it opened in.
+	s.pick = s.active
+	if !selectbox.Select(c, &s.pick, s.ids, s.name).Label("账户").Changed() {
 		return false
 	}
-	return s.setActive(active)
+	return s.setActive(s.pick)
 }

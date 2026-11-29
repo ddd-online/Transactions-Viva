@@ -223,7 +223,7 @@ func (p *accountPanel) fundSection(c ui.C) {
 			}
 		})
 		pagination.Bar(c, pagination.Spec{
-			Total: p.fund.Total, Page: p.page, PageSize: p.pageSize,
+			Total: p.fund.Total, Page: p.page, Size: &p.pageSize,
 			PageSizes: []int{10, 20, 50},
 			OnPage: func(page int) {
 				p.page = page

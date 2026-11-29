@@ -204,8 +204,15 @@ func (state *State) templateField(c ui.C, spec Spec) {
 				}
 				return id
 			}
-			if selectbox.Select(c, &state.templateID, ids, name).
-				Placeholder("选择模板").Grow(1).Changed() {
+			pick := selectbox.Select(c, &state.templateID, ids, name).Grow(1)
+			if len(ids) == 0 {
+				// A workspace starts without templates; the field says so
+				// instead of looking ready and ignoring every press.
+				pick = pick.Placeholder("还没有模板")
+			} else {
+				pick = pick.Placeholder("选择模板")
+			}
+			if pick.Changed() {
 				state.applyTemplate(spec)
 			}
 			if ui.Button(c, "保存为模板").Secondary().Clicked() {

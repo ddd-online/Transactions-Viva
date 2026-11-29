@@ -4,8 +4,11 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/vivaui/viva/ui"
+
 	"transactions/internal/domain"
 	tpl "transactions/internal/pages/accounting/template"
+	"transactions/internal/pages/pagetest"
 )
 
 // TestTemplateAppliesToTheDraft checks a chosen template fills the repeating
@@ -64,4 +67,28 @@ func TestSaveTemplateReportsTheStoredTemplate(t *testing.T) {
 	if state.templateID != "tpl-1" || state.templateMsg != "模板已保存" {
 		t.Fatalf("saving a template left %+v", state)
 	}
+}
+
+// TestEmptyTemplatesSaysSo: a workspace without templates gets a disabled field
+// that names the state, not a field that looks ready and ignores every press.
+func TestEmptyTemplatesSaysSo(t *testing.T) {
+	state := New()
+	state.Open(Draft{Kind: "支出", Date: "2026-01-02"})
+	driver := pagetest.Run(t, func(c ui.C) {
+		state.View(c, Spec{
+			Templates:  func() []tpl.Template { return nil },
+			Categories: func(string, string) []string { return []string{"餐饮美食"} },
+			TagOptions: func(string, string) []string { return nil },
+			OnSave:     func(Draft) error { return nil },
+		})
+	})
+	for _, hit := range driver.Snapshot().Hits {
+		if hit.Label == "还没有模板" {
+			if !hit.Disabled {
+				t.Fatal("the empty template Select should be disabled")
+			}
+			return
+		}
+	}
+	t.Fatal("the dialog painted no empty-template field")
 }

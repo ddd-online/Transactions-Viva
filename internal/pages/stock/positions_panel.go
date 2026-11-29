@@ -68,6 +68,9 @@ type positionsPanel struct {
 	fee          domain.StockFeeSetting
 	templates    domain.StockReviewSetting
 	selectedCode string
+	// tagPick is the detail header's 交易标签 Select value: a field, because Viva
+	// keys the open list by the address of the value it edits.
+	tagPick string
 
 	refreshEffect *ui.EffectState[positionsNameResult, positionsNameRequest]
 	refreshKey    string
@@ -553,10 +556,13 @@ func (p *positionsPanel) detailHeader(c ui.C, position *domain.StockPosition) {
 		}
 		ui.Spacer(c)
 		ui.Row(c).Shrink(0).Gap(6).Items(ui.Center).Children(func() {
-			tag := domain.EffectivePositionTag(position.Tag)
-			if selectbox.Select(c, &tag, p.tagChoicesWith(tag), nil).
+			// The Select's value is a field: Viva keys its open list by the
+			// address of the value it edits, so a local would close the list on
+			// the paint it opened in.
+			p.tagPick = domain.EffectivePositionTag(position.Tag)
+			if selectbox.Select(c, &p.tagPick, p.tagChoicesWith(p.tagPick), nil).
 				Label("交易标签").Width(88).Changed() {
-				p.saveTag(position.StockCode, tag)
+				p.saveTag(position.StockCode, p.tagPick)
 			}
 			if ui.Button(c, "清仓").Small().Clicked() {
 				p.openTrade(domain.TradeClose, position)

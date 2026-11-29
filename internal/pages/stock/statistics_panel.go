@@ -106,6 +106,15 @@ type statisticsPanel struct {
 	tag        string
 	tagOptions []string
 
+	// strategyPick and tagPick are the two toolbar Selects' values: Viva keys a
+	// Select's open list by the address of the value it edits, so the value has
+	// to be a field of the screen, not a local of the paint.
+	strategyPick domain.StockStatisticsStrategy
+	tagPick      string
+	// detailSize is the detail table's Select value, fixed at the table's own
+	// page size; it is a field for the same reason.
+	detailSize int
+
 	metric domain.StockMetric
 	page   int
 
@@ -143,6 +152,7 @@ func newStatisticsPanel(accounts *accountStore) *statisticsPanel {
 		strategy:   domain.StockStatisticsCumulative,
 		metric:     domain.MetricTotalPnl,
 		page:       1,
+		detailSize: statisticsDetailSize,
 	}
 }
 
@@ -327,26 +337,26 @@ func (p *statisticsPanel) toolbar(c ui.C) {
 			// The detail table is always per settlement: the grouping only changes
 			// the curve, so the control is only shown where it does something.
 			if p.view == statisticsSummary {
-				strategy := p.strategy
-				if selectbox.Select(c, &strategy, statisticsStrategyValues[:], func(value domain.StockStatisticsStrategy) string {
+				p.strategyPick = p.strategy
+				if selectbox.Select(c, &p.strategyPick, statisticsStrategyValues[:], func(value domain.StockStatisticsStrategy) string {
 					if value == domain.StockStatisticsGrouped {
 						return "分组统计"
 					}
 					return "逐笔累计"
 				}).Label("统计口径").Width(statisticsStrategyWidth).Changed() {
-					p.strategy = strategy
+					p.strategy = p.strategyPick
 					p.filterChanged()
 				}
 			}
-			tag := p.tag
+			p.tagPick = p.tag
 			choices := append([]string{""}, p.tagOptions...)
-			if selectbox.Select(c, &tag, choices, func(value string) string {
+			if selectbox.Select(c, &p.tagPick, choices, func(value string) string {
 				if value == "" {
 					return "全部标签"
 				}
 				return value
 			}).Label("标签").Width(statisticsTagWidth).Changed() {
-				p.tag = tag
+				p.tag = p.tagPick
 				p.filterChanged()
 			}
 		})
@@ -797,7 +807,7 @@ func (p *statisticsPanel) detail(c ui.C) {
 		})
 		ui.Divider(c)
 		pagination.Bar(c, pagination.Spec{
-			Total: len(rows), Page: page, PageSize: statisticsDetailSize,
+			Total: len(rows), Page: page, Size: &p.detailSize,
 			PageSizes: []int{statisticsDetailSize},
 			OnPage: func(next int) {
 				p.page = next

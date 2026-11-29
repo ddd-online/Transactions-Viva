@@ -622,9 +622,9 @@ func (m *Model) footer(c ui.C) {
 // pager is the shared pagination bar: total, page-size select and Viva pages.
 func (m *Model) pager(c ui.C) {
 	pagination.Bar(c, pagination.Spec{
-		Total:    len(m.shown),
-		Page:     m.page,
-		PageSize: m.pageSize,
+		Total: len(m.shown),
+		Page:  m.page,
+		Size:  &m.pageSize,
 		OnPage: func(page int) {
 			m.page = page
 			m.list.Select(-1)
