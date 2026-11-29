@@ -267,3 +267,35 @@ func TestDocumentPasteOverAColdBlock(t *testing.T) {
 		}
 	}
 }
+
+// TestDocumentRelabelKeepsTheComposition: a save returns the blocks the editor
+// already holds, so relabelling them must not end an input method's preedit.
+func TestDocumentRelabelKeepsTheComposition(t *testing.T) {
+	d := newDocument()
+	d.load([]domain.NoteBlock{{Kind: domain.NoteBlockText, Text: "首板未"}})
+	d.editor.MoveTo(3, false)
+	d.applyText(window.TextEvent{
+		Kind: window.TextSetMarked, Text: "ashi",
+		MarkedSelection: window.TextRange{Start: 4, End: 4},
+	})
+	if !d.editor.CompositionActive() {
+		t.Fatal("the preedit should be a composition")
+	}
+	d.relabel(d.noteBlocks("note"))
+	if !d.editor.CompositionActive() {
+		t.Fatalf("the save ended the composition: %q", d.editor.String())
+	}
+	checkDocument(t, &d)
+}
+
+// TestDocumentRelabelKeepsTheSelection: an autosave landing while the user has a
+// selection must leave that selection where it is.
+func TestDocumentRelabelKeepsTheSelection(t *testing.T) {
+	d := newDocument()
+	d.load([]domain.NoteBlock{{Kind: domain.NoteBlockText, Text: "中文正文"}})
+	d.editor.SetSelection(text.Range{Start: 1, End: 3})
+	d.relabel(d.noteBlocks("note"))
+	if got := d.editor.Selection(); got != (text.Range{Start: 1, End: 3}) {
+		t.Fatalf("the save moved the selection to %+v", got)
+	}
+}

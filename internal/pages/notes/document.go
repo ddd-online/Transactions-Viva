@@ -82,11 +82,12 @@ func (d *document) restore(_ string, blocks []domain.NoteBlock, selection text.R
 }
 
 // relabel takes the blocks a save returned, keeping the editor text and
-// selection as they are.
+// selection as they are. A save that returns the text the editor already holds
+// must not touch it at all: the editor may hold a live composition whose
+// preedit the input method still owns, and moving it would end that composition
+// and leave its letters in the note.
 func (d *document) relabel(blocks []domain.NoteBlock) {
 	value := strings.Join(d.lines, "\n")
-	caret := d.editor.ByteOffset(d.editor.Caret())
-	selection := d.editor.Selection()
 	d.blocks = make([]domain.NoteBlock, len(blocks))
 	d.lines = make([]string, len(blocks))
 	for index := range blocks {
@@ -94,10 +95,12 @@ func (d *document) relabel(blocks []domain.NoteBlock) {
 		d.lines[index] = d.blocks[index].Text
 	}
 	if built := strings.Join(d.lines, "\n"); built != value {
+		caret := d.editor.ByteOffset(d.editor.Caret())
+		selection := d.editor.Selection()
 		d.editor = text.NewEditor(built)
 		d.editor.SetSelection(selection)
+		d.editor.MoveTo(d.bytesToRune(caret), false)
 	}
-	d.editor.MoveTo(d.bytesToRune(caret), false)
 	d.rebuildStarts()
 	d.ensureTrailingCodeText()
 }

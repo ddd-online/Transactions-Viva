@@ -1485,9 +1485,11 @@ func (m *Model) edited() {
 // markDirty records a change that has no undo step of its own, such as a rename.
 func (m *Model) markDirty() { m.edited() }
 
-// settleDraft writes the draft when the pause elapsed.
+// settleDraft writes the draft when the pause elapsed. An input method owns the
+// text until it commits: saving under an open preedit would take the editor the
+// preedit lives in, and the letters still being converted would stay in the note.
 func (m *Model) settleDraft(c ui.C) {
-	if !m.draft.dirty {
+	if !m.draft.dirty || m.draft.document.editor.CompositionActive() {
 		return
 	}
 	wait := saveDelay - m.draft.now().Sub(m.draft.editedAt)

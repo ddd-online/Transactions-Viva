@@ -300,6 +300,38 @@ func TestNotesFooterShowsTheDraftState(t *testing.T) {
 	}
 }
 
+// TestNotesSaveKeepsTheComposition: the autosave pause must not end an input
+// method's composition. Saving while a preedit was open rebuilt the editor, and
+// the pinyin the input method was still converting stayed in the note as
+// letters.
+func TestNotesSaveKeepsTheComposition(t *testing.T) {
+	driver, model, fake := newNotesPage(t)
+	createNote(t, driver)
+	click(t, driver, "笔记正文")
+	if err := driver.Type("首板未"); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Compose("ashi"); err != nil {
+		t.Fatal(err)
+	}
+	// The pause runs out with the preedit still open.
+	advance(t, driver)
+	if !model.draft.document.editor.CompositionActive() {
+		t.Fatalf("the save ended the composition: %q", model.draft.document.editor.String())
+	}
+	if err := driver.Type("是"); err != nil {
+		t.Fatal(err)
+	}
+	advance(t, driver)
+	note, err := fake.Note(context.Background(), model.selected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(note.Blocks) == 0 || note.Blocks[0].Text != "首板未是" {
+		t.Fatalf("committed blocks = %+v, want 首板未是", note.Blocks)
+	}
+}
+
 // TestNotesRenameAndDeleteFromTheTree renames a note through its row's actions
 // menu and deletes it with the confirmation.
 func TestNotesRenameAndDeleteFromTheTree(t *testing.T) {
