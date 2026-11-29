@@ -1088,7 +1088,7 @@ func (m *Model) titleField(c ui.C) {
 	m.titleID = ui.ID(c)
 	field := ui.TextField(c, &m.title, "笔记标题", "未命名笔记", ui.WithID(m.titleID)).
 		FontSize(typography.SizeSection).Weight(gfx.WeightBold).
-		Width(bodyMaxWidth).Grow(0).Shrink(1).MinWidth(0)
+		WidthPercent(bodyWidthShare * 100).Grow(0).Shrink(1).MinWidth(0)
 	if m.focusTitle {
 		c.Canvas().RequestFocus(m.titleID)
 		m.focusTitle = false

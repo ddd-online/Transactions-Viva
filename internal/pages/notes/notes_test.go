@@ -280,8 +280,8 @@ func TestNotesFooterShowsTheDraftState(t *testing.T) {
 	if state.X >= size.X {
 		t.Fatalf("the draft state %v should stand left of the note's size %v", state, size)
 	}
-	// The state starts where the note's own column does: the band's 16px inset, the
-	// same edge the body and the breadcrumb stand on.
+	// The state starts where the note's own column does: the band's 16px inset,
+	// the same edge the body stands on.
 	bodyX := float32(0)
 	for _, hit := range driver.Snapshot().Hits {
 		if hit.Label == "笔记正文" {

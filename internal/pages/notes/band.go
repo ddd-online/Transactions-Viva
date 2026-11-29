@@ -1,12 +1,10 @@
 package notes
 
 import (
-	"slices"
 	"time"
 
 	"github.com/vivaui/viva/ui"
 
-	"transactions/internal/components/breadcrumb"
 	"transactions/internal/components/layout"
 	"transactions/internal/components/state"
 	"transactions/internal/components/typography"
@@ -23,11 +21,9 @@ const (
 	noteInfoWidth float32 = 188
 	// noteInfoRowHeight is one pair of label and time in that dropdown.
 	noteInfoRowHeight float32 = 34
-	// pathMinWidth is the least editor width that keeps the breadcrumb. Below it
-	// the insert keys and the note menu are the band's only content.
-	pathMinWidth float32 = 680
-	// blockKeysMinWidth is the least editor width that also keeps the 正文 key
-	// and the heading dropdown. They need more room than the path alone.
+	// blockKeysMinWidth is the least editor width that keeps the 正文 key and the
+	// heading dropdown. Below it the link key and the insert commands are the
+	// band's only content.
 	blockKeysMinWidth float32 = 760
 	// bandControlHeight is the box of the band's type keys, the 28px key the rail's
 	// header and the insert commands use.
@@ -45,21 +41,13 @@ const (
 	bandRuleHeight float32 = 24
 )
 
-// editorBand is the strip under the title: where the note lives, then the three
-// insert commands, then the note's own menu. The path keeps its column while the
-// editor is wide enough; below pathMinWidth it steps aside so the commands and
-// the menu never collide.
+// editorBand is the strip under the title: the directory toggle, then the type
+// keys and the insert commands, then the note's own menu on the far edge.
 func (m *Model) editorBand(c ui.C) {
 	ui.Row(c).Height(layout.SectionHeaderHeight).FillWidth().PadX(layout.Inset).
 		Items(ui.Center).Children(func() {
 		m.railButton(c)
 		ui.Spacer(c).Width(8).Grow(0).Shrink(0)
-		if m.showBreadcrumb() {
-			ui.Row(c).Grow(1).Basis(0).MinWidth(0).Items(ui.Center).Children(func() {
-				breadcrumb.Path(c, m.breadcrumbNames()).Grow(1)
-			})
-			ui.Spacer(c).Width(16).Grow(0).Shrink(0)
-		}
 		m.linkButton(c)
 		// The link key acts on the selection while the rest insert a block, so one
 		// hairline always stands after it; with the type keys gone (a narrow
@@ -76,24 +64,14 @@ func (m *Model) editorBand(c ui.C) {
 			m.iconButton(c, "插入分隔线", icons.Minus, m.insertDivider)
 			m.listButtons(c)
 		})
-		// The path and this gap share the band's spare room, so the commands sit
-		// between them: a wide window puts the path's space before the commands
-		// and the menu's after, and the commands stay where the eye last left
-		// them whatever the path is called.
+		// The commands lead from the toggle while the menu keeps the far edge.
 		ui.Spacer(c)
 		m.noteInfoButton(c)
 	})
 }
 
-// showBreadcrumb reports whether the band has room for the note's path. The
-// first paint, before the body has measured the pane, keeps it; the next paint
-// hides it when the measured width is below the floor.
-func (m *Model) showBreadcrumb() bool {
-	return m.bandWidth == 0 || m.bandWidth >= pathMinWidth
-}
-
 // showBlockCommands reports whether the 正文 key and the heading dropdown fit
-// beside the path and the insert commands.
+// beside the link key and the insert commands.
 func (m *Model) showBlockCommands() bool {
 	return m.bandWidth == 0 || m.bandWidth >= blockKeysMinWidth
 }
@@ -268,34 +246,6 @@ func (m *Model) setBlockType(kind string, level int) {
 		return
 	}
 	m.applyBlockCommand(index, bodyCommand{kind: kind, level: level})
-}
-
-// breadcrumbNames is where the note lives: the folders that hold it from the
-// root down, then the note itself. The note's name is the draft in the title
-// field and not the title last saved, so the band renames as the note is named.
-func (m *Model) breadcrumbNames() []string {
-	if m.selected == "" {
-		return nil
-	}
-	node, ok := m.nodes[m.selected]
-	if !ok {
-		return nil
-	}
-	names := []string{domain.NoteDisplayTitle(m.titleText)}
-	// A folder never holds itself: the walk stops at the root, and the depth guard
-	// keeps a malformed parent chain from spinning the paint.
-	for depth := 0; node.ParentID != "" && depth < len(m.nodes); depth++ {
-		parent, ok := m.nodes[node.ParentID]
-		if !ok {
-			break
-		}
-		node = parent
-		if name := m.rowName(node); name != "" {
-			names = append(names, name)
-		}
-	}
-	slices.Reverse(names)
-	return names
 }
 
 // noteInfoButton is the note's own "…" at the band's trailing edge. Its dropdown
