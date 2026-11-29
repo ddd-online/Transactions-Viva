@@ -111,7 +111,9 @@ func actionRow(c ui.C, label string, icon gfx.Icon, destructive bool, action fun
 
 // toTextRow is 转换为文本 with the word the action leaves behind set in bold, as
 // the menu says what it turns the link into. It is destructive-looking in
-// reverse: the link goes, the words stay.
+// reverse: the link goes, the words stay. Its T is the full-size Type glyph: it
+// stands with the row's pictorial icons (copy, scissors, bin), not with the
+// H1–H5 marks the type menus use, so it keeps their size.
 func toTextRow(c ui.C, action func()) {
 	theme := c.Theme()
 	row := ui.ButtonBase(c, "转换为文本").FillWidth().Height(rowHeight).

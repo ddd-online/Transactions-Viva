@@ -1225,6 +1225,24 @@ var Type = gfx.Icon{
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
+		gfx.MoveTo(4.0, 7.0),
+		gfx.LineTo(4.0, 4.0),
+		gfx.LineTo(20.0, 4.0),
+		gfx.LineTo(20.0, 7.0),
+		gfx.MoveTo(9.0, 20.0),
+		gfx.LineTo(15.0, 20.0),
+		gfx.MoveTo(12.0, 4.0),
+		gfx.LineTo(12.0, 20.0),
+	},
+}
+
+// type-mark is a compiled vector icon.
+var TypeMark = gfx.Icon{
+	ViewBox: 24.0,
+	Stroke:  2.0,
+	Cap:     gfx.CapRound,
+	Join:    gfx.JoinRound,
+	Commands: []gfx.PathCommand{
 		gfx.MoveTo(5.8, 8.1),
 		gfx.LineTo(5.8, 5.8),
 		gfx.LineTo(18.2, 5.8),

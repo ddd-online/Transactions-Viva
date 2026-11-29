@@ -87,7 +87,7 @@ func (m *Model) showBlockCommands() bool {
 }
 
 // bandTypeCommand is the band's 正文 key: the one kind that is not a heading.
-var bandTypeCommand = bodyCommand{label: "正文", kind: domain.NoteBlockText, icon: icons.Type}
+var bandTypeCommand = bodyCommand{label: "正文", kind: domain.NoteBlockText, icon: icons.TypeMark}
 
 // bandHeadingLevels are the five headings the band's dropdown offers: all of
 // them, since the panel has room the row of keys never had.

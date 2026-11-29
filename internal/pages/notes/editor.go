@@ -128,7 +128,7 @@ type bodyCommand struct {
 // bodyCommands are the command menu's entries, in order: the block kinds a line can
 // become, then the picture.
 var bodyCommands = []bodyCommand{
-	{label: "正文", kind: domain.NoteBlockText, icon: icons.Type,
+	{label: "正文", kind: domain.NoteBlockText, icon: icons.TypeMark,
 		modifiers: ui.Primary | ui.Alt, key: "0"},
 	{label: "标题 1", kind: domain.NoteBlockHeading, level: 1, icon: icons.Heading1,
 		modifiers: ui.Primary | ui.Alt, key: "1"},
