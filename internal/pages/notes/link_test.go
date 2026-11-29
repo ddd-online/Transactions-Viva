@@ -364,3 +364,49 @@ func TestNotesLinkShowsItsAddressOnHover(t *testing.T) {
 		t.Fatal("the address should hide when the pointer leaves the link")
 	}
 }
+
+// TestLinkTipPaintsForLinksOnly: the page owns the address tooltip because a link
+// is a canvas hit, not a control. It must not paint for a control that already
+// gets the frame's own tooltip — a band key — or the pointer shows two tips at
+// once, one of them stale.
+func TestLinkTipPaintsForLinksOnly(t *testing.T) {
+	driver, model, _ := linkNote(t)
+	model.draft.document.setLink(0, 3, 12, "https://example.com/a")
+	model.draft.document.selectRange(0, 0)
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	var toggle struct{ x, y, w, h float32 }
+	for _, hit := range driver.Snapshot().Hits {
+		if hit.Label == "隐藏目录" {
+			toggle.x, toggle.y, toggle.w, toggle.h = hit.Bounds.X, hit.Bounds.Y, hit.Bounds.Width, hit.Bounds.Height
+		}
+	}
+	if toggle.w == 0 {
+		t.Fatal("no 隐藏目录 key on screen")
+	}
+	if err := driver.Move(toggle.x+toggle.w/2, toggle.y+toggle.h/2); err != nil {
+		t.Fatal(err)
+	}
+	advance(t, driver)
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if !model.linkTip.Showing().IsZero() {
+		t.Fatal("the address tooltip painted for a band key")
+	}
+	if len(model.linkHits) == 0 {
+		t.Fatal("no link painted to hover")
+	}
+	hit := model.linkHits[0]
+	if err := driver.Move(hit.rect.X+4, hit.rect.Y+hit.rect.Height/2); err != nil {
+		t.Fatal(err)
+	}
+	advance(t, driver)
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if model.linkTip.Showing().IsZero() {
+		t.Fatal("the address tooltip should paint over a link")
+	}
+}

@@ -474,9 +474,34 @@ func (m *Model) drawBody(d *ui.DrawContext) {
 	m.blockDrops(d)
 	// The address tooltip of whichever link the pointer rests on: its hint is the
 	// link's target, and a link without one shows nothing.
-	if m.linkTip.Paint(canvas, *theme, m.bodyPane, vivacomponents.TooltipOptions{}, vivacomponents.HoverTooltipDelay) {
-		canvas.RequestFrame()
+	// The page paints the address tooltip itself because a link is a canvas
+	// hit, not a control, and the frame's own tooltip only paints controls. It
+	// must paint for links alone: any other hovered hit with a hint — a band
+	// key, the tree's row actions — already gets the frame's tooltip, and a
+	// second paint there leaves two tips on screen. Off a link the page's own
+	// state is dropped, so the address does not linger as a tip of its own.
+	if m.linkHovered(canvas.Hovered()) {
+		if m.linkTip.Paint(canvas, *theme, m.bodyPane, vivacomponents.TooltipOptions{}, vivacomponents.HoverTooltipDelay) {
+			canvas.RequestFrame()
+		}
+	} else {
+		m.linkTip = vivacomponents.HoverTooltip{}
 	}
+}
+
+// linkHovered reports whether the pointer is on one of the link fragments this
+// paint declared.
+func (m *Model) linkHovered(hovered gfx.ID) bool {
+	if hovered.IsZero() {
+		return false
+	}
+	parts := m.bodyInput.Parts()
+	for _, hit := range m.linkHits {
+		if parts.At(hit.part) == hovered {
+			return true
+		}
+	}
+	return false
 }
 
 // paintText paints the text rows, the selection and the input method's
