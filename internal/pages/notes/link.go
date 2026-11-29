@@ -3,12 +3,11 @@ package notes
 import (
 	"strings"
 
-	vivacomponents "github.com/vivaui/viva/components"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/text"
 	"github.com/vivaui/viva/ui"
 
-	"transactions/internal/components"
+	"transactions/internal/components/floatingbar"
 	"transactions/internal/components/state"
 	"transactions/internal/components/typography"
 	"transactions/internal/domain"
@@ -273,58 +272,35 @@ func (m *Model) openLinkAt(block, link int) {
 	m.openLinkAddress(links[link].Target)
 }
 
-// linkBar is the bar over a selection: one key that makes the selection a link,
-// or edits the link it already is.
+// linkBar is the floating bar over a selection: one key that makes the selection
+// a link, or edits the link it already is. The bar itself is the shared floating
+// toolbar; the page only says where the selection is.
 func (m *Model) linkBar(c ui.C) {
-	if m.linkEditor.open {
-		// The bar's surface is kept declared, empty, while the popup is open: a
-		// popup that disappears in the same frame another appears leaves its last
-		// pixels in the composite.
-		if rect, ok := m.linkBarRect(); ok {
-			ui.Overlay(c, ui.OverlaySpec{Band: ui.LayerPaneChrome, Bounds: rect})
-		}
-		return
-	}
-	if !m.canLinkSelection() {
-		return
-	}
-	rect, ok := m.linkBarRect()
+	anchor, ok := m.selectionAnchor()
 	if !ok {
 		return
 	}
-	theme := c.Theme()
 	label := "链接"
 	if _, _, inside := m.linkAtSelection(); inside {
 		label = "编辑链接"
 	}
-	// The bar is a floating panel like the menus, so it takes the popup recipe's
-	// surface and elevation rather than a flat fill of its own.
-	look := vivacomponents.PopupRecipe(*theme)
-	ui.Overlay(c, ui.OverlaySpec{Band: ui.LayerPaneChrome, Bounds: rect}).Children(func() {
-		ui.Row(c).FillWidth().FillHeight().Radius(look.Radius).
-			Background(look.Fill).Border(1, look.Border).Shadow(look.Shadow).
-			Items(ui.Center).Children(func() {
-			components.IconKeySized(c, label, icons.Link, linkMarkSize, m.openLinkEditor)
-		})
-	})
+	floatingbar.Show(c, floatingbar.Spec{Anchor: anchor, Viewport: m.bodyPane, Visible: !m.linkEditor.open},
+		[]floatingbar.Item{{Label: label, Icon: icons.Link, Size: linkMarkSize, Action: m.openLinkEditor}})
 }
 
-// linkBarRect is where the bar goes: above the selection's first line, centred on
-// it, or under its last line when the pane's top leaves no room.
-func (m *Model) linkBarRect() (gfx.Rect, bool) {
+// selectionAnchor is the selection's box in window pixels: from the first line's
+// start to the last line's end, one line tall at least. The bar is placed against
+// it.
+func (m *Model) selectionAnchor() (gfx.Rect, bool) {
 	start, end, ok := m.selectionPoints()
 	if !ok {
 		return gfx.Rect{}, false
 	}
-	x := (start.X + end.X) / 2
-	y := start.Y - linkBarHeight - linkBarGap
-	if y < m.bodyPane.Y+4 {
-		y = end.Y + linkBarGap
+	left, right := start.X, end.X
+	if right < left {
+		left, right = right, left
 	}
-	left := m.bodyPane.X + 8
-	right := m.bodyPane.X + m.bodyPane.Width - linkBarWidth - 8
-	x = max(left, min(x-linkBarWidth/2, right))
-	return gfx.Rect{X: x, Y: y, Width: linkBarWidth, Height: linkBarHeight}, true
+	return gfx.Rect{X: left, Y: start.Y, Width: max(1, right-left), Height: max(1, end.Y-start.Y)}, true
 }
 
 // linkPopupAnchorRect is where the editing popup hangs from: just under the
