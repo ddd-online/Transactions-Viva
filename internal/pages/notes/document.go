@@ -55,12 +55,25 @@ func normalizeBlock(block domain.NoteBlock) domain.NoteBlock {
 	case domain.NoteBlockImage, domain.NoteBlockDivider:
 		block.Text = ""
 		block.Language = ""
+		block.Depth = 0
 	case domain.NoteBlockCode:
 		block.Level = 0
+		block.Depth = 0
 		block.Language = domain.NoteLanguage(block.Language)
 		// The canvas paints a tab as one cell. Code blocks are written with four
 		// spaces, so a pasted tab is stored as the same four spaces.
 		block.Text = strings.ReplaceAll(block.Text, "\t", "    ")
+	case domain.NoteBlockBullet, domain.NoteBlockOrdered:
+		block.Level = 0
+		block.Language = ""
+		block.Depth = domain.NoteListDepth(block.Depth)
+	case domain.NoteBlockHeading:
+		block.Depth = 0
+		block.Language = ""
+	case domain.NoteBlockText:
+		block.Level = 0
+		block.Depth = 0
+		block.Language = ""
 	default:
 		block.Language = ""
 	}
@@ -164,16 +177,38 @@ func (d *document) replace(index int, block domain.NoteBlock) {
 }
 
 // setKind changes one block's kind and heading level. Text stays where it is.
+// The indent stays only when one list kind becomes the other; every other
+// conversion starts at depth 0, because prose and headings have no depth.
 func (d *document) setKind(index int, kind string, level int) {
 	if index < 0 || index >= len(d.blocks) {
 		return
 	}
+	current := d.blocks[index]
+	depth := 0
+	if isListKind(kind) && isListKind(current.Kind) {
+		depth = current.Depth
+	}
 	d.blocks[index].Kind = kind
 	d.blocks[index].Level = level
-	if kind != domain.NoteBlockCode {
-		d.blocks[index].Language = ""
+	d.blocks[index].Depth = depth
+	d.blocks[index].Language = ""
+	if kind == domain.NoteBlockCode {
+		d.blocks[index].Language = domain.NoteLanguage(current.Language)
 	}
 	d.ensureTrailingCodeText()
+}
+
+// isListKind reports whether a block kind is a list item.
+func isListKind(kind string) bool {
+	return kind == domain.NoteBlockBullet || kind == domain.NoteBlockOrdered
+}
+
+// setBlockDepth moves a list block to another indent without touching its text.
+func (d *document) setBlockDepth(index, depth int) {
+	if index < 0 || index >= len(d.blocks) || !isListKind(d.blocks[index].Kind) {
+		return
+	}
+	d.blocks[index].Depth = domain.NoteListDepth(depth)
 }
 
 // commit copies each block's text into its stored row, as a save does.
@@ -292,14 +327,21 @@ func (d *document) applyText(event window.TextEvent) {
 		base.Text = combined
 		blocks = append(blocks, base)
 	} else {
-		if base.Kind != domain.NoteBlockText && base.Kind != domain.NoteBlockHeading {
+		if base.Kind != domain.NoteBlockText && base.Kind != domain.NoteBlockHeading &&
+			!isListKind(base.Kind) {
 			base = domain.NoteBlock{Kind: domain.NoteBlockText}
 		}
 		for index, line := range strings.Split(combined, "\n") {
 			block := base
 			block.Text = line
 			if index > 0 {
-				block = domain.NoteBlock{Kind: domain.NoteBlockText, Text: line}
+				if isListKind(base.Kind) {
+					// A newline inside a list item is the next item at the
+					// same indent, not a paragraph.
+					block = domain.NoteBlock{Kind: base.Kind, Depth: base.Depth, Text: line}
+				} else {
+					block = domain.NoteBlock{Kind: domain.NoteBlockText, Text: line}
+				}
 			}
 			blocks = append(blocks, block)
 		}
@@ -485,7 +527,9 @@ func (d *document) insertCode(language string) int {
 		return -1
 	}
 	block := domain.NoteBlock{Kind: domain.NoteBlockCode, Language: domain.NoteLanguage(language)}
-	empty := inBlock == 0 && strings.TrimSpace(d.lines[current]) == "" && d.blocks[current].Kind == domain.NoteBlockText
+	kind := d.blocks[current].Kind
+	empty := inBlock == 0 && strings.TrimSpace(d.lines[current]) == "" &&
+		(kind == domain.NoteBlockText || isListKind(kind))
 	at := current
 	if empty {
 		d.blocks[current] = block

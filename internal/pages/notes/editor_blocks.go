@@ -83,6 +83,10 @@ var gripCommands = []bodyCommand{
 		modifiers: ui.Primary | ui.Alt, key: "4"},
 	{label: "转为标题 5", kind: domain.NoteBlockHeading, level: 5, icon: icons.Heading5,
 		modifiers: ui.Primary | ui.Alt, key: "5"},
+	{label: "转为无序列表", kind: domain.NoteBlockBullet, icon: icons.List,
+		modifiers: ui.Primary | ui.Shift, key: "l"},
+	{label: "转为有序列表", kind: domain.NoteBlockOrdered, icon: icons.ListOrdered,
+		modifiers: ui.Primary | ui.Shift, key: "o"},
 	{label: "转为代码块", kind: domain.NoteBlockCode, icon: icons.Code,
 		modifiers: ui.Primary | ui.Shift, key: "c"},
 	{label: "插入图片", kind: domain.NoteBlockImage, icon: icons.Image,
@@ -181,12 +185,19 @@ func (m *Model) blockGrip(c ui.C, block int) {
 		Pressed(ui.Look{}.Background(state.Pressed(*theme))).
 		Focus(ui.Look{}.Ring(2, theme.Ring))
 	grip.Children(func() {
-		// The mark says what the block is: the paragraph sign for prose, and the
-		// same code glyph both menus print for a code block.
+		// The mark says what the block is: the paragraph sign for prose, the same
+		// glyphs both menus print for code and the two list kinds, and nothing
+		// else that needs a mark of its own.
 		mark := icons.Pilcrow
-		if block >= 0 && block < len(m.draft.document.blocks) &&
-			m.draft.document.blocks[block].Kind == domain.NoteBlockCode {
-			mark = icons.Code
+		if block >= 0 && block < len(m.draft.document.blocks) {
+			switch m.draft.document.blocks[block].Kind {
+			case domain.NoteBlockCode:
+				mark = icons.Code
+			case domain.NoteBlockBullet:
+				mark = icons.List
+			case domain.NoteBlockOrdered:
+				mark = icons.ListOrdered
+			}
 		}
 		ui.Icon(c, mark).Size(gripMarkSize, gripMarkSize).
 			Color(theme.MutedForeground)

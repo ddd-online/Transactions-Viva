@@ -268,6 +268,55 @@ func TestDocumentPasteOverAColdBlock(t *testing.T) {
 	}
 }
 
+// TestDocumentListNewlineSplitsAtTheSameLevel: a newline inside a list item is
+// the next item at the same indent, not a paragraph. Enter and a multi-line
+// paste both reach this rule.
+func TestDocumentListNewlineSplitsAtTheSameLevel(t *testing.T) {
+	d := newDocument()
+	d.load([]domain.NoteBlock{{Kind: domain.NoteBlockBullet, Depth: 1, Text: "ab"}})
+	d.editor.MoveTo(1, false)
+	d.applyText(window.TextEvent{
+		Kind: window.TextCommandEvent, Command: window.TextInsertNewline,
+		Selection: window.TextRange{Start: 1, End: 1},
+	})
+	d.commit()
+	checkDocument(t, &d)
+	if len(d.blocks) != 2 ||
+		d.blocks[0].Kind != domain.NoteBlockBullet || d.blocks[0].Depth != 1 || d.blocks[0].Text != "a" ||
+		d.blocks[1].Kind != domain.NoteBlockBullet || d.blocks[1].Depth != 1 || d.blocks[1].Text != "b" {
+		t.Fatalf("split = %+v", d.blocks)
+	}
+}
+
+// TestDocumentListDepthClamps: a loaded list item keeps its indent within 0–2.
+func TestDocumentListDepthClamps(t *testing.T) {
+	d := newDocument()
+	d.load([]domain.NoteBlock{{Kind: domain.NoteBlockOrdered, Depth: 9, Text: "项"}})
+	if d.blocks[0].Depth != domain.NoteListMaxDepth {
+		t.Fatalf("depth = %d, want %d", d.blocks[0].Depth, domain.NoteListMaxDepth)
+	}
+}
+
+// TestDocumentSetKindKeepsDepthOnlyBetweenLists: turning one list kind into the
+// other keeps the indent; every conversion to or from prose and headings starts
+// at the top level.
+func TestDocumentSetKindKeepsDepthOnlyBetweenLists(t *testing.T) {
+	d := newDocument()
+	d.load([]domain.NoteBlock{{Kind: domain.NoteBlockBullet, Depth: 2, Text: "项"}})
+	d.setKind(0, domain.NoteBlockOrdered, 0)
+	if d.blocks[0].Kind != domain.NoteBlockOrdered || d.blocks[0].Depth != 2 {
+		t.Fatalf("list to list = %+v", d.blocks[0])
+	}
+	d.setKind(0, domain.NoteBlockHeading, 3)
+	if d.blocks[0].Depth != 0 || d.blocks[0].Level != 3 {
+		t.Fatalf("list to heading = %+v", d.blocks[0])
+	}
+	d.setKind(0, domain.NoteBlockBullet, 0)
+	if d.blocks[0].Depth != 0 {
+		t.Fatalf("heading to list should start at the top: %+v", d.blocks[0])
+	}
+}
+
 // TestDocumentRelabelKeepsTheComposition: a save returns the blocks the editor
 // already holds, so relabelling them must not end an input method's preedit.
 func TestDocumentRelabelKeepsTheComposition(t *testing.T) {

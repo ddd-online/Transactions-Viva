@@ -706,6 +706,53 @@ var Image = gfx.Icon{
 	},
 }
 
+// list is a compiled vector icon.
+var List = gfx.Icon{
+	ViewBox: 24.0,
+	Stroke:  2.0,
+	Cap:     gfx.CapRound,
+	Join:    gfx.JoinRound,
+	Commands: []gfx.PathCommand{
+		gfx.MoveTo(3.0, 12.0),
+		gfx.LineTo(3.01, 12.0),
+		gfx.MoveTo(3.0, 18.0),
+		gfx.LineTo(3.01, 18.0),
+		gfx.MoveTo(3.0, 6.0),
+		gfx.LineTo(3.01, 6.0),
+		gfx.MoveTo(8.0, 12.0),
+		gfx.LineTo(21.0, 12.0),
+		gfx.MoveTo(8.0, 18.0),
+		gfx.LineTo(21.0, 18.0),
+		gfx.MoveTo(8.0, 6.0),
+		gfx.LineTo(21.0, 6.0),
+	},
+}
+
+// list-ordered is a compiled vector icon.
+var ListOrdered = gfx.Icon{
+	ViewBox: 24.0,
+	Stroke:  2.0,
+	Cap:     gfx.CapRound,
+	Join:    gfx.JoinRound,
+	Commands: []gfx.PathCommand{
+		gfx.MoveTo(10.0, 12.0),
+		gfx.LineTo(21.0, 12.0),
+		gfx.MoveTo(10.0, 18.0),
+		gfx.LineTo(21.0, 18.0),
+		gfx.MoveTo(10.0, 6.0),
+		gfx.LineTo(21.0, 6.0),
+		gfx.MoveTo(4.0, 10.0),
+		gfx.LineTo(6.0, 10.0),
+		gfx.MoveTo(4.0, 6.0),
+		gfx.LineTo(5.0, 6.0),
+		gfx.LineTo(5.0, 10.0),
+		gfx.MoveTo(6.0, 18.0),
+		gfx.LineTo(4.0, 18.0),
+		gfx.CubicTo(4.0, 17.0, 6.0, 16.0, 6.0, 15.0),
+		gfx.CubicTo(6.0, 14.0, 5.0, 13.5, 4.0, 14.0),
+	},
+}
+
 // list-tree is a compiled vector icon.
 var ListTree = gfx.Icon{
 	ViewBox: 24.0,
