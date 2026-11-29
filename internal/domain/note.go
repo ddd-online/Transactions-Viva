@@ -1,8 +1,11 @@
 package domain
 
 import (
+	"net/url"
+	"sort"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // 笔记：工作空间里的一棵树。文件夹可以装文件夹和笔记，笔记永远是叶子；
@@ -81,12 +84,15 @@ type NoteNode struct {
 // 列表块的 Depth 是 0..2，其它块为 0；图片块用 ImagePath（相对工作空间的
 // data/assets）、原图宽高和缩放比例。
 type NoteBlock struct {
-	ID          string
-	NoteID      string
-	Kind        string // text / heading / image / divider / code / bullet / ordered
-	Level       int    // 标题块 1..5；其它为 0
-	Depth       int    // 列表块 0..2；其它为 0
-	Text        string // 标题、文本与列表块的文字
+	ID     string
+	NoteID string
+	Kind   string // text / heading / image / divider / code / bullet / ordered
+	Level  int    // 标题块 1..5；其它为 0
+	Depth  int    // 列表块 0..2；其它为 0
+	Text   string // 标题、文本与列表块的文字
+	// Links 是这段文字上的链接，只出现在正文、标题与列表块上；代码块、图片与
+	// 分隔线没有链接。区间以 Text 的字节计，按位置排好。
+	Links       []NoteLink
 	ImagePath   string
 	ImageWidth  int     // 原图像素宽
 	ImageHeight int     // 原图像素高
@@ -96,6 +102,102 @@ type NoteBlock struct {
 	SortOrder int
 	CreatedAt int64
 	UpdatedAt int64
+}
+
+// NoteLink 是块里的一段文字链接：Start 与 End 是块文字的字节区间（End 不含），
+// 这段区间就是锚文本。Target 是链接地址，原样保存——它可能还不是网址（只标记了
+// 文字、地址还没填），所以这里不校验它，打开时才看它是不是 http/https/mailto。
+type NoteLink struct {
+	Start  int
+	End    int
+	Target string
+}
+
+// NoteLinks 把一段文字上的链接整理成能存的样子：区间按位置排好、夹到文字长度，
+// 空区间与只有空白的区间丢掉；端点落在字符中间时退到字符边界。两段相交时保留
+// 前面那段，后一段从它的末尾开始，存下来的数据不会自相矛盾；相邻且地址相同的
+// 两段合成一段，所以一处文字上不会并排着两条一样的链接。
+func NoteLinks(text string, links []NoteLink) []NoteLink {
+	if len(links) == 0 {
+		return nil
+	}
+	normalized := make([]NoteLink, 0, len(links))
+	for _, link := range links {
+		link.Start = clampRuneStart(text, link.Start)
+		link.End = clampRuneEnd(text, link.End)
+		if link.End <= link.Start || strings.TrimSpace(text[link.Start:link.End]) == "" {
+			continue
+		}
+		normalized = append(normalized, link)
+	}
+	sort.SliceStable(normalized, func(left, right int) bool {
+		if normalized[left].Start != normalized[right].Start {
+			return normalized[left].Start < normalized[right].Start
+		}
+		return normalized[left].End < normalized[right].End
+	})
+	kept := normalized[:0]
+	for _, link := range normalized {
+		if len(kept) > 0 {
+			last := &kept[len(kept)-1]
+			if link.Start < last.End {
+				link.Start = last.End
+				if link.End <= link.Start {
+					continue
+				}
+			}
+			if link.Start == last.End && strings.TrimSpace(last.Target) == strings.TrimSpace(link.Target) {
+				last.End = link.End
+				continue
+			}
+		}
+		kept = append(kept, link)
+	}
+	if len(kept) == 0 {
+		return nil
+	}
+	return kept
+}
+
+// NoteLinkAt 给出 offset 处那个字符所属的链接；offset 等于一段链接的 End 时，
+// 那个位置属于链接后面的文字。
+func NoteLinkAt(links []NoteLink, offset int) (NoteLink, bool) {
+	for _, link := range links {
+		if link.Start <= offset && offset < link.End {
+			return link, true
+		}
+	}
+	return NoteLink{}, false
+}
+
+// NoteLinkBetween 给出一段选区整个落在里面的那条链接：选中的正是这条链接上的
+// 文字（可以是它的一截），编辑链接时用它判断「选区在链接里」。跨出链接的选区
+// 不算。
+func NoteLinkBetween(links []NoteLink, start, end int) (NoteLink, bool) {
+	for _, link := range links {
+		if link.Start <= start && end <= link.End {
+			return link, true
+		}
+	}
+	return NoteLink{}, false
+}
+
+// clampRuneStart moves offset forward to a character boundary of text.
+func clampRuneStart(text string, offset int) int {
+	offset = max(0, min(offset, len(text)))
+	for offset < len(text) && !utf8.RuneStart(text[offset]) {
+		offset++
+	}
+	return offset
+}
+
+// clampRuneEnd moves offset back to a character boundary of text.
+func clampRuneEnd(text string, offset int) int {
+	offset = max(0, min(offset, len(text)))
+	for offset > 0 && offset < len(text) && !utf8.RuneStart(text[offset]) {
+		offset--
+	}
+	return offset
 }
 
 // Note 是一篇笔记连同它的块，块按 SortOrder 从小到大。
@@ -259,4 +361,22 @@ func NoteImageSize(width, height int, scale, maxWidth float64) (float64, float64
 		w = maxWidth
 	}
 	return w, h
+}
+
+// NoteLinkOpenable reports whether a link's address is one the program hands to
+// the browser: http, https or mailto. Anything else — an address still left as
+// the sentence the link was marked from, a file path, a bare word — is kept as
+// written and opens nothing.
+func NoteLinkOpenable(target string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(target))
+	if err != nil {
+		return false
+	}
+	switch strings.ToLower(parsed.Scheme) {
+	case "http", "https":
+		return parsed.Host != ""
+	case "mailto":
+		return parsed.Opaque != "" || parsed.Path != ""
+	}
+	return false
 }

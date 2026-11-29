@@ -165,3 +165,134 @@ func TestNoteLanguageNormalization(t *testing.T) {
 		t.Fatal("YAML and Shell should not be formattable")
 	}
 }
+
+// TestNoteLinks: a block's links are ordered, kept inside the text, trimmed of
+// empty runs, laid over each other without contradicting, and joined when they
+// touch with the same address.
+func TestNoteLinks(t *testing.T) {
+	text := "看这一段文字里的链接"
+	// Byte offsets: 看 0-3, 这 3-6, 一 6-9, 段 9-12, 文 12-15, 字 15-18, 里 18-21,
+	// 的 21-24, 链 24-27, 接 27-30.
+	cases := []struct {
+		name  string
+		links []NoteLink
+		want  []NoteLink
+	}{
+		{
+			name:  "in order already",
+			links: []NoteLink{{Start: 3, End: 12, Target: "https://a"}},
+			want:  []NoteLink{{Start: 3, End: 12, Target: "https://a"}},
+		},
+		{
+			name:  "sorted by position",
+			links: []NoteLink{{Start: 18, End: 24, Target: "b"}, {Start: 0, End: 6, Target: "a"}},
+			want:  []NoteLink{{Start: 0, End: 6, Target: "a"}, {Start: 18, End: 24, Target: "b"}},
+		},
+		{
+			name:  "clamped to the text",
+			links: []NoteLink{{Start: -4, End: 3, Target: "a"}, {Start: 27, End: 99, Target: "b"}},
+			want:  []NoteLink{{Start: 0, End: 3, Target: "a"}, {Start: 27, End: 30, Target: "b"}},
+		},
+		{
+			name:  "empty and blank runs dropped",
+			links: []NoteLink{{Start: 6, End: 6, Target: "a"}, {Start: 30, End: 30, Target: "b"}},
+			want:  nil,
+		},
+		{
+			name:  "overlap keeps the earlier link",
+			links: []NoteLink{{Start: 3, End: 15, Target: "a"}, {Start: 9, End: 21, Target: "b"}},
+			want:  []NoteLink{{Start: 3, End: 15, Target: "a"}, {Start: 15, End: 21, Target: "b"}},
+		},
+		{
+			name:  "overlap inside drops the later link",
+			links: []NoteLink{{Start: 0, End: 21, Target: "a"}, {Start: 6, End: 12, Target: "b"}},
+			want:  []NoteLink{{Start: 0, End: 21, Target: "a"}},
+		},
+		{
+			name:  "touching links with one address join",
+			links: []NoteLink{{Start: 3, End: 12, Target: "https://a"}, {Start: 12, End: 18, Target: " https://a "}},
+			want:  []NoteLink{{Start: 3, End: 18, Target: "https://a"}},
+		},
+		{
+			name:  "touching links with different addresses stay apart",
+			links: []NoteLink{{Start: 3, End: 12, Target: "a"}, {Start: 12, End: 18, Target: "b"}},
+			want:  []NoteLink{{Start: 3, End: 12, Target: "a"}, {Start: 12, End: 18, Target: "b"}},
+		},
+		{
+			name:  "a range splitting a character is not a link",
+			links: []NoteLink{{Start: 1, End: 4, Target: "a"}},
+			want:  nil,
+		},
+		{
+			name:  "a range starting mid-character moves to the boundary",
+			links: []NoteLink{{Start: 1, End: 6, Target: "a"}},
+			want:  []NoteLink{{Start: 3, End: 6, Target: "a"}},
+		},
+	}
+	for _, test := range cases {
+		got := NoteLinks(text, test.links)
+		if len(got) != len(test.want) {
+			t.Errorf("%s: %+v, want %+v", test.name, got, test.want)
+			continue
+		}
+		for index := range got {
+			if got[index] != test.want[index] {
+				t.Errorf("%s: %+v, want %+v", test.name, got, test.want)
+				break
+			}
+		}
+	}
+}
+
+// TestNoteLinkAt: an offset names the link holding the character there, and a
+// link's end belongs to the text after it.
+func TestNoteLinkAt(t *testing.T) {
+	links := []NoteLink{{Start: 3, End: 12, Target: "https://a"}}
+	if link, ok := NoteLinkAt(links, 3); !ok || link.Target != "https://a" {
+		t.Fatalf("start of the link = %+v, %v", link, ok)
+	}
+	if _, ok := NoteLinkAt(links, 2); ok {
+		t.Fatal("the text before the link is not in it")
+	}
+	if _, ok := NoteLinkAt(links, 12); ok {
+		t.Fatal("the link's end belongs to the text after it")
+	}
+	if _, ok := NoteLinkAt(links, 6); !ok {
+		t.Fatal("the middle of the link is in it")
+	}
+}
+
+// TestNoteLinkBetween: a selection that sits inside one link names that link; a
+// selection that reaches past it names none.
+func TestNoteLinkBetween(t *testing.T) {
+	links := []NoteLink{{Start: 3, End: 12, Target: "https://a"}}
+	if _, ok := NoteLinkBetween(links, 3, 12); !ok {
+		t.Fatal("the whole link's selection should find it")
+	}
+	if _, ok := NoteLinkBetween(links, 6, 9); !ok {
+		t.Fatal("a selection inside the link should find it")
+	}
+	if _, ok := NoteLinkBetween(links, 2, 9); ok {
+		t.Fatal("a selection reaching before the link is not in it")
+	}
+	if _, ok := NoteLinkBetween(links, 6, 13); ok {
+		t.Fatal("a selection reaching past the link is not in it")
+	}
+}
+
+// TestNoteLinkOpenable: only http, https and mailto reach the browser; a link
+// still carrying the words it was marked from opens nothing.
+func TestNoteLinkOpenable(t *testing.T) {
+	open := []string{"https://example.com", "http://example.com/a?b=1", "mailto:a@example.com"}
+	for _, target := range open {
+		if !NoteLinkOpenable(target) {
+			t.Errorf("%q should open", target)
+		}
+	}
+	closed := []string{"", "   ", "不明确的地方一定要及时问出来", "example.com", "file:///c:/a.txt", "javascript:alert(1)", "http://"}
+	for _, target := range closed {
+		if NoteLinkOpenable(target) {
+			t.Errorf("%q should not open", target)
+		}
+	}
+}

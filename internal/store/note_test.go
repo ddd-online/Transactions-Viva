@@ -389,3 +389,79 @@ func TestNotesRailWidthIsRemembered(t *testing.T) {
 		t.Fatalf("NoteRailHidden after showing again = %v, %v", hidden, err)
 	}
 }
+
+// TestNotesSaveTextLinks: a block's links are saved with it and read back in
+// order, the offsets are fitted to the text on the way in, and a block that
+// cannot hold words drops them.
+func TestNotesSaveTextLinks(t *testing.T) {
+	ctx := context.Background()
+	workspace := testWorkspace(t)
+	folder := testNoteFolder(t, workspace, "工作")
+	node, err := workspace.CreateNoteNode(ctx, folder.ID, domain.NoteKindNote, "")
+	if err != nil {
+		t.Fatalf("CreateNoteNode: %v", err)
+	}
+	if _, err := workspace.SaveNote(ctx, domain.Note{
+		Node: domain.NoteNode{ID: node.ID},
+		Blocks: []domain.NoteBlock{
+			{Kind: domain.NoteBlockText, Text: "看这一段文字", Links: []domain.NoteLink{
+				{Start: 3, End: 9, Target: "https://example.com/a"},
+				{Start: 9, End: 99, Target: "https://example.com/b"},
+			}},
+			{Kind: domain.NoteBlockHeading, Level: 2, Text: "标题", Links: []domain.NoteLink{
+				{Start: 3, End: 6, Target: ""},
+			}},
+			{Kind: domain.NoteBlockCode, Text: "x := 1", Links: []domain.NoteLink{
+				{Start: 0, End: 1, Target: "https://example.com/c"},
+			}},
+		},
+	}); err != nil {
+		t.Fatalf("SaveNote: %v", err)
+	}
+	note, err := workspace.Note(ctx, node.ID)
+	if err != nil {
+		t.Fatalf("Note: %v", err)
+	}
+	if len(note.Blocks) != 3 {
+		t.Fatalf("blocks = %+v", note.Blocks)
+	}
+	wantLinks := []domain.NoteLink{
+		{Start: 3, End: 9, Target: "https://example.com/a"},
+		{Start: 9, End: 18, Target: "https://example.com/b"},
+	}
+	if !sameNoteLinks(note.Blocks[0].Links, wantLinks) {
+		t.Fatalf("prose links = %+v, want %+v", note.Blocks[0].Links, wantLinks)
+	}
+	if len(note.Blocks[1].Links) != 1 || note.Blocks[1].Links[0].Target != "" {
+		t.Fatalf("heading links = %+v, want one link with no address yet", note.Blocks[1].Links)
+	}
+	if len(note.Blocks[2].Links) != 0 {
+		t.Fatalf("a code block kept links: %+v", note.Blocks[2].Links)
+	}
+	// Editing the links rewrites them; removing the block removes its rows.
+	blocks := note.Blocks
+	blocks[0].Links = []domain.NoteLink{{Start: 0, End: 3, Target: "https://example.com/d"}}
+	blocks = blocks[:2]
+	if _, err := workspace.SaveNote(ctx, domain.Note{Node: domain.NoteNode{ID: node.ID}, Blocks: blocks}); err != nil {
+		t.Fatalf("SaveNote(rewrite): %v", err)
+	}
+	note, err = workspace.Note(ctx, node.ID)
+	if err != nil {
+		t.Fatalf("Note(rewrite): %v", err)
+	}
+	if len(note.Blocks) != 2 || !sameNoteLinks(note.Blocks[0].Links,
+		[]domain.NoteLink{{Start: 0, End: 3, Target: "https://example.com/d"}}) {
+		t.Fatalf("rewritten links = %+v", note.Blocks[0].Links)
+	}
+	var orphans int
+	db, err := workspace.dbHandle()
+	if err != nil {
+		t.Fatalf("dbHandle: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM note_block_link").Scan(&orphans); err != nil {
+		t.Fatalf("count links: %v", err)
+	}
+	if orphans != 2 {
+		t.Fatalf("%d link rows left, want 2 (prose and heading)", orphans)
+	}
+}

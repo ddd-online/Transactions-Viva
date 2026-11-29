@@ -54,7 +54,7 @@ layout.Page(c, func(c ui.C) { /* toolbar */ }, func(c ui.C) { /* body */ })
 
 - 一个工作空间一个目录：`transactions.db` + `data/assets`。
 - schema 版本从 1 连续递增：`0001_init.sql` 是 0.1.0 的完整库，笔记的 `0002_notes.sql`、
-  代码块语言的 `0003_note_code.sql` 与列表层级的 `0004_note_lists.sql` 追加在同一个迁移列表里；
+  代码块语言的 `0003_note_code.sql`、列表层级的 `0004_note_lists.sql` 与文本链接的 `0005_note_links.sql` 追加在同一个迁移列表里；
   打开时做 `quick_check` 与版本检查。
 - 金额整数分、股票价格整数厘、时间 Unix 秒、日期本地 `YYYY-MM-DD`。
 - 配置是用户数据：生产 `~/.transactions.json`，开发 `~/.transactions.dev.json`；写回保留未知键。
