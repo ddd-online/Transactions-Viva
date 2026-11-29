@@ -321,31 +321,35 @@ func (p *statisticsPanel) toolbar(c ui.C) {
 				p.applyRecent()
 			}
 		}
-		// The detail table is always per settlement: the grouping only changes
-		// the curve, so the control is only shown where it does something.
-		if p.view == statisticsSummary {
-			strategy := p.strategy
-			if selectbox.Select(c, &strategy, statisticsStrategyValues[:], func(value domain.StockStatisticsStrategy) string {
-				if value == domain.StockStatisticsGrouped {
-					return "分组统计"
+		// The two selects wrap together: a narrow toolbar should leave a
+		// balanced second row, not one orphaned control at its left edge.
+		ui.Row(c).Gap(layout.Gap).Items(ui.Center).Children(func() {
+			// The detail table is always per settlement: the grouping only changes
+			// the curve, so the control is only shown where it does something.
+			if p.view == statisticsSummary {
+				strategy := p.strategy
+				if selectbox.Select(c, &strategy, statisticsStrategyValues[:], func(value domain.StockStatisticsStrategy) string {
+					if value == domain.StockStatisticsGrouped {
+						return "分组统计"
+					}
+					return "逐笔累计"
+				}).Label("统计口径").Width(statisticsStrategyWidth).Changed() {
+					p.strategy = strategy
+					p.filterChanged()
 				}
-				return "逐笔累计"
-			}).Label("统计口径").Width(statisticsStrategyWidth).Changed() {
-				p.strategy = strategy
+			}
+			tag := p.tag
+			choices := append([]string{""}, p.tagOptions...)
+			if selectbox.Select(c, &tag, choices, func(value string) string {
+				if value == "" {
+					return "全部标签"
+				}
+				return value
+			}).Label("标签").Width(statisticsTagWidth).Changed() {
+				p.tag = tag
 				p.filterChanged()
 			}
-		}
-		tag := p.tag
-		choices := append([]string{""}, p.tagOptions...)
-		if selectbox.Select(c, &tag, choices, func(value string) string {
-			if value == "" {
-				return "全部标签"
-			}
-			return value
-		}).Label("标签").Width(statisticsTagWidth).Changed() {
-			p.tag = tag
-			p.filterChanged()
-		}
+		})
 	}
 	if c.Bounds().Width >= 1100 {
 		// One line: a Row centers the select boxes and the segmented choices

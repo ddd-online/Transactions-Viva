@@ -3,7 +3,6 @@ package desktop
 import (
 	"strings"
 
-	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 
 	"transactions/internal/components/typography"
@@ -174,8 +173,7 @@ func (m *Model) workspaceGate(c ui.C) {
 		ui.Column(c).Width(470).Gap(14).Pad(28).
 			Radius(theme.Metrics.RadiusSurface).
 			Border(1, theme.Border).
-			Background(theme.Card).
-			Shadow(gfx.ShadowMD).Children(func() {
+			Background(theme.Card).Children(func() {
 			typography.Title(c, "打开工作空间")
 			typography.BodyParagraph(c, "账本、记录、分类标签与模板都保存在你选择的本地目录里。选择一个目录开始使用。", 3).Muted()
 			if m.workspaceErr != "" {
