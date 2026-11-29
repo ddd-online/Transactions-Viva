@@ -426,6 +426,48 @@ func TestNotesListPasteKeepsTheList(t *testing.T) {
 	}
 }
 
+// TestNotesBandListKeys: the two list keys sit beside the insert commands and
+// turn the caret's block into an item, a change of kind keeps the item's level,
+// and a code block cannot become a list, so the keys are disabled in one.
+func TestNotesBandListKeys(t *testing.T) {
+	driver, model, _ := newNotesPage(t)
+	createNote(t, driver)
+	click(t, driver, "笔记正文")
+	if err := driver.Type("项"); err != nil {
+		t.Fatal(err)
+	}
+	click(t, driver, "无序列表")
+	if blocks := model.draft.document.blocks; blocks[0].Kind != domain.NoteBlockBullet {
+		t.Fatalf("the band's 无序列表 = %+v", blocks)
+	}
+	model.draft.document.setBlockDepth(0, 2)
+	model.bodyLayout = bodyLayout{}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	click(t, driver, "有序列表")
+	blocks := model.draft.document.blocks
+	if blocks[0].Kind != domain.NoteBlockOrdered || blocks[0].Depth != 2 {
+		t.Fatalf("list → list should keep the level: %+v", blocks)
+	}
+	model.draft.document.setKind(0, domain.NoteBlockCode, 0)
+	model.bodyLayout = bodyLayout{}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	for _, label := range []string{"无序列表", "有序列表"} {
+		found, disabled := false, false
+		for _, hit := range driver.Snapshot().Hits {
+			if hit.Label == label && !hit.IsLabel {
+				found, disabled = true, hit.Disabled
+			}
+		}
+		if !found || !disabled {
+			t.Fatalf("%s in a code block: found=%v disabled=%v, want a disabled key", label, found, disabled)
+		}
+	}
+}
+
 // TestNotesListRunSpacing: the items of one list stand one block gap apart while
 // a paragraph keeps two, and the list parts from prose or from another list by
 // the paragraph's gap.

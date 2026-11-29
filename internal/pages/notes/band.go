@@ -14,10 +14,9 @@ import (
 	"transactions/internal/icons"
 )
 
-// The band under the title. It no longer carries the note's path or the block
-// type keys: the tree says where the note lives, and the block menus change what
-// the caret's block is. The band now holds only the note's insert commands and
-// its metadata menu.
+// The band under the title: the note's path when there is room, the paragraph
+// and heading keys, the commands that put content at the caret, and the note's
+// own menu.
 const (
 	// noteInfoWidth is the note-info dropdown's width: the three-character labels,
 	// a minute-precision timestamp and one short gap between them.
@@ -62,6 +61,7 @@ func (m *Model) editorBand(c ui.C) {
 			m.iconButton(c, "插入代码块", icons.Code, m.insertCodeBlock)
 			m.iconButton(c, "插入图片", icons.Image, m.pickPicture)
 			m.iconButton(c, "插入分隔线", icons.Minus, m.insertDivider)
+			m.listButtons(c)
 		})
 		ui.Spacer(c)
 		m.noteInfoButton(c)
@@ -94,10 +94,7 @@ var bandCommands = []bodyCommand{
 // between the four kinds. A code block is not convertible to prose, so the keys
 // are disabled while the caret is in one.
 func (m *Model) blockCommands(c ui.C) {
-	locked := false
-	if index := m.caretBlock(); index >= 0 && index < len(m.draft.document.blocks) {
-		locked = m.draft.document.blocks[index].Kind == domain.NoteBlockCode
-	}
+	locked := m.caretInCode()
 	ui.Row(c).Shrink(0).Gap(2).Items(ui.Center).FocusGroup(ui.FocusHorizontal).Children(func() {
 		for _, command := range bandCommands {
 			size := paragraphMarkSize
@@ -107,6 +104,33 @@ func (m *Model) blockCommands(c ui.C) {
 			m.typeButton(c, command, size, locked)
 		}
 	})
+}
+
+// listCommands are the two list kinds the band offers beside the insert
+// commands: starting a list is part of writing the block, and the same chords
+// (Primary+Alt+L / Primary+Alt+O) sit in both block menus.
+var listCommands = []bodyCommand{
+	{label: "无序列表", kind: domain.NoteBlockBullet, icon: icons.List},
+	{label: "有序列表", kind: domain.NoteBlockOrdered, icon: icons.ListOrdered},
+}
+
+// listButtons are the two list kinds, right of the insert commands. They turn the
+// caret's block into an item, wear the type keys' selected fill while it already
+// is one, and are disabled in a code block, which cannot become a list.
+func (m *Model) listButtons(c ui.C) {
+	locked := m.caretInCode()
+	for _, command := range listCommands {
+		m.typeButton(c, command, bandMarkSize, locked)
+	}
+}
+
+// caretInCode reports whether the caret's block is a code block. Code has no way
+// back to prose, a heading or a list, so the band's kind keys are disabled while
+// the caret is in one.
+func (m *Model) caretInCode() bool {
+	index := m.caretBlock()
+	return index >= 0 && index < len(m.draft.document.blocks) &&
+		m.draft.document.blocks[index].Kind == domain.NoteBlockCode
 }
 
 // typeButton is one kind in the band's set. It turns the caret's block into that

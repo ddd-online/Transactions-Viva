@@ -508,9 +508,9 @@ func TestNotesBandInsertsADivider(t *testing.T) {
 	}
 }
 
-// TestNotesBandKeepsInsertCommandsAtNarrowWidth: the band no longer carries
-// the path or the block-kind keys; its three insert commands stay available when
-// the window narrows.
+// TestNotesBandKeepsInsertCommandsAtNarrowWidth: the band drops the path and the
+// kind keys when the window narrows; the insert commands and the two list keys
+// stay available.
 func TestNotesBandKeepsInsertCommandsAtNarrowWidth(t *testing.T) {
 	driver, _, _ := newNotesPage(t)
 	createNote(t, driver)
@@ -524,7 +524,7 @@ func TestNotesBandKeepsInsertCommandsAtNarrowWidth(t *testing.T) {
 	if err := driver.Paint(); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"插入代码块", "插入图片", "插入分隔线"} {
+	for _, name := range []string{"插入代码块", "插入图片", "插入分隔线", "无序列表", "有序列表"} {
 		if !hasControl(driver, name) {
 			t.Fatalf("the narrow band lost %q", name)
 		}
