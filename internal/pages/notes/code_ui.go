@@ -291,6 +291,9 @@ func (m *Model) followCodeScroll(canvas *gfx.Canvas, block int, surface gfx.Rect
 	if !ok {
 		return
 	}
+	if row.start > len(text) {
+		return
+	}
 	line := ""
 	if row.start < len(text) {
 		line = text[row.start:min(row.end, len(text))]

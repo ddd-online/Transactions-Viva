@@ -466,6 +466,9 @@ func (m *Model) paintText(canvas *gfx.Canvas, theme *ui.Theme, rect gfx.Rect,
 		if row.block < len(m.draft.document.lines) {
 			line = m.draft.document.lines[row.block]
 		}
+		if row.start > len(line) {
+			continue
+		}
 		rowText := ""
 		if row.start < len(line) {
 			rowText = line[row.start:min(row.end, len(line))]
@@ -706,8 +709,15 @@ func (m *Model) bodyEvent(event window.TextEvent) (window.TextState, error) {
 		m.moveCaretToText()
 		m.afterEdit()
 		return m.state(), nil
-	case window.TextSetSelection, window.TextSetMarked, window.TextUnmark, window.TextCancelComposition:
+	case window.TextSetSelection:
 		m.draft.document.applyText(event)
+		return m.state(), nil
+	case window.TextSetMarked, window.TextUnmark, window.TextCancelComposition:
+		// Composition edits change the text without going through afterEdit. The
+		// body layout still describes the old lines, and an input method can
+		// shrink a preedit after a longer one; drop it before the next paint.
+		m.draft.document.applyText(event)
+		m.bodyLayout = bodyLayout{}
 		return m.state(), nil
 	case window.TextCommandEvent:
 		switch event.Command {
@@ -1237,6 +1247,9 @@ func (m *Model) caretColumn(row bodyRow, inLine int) float32 {
 		return 0
 	}
 	line := m.draft.document.blockText(row.block)
+	if row.start > len(line) {
+		return 0
+	}
 	style := m.style(m.theme, m.draft.document.blocks[row.block])
 	text := line[row.start:max(row.start, min(inLine, len(line)))]
 	return m.canvas.TextCaretStyle(text, style, len(text))
@@ -1248,6 +1261,9 @@ func (m *Model) placeInRow(block int, row bodyRow, column float32, extend bool) 
 		return
 	}
 	line := m.draft.document.blockText(block)
+	if row.start > len(line) {
+		return
+	}
 	style := m.style(m.theme, m.draft.document.blocks[block])
 	rowText := ""
 	if row.start < len(line) {
@@ -1328,6 +1344,9 @@ func (m *Model) CaretBounds() (gfx.Rect, bool) {
 		return gfx.Rect{}, false
 	}
 	line := m.draft.document.blockText(block)
+	if row.start > len(line) {
+		return gfx.Rect{}, false
+	}
 	style := m.style(m.theme, m.draft.document.blocks[block])
 	rowText := ""
 	if row.start < len(line) {

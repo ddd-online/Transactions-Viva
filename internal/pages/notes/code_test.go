@@ -565,3 +565,35 @@ func TestNotesBandTypeKeysDisabledInCode(t *testing.T) {
 		t.Fatalf("code block changed to %+v", note.Blocks)
 	}
 }
+
+// TestNotesCompositionChangingLength: an input method can shrink a preedit after
+// a longer one. The old body layout must be dropped before the next paint, or a
+// row offset from the longer text slices past the shorter line.
+func TestNotesCompositionChangingLength(t *testing.T) {
+	driver, _, _ := newNotesPage(t)
+	createNote(t, driver)
+	if err := driver.Type("中文输入"); err != nil {
+		t.Fatal(err)
+	}
+	click(t, driver, "笔记正文")
+	if err := driver.Type("prefix "); err != nil {
+		t.Fatal(err)
+	}
+	advance(t, driver)
+	if err := driver.Compose("这是一段很长的中文预编辑内容"); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Compose("中"); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Compose(""); err != nil {
+		t.Fatal(err)
+	}
+	advance(t, driver)
+}
