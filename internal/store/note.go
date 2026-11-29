@@ -16,7 +16,7 @@ import (
 
 const noteNodeColumns = "id, parent_id, kind, title, sort_order, expanded, created_at, updated_at"
 
-const noteBlockColumns = "id, note_id, kind, level, text, image_path, image_width, image_height, image_scale, language, sort_order, created_at, updated_at"
+const noteBlockColumns = "id, note_id, kind, level, depth, text, image_path, image_width, image_height, image_scale, language, sort_order, created_at, updated_at"
 
 // NoteTree returns every node of the notes tree. The page assembles the tree from
 // ParentID and SortOrder, so one query is enough for a whole workspace.
@@ -103,7 +103,7 @@ func readNote(ctx context.Context, query interface {
 // scanNoteBlock reads one block row.
 func scanNoteBlock(rows interface{ Scan(...any) error }) (domain.NoteBlock, error) {
 	var block domain.NoteBlock
-	if err := rows.Scan(&block.ID, &block.NoteID, &block.Kind, &block.Level, &block.Text,
+	if err := rows.Scan(&block.ID, &block.NoteID, &block.Kind, &block.Level, &block.Depth, &block.Text,
 		&block.ImagePath, &block.ImageWidth, &block.ImageHeight, &block.ImageScale,
 		&block.Language, &block.SortOrder, &block.CreatedAt, &block.UpdatedAt); err != nil {
 		return domain.NoteBlock{}, err
@@ -612,6 +612,9 @@ func normalizeNoteBlock(block domain.NoteBlock) (domain.NoteBlock, error) {
 		block.Level = 0
 	case domain.NoteBlockHeading:
 		block.Level = domain.NoteHeadingLevel(block.Level)
+	case domain.NoteBlockBullet, domain.NoteBlockOrdered:
+		block.Level = 0
+		block.Depth = domain.NoteListDepth(block.Depth)
 	case domain.NoteBlockImage:
 		block.Level = 0
 		block.ImagePath = strings.TrimSpace(block.ImagePath)
@@ -624,6 +627,9 @@ func normalizeNoteBlock(block domain.NoteBlock) (domain.NoteBlock, error) {
 		block.Language = domain.NoteLanguage(block.Language)
 	default:
 		return domain.NoteBlock{}, invalidf("未知的块类型：%s", block.Kind)
+	}
+	if block.Kind != domain.NoteBlockBullet && block.Kind != domain.NoteBlockOrdered {
+		block.Depth = 0
 	}
 	if block.Kind != domain.NoteBlockCode {
 		block.Language = ""
@@ -643,8 +649,8 @@ func maxInt(left, right int) int {
 // insertNoteBlock writes a new block row.
 func insertNoteBlock(ctx context.Context, tx *sql.Tx, block domain.NoteBlock) error {
 	if _, err := tx.ExecContext(ctx,
-		"INSERT INTO note_block ("+noteBlockColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		block.ID, block.NoteID, block.Kind, block.Level, block.Text, block.ImagePath,
+		"INSERT INTO note_block ("+noteBlockColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		block.ID, block.NoteID, block.Kind, block.Level, block.Depth, block.Text, block.ImagePath,
 		block.ImageWidth, block.ImageHeight, block.ImageScale, block.Language,
 		block.SortOrder, block.CreatedAt, block.UpdatedAt); err != nil {
 		return fmt.Errorf("保存笔记块失败：%w", err)
@@ -655,9 +661,9 @@ func insertNoteBlock(ctx context.Context, tx *sql.Tx, block domain.NoteBlock) er
 // updateNoteBlock rewrites one existing block row.
 func updateNoteBlock(ctx context.Context, tx *sql.Tx, block domain.NoteBlock) error {
 	if _, err := tx.ExecContext(ctx,
-		"UPDATE note_block SET kind = ?, level = ?, text = ?, image_path = ?, image_width = ?, "+
+		"UPDATE note_block SET kind = ?, level = ?, depth = ?, text = ?, image_path = ?, image_width = ?, "+
 			"image_height = ?, image_scale = ?, language = ?, sort_order = ?, updated_at = ? WHERE id = ?",
-		block.Kind, block.Level, block.Text, block.ImagePath, block.ImageWidth,
+		block.Kind, block.Level, block.Depth, block.Text, block.ImagePath, block.ImageWidth,
 		block.ImageHeight, block.ImageScale, block.Language, block.SortOrder, block.UpdatedAt, block.ID); err != nil {
 		return fmt.Errorf("保存笔记块失败：%w", err)
 	}
@@ -665,7 +671,7 @@ func updateNoteBlock(ctx context.Context, tx *sql.Tx, block domain.NoteBlock) er
 }
 
 func sameNoteBlock(left, right domain.NoteBlock) bool {
-	return left.Kind == right.Kind && left.Level == right.Level && left.Text == right.Text &&
+	return left.Kind == right.Kind && left.Level == right.Level && left.Depth == right.Depth && left.Text == right.Text &&
 		left.ImagePath == right.ImagePath && left.ImageWidth == right.ImageWidth &&
 		left.ImageHeight == right.ImageHeight && left.ImageScale == right.ImageScale &&
 		left.Language == right.Language && left.SortOrder == right.SortOrder

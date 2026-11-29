@@ -171,6 +171,36 @@ func TestNotesSaveBlocksDiff(t *testing.T) {
 	}
 }
 
+// TestNotesSaveListDepth: a list block's indent is stored beside its kind, and an
+// out-of-range depth is clamped the way a heading level is.
+func TestNotesSaveListDepth(t *testing.T) {
+	ctx := context.Background()
+	workspace := testWorkspace(t)
+	folder := testNoteFolder(t, workspace, "工作")
+	node, err := workspace.CreateNoteNode(ctx, folder.ID, domain.NoteKindNote, "")
+	if err != nil {
+		t.Fatalf("CreateNoteNode: %v", err)
+	}
+	if _, err := workspace.SaveNote(ctx, domain.Note{
+		Node: domain.NoteNode{ID: node.ID},
+		Blocks: []domain.NoteBlock{
+			{Kind: domain.NoteBlockOrdered, Depth: 0, Text: "第一项"},
+			{Kind: domain.NoteBlockBullet, Depth: 9, Text: "子项"},
+		},
+	}); err != nil {
+		t.Fatalf("SaveNote: %v", err)
+	}
+	note, err := workspace.Note(ctx, node.ID)
+	if err != nil {
+		t.Fatalf("Note: %v", err)
+	}
+	if len(note.Blocks) != 2 ||
+		note.Blocks[0].Kind != domain.NoteBlockOrdered || note.Blocks[0].Depth != 0 ||
+		note.Blocks[1].Kind != domain.NoteBlockBullet || note.Blocks[1].Depth != domain.NoteListMaxDepth {
+		t.Fatalf("list blocks = %+v", note.Blocks)
+	}
+}
+
 func TestNotesDeleteSubtreeAndExpanded(t *testing.T) {
 	ctx := context.Background()
 	workspace := testWorkspace(t)

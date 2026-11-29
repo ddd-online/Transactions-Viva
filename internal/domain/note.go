@@ -28,6 +28,11 @@ const (
 	NoteBlockDivider = "divider"
 	// NoteBlockCode 是一段可以跨多行的代码，保留原始换行与空白。
 	NoteBlockCode = "code"
+	// NoteBlockBullet 是一行无序列表项：一项就是一个块，圆点标记不存进文字。
+	NoteBlockBullet = "bullet"
+	// NoteBlockOrdered 是一行有序列表项：一项就是一个块，编号按顺序现算，不存进
+	// 文字。
+	NoteBlockOrdered = "ordered"
 )
 
 // NoteLanguage 是代码块声明的语言；它决定语法高亮与是否可格式化。
@@ -43,6 +48,10 @@ const (
 	// NoteHeadingMinLevel 和 NoteHeadingMaxLevel 是标题块允许的级别。
 	NoteHeadingMinLevel = 1
 	NoteHeadingMaxLevel = 5
+	// NoteListMinDepth 和 NoteListMaxDepth 是列表块允许的缩进层级：0 贴正文，
+	// 最深两级缩进，也就是三级列表。
+	NoteListMinDepth = 0
+	NoteListMaxDepth = 2
 	// NoteTitleMaxRunes 是标题与文件夹名保留的码点数；更长的截断，避免树被
 	// 一篇标题撑破。
 	NoteTitleMaxRunes = 200
@@ -69,13 +78,15 @@ type NoteNode struct {
 }
 
 // NoteBlock 是一篇笔记里的一个块。标题块的 Level 是 1..5，文本块为 0；
-// 图片块用 ImagePath（相对工作空间的 data/assets）、原图宽高和缩放比例。
+// 列表块的 Depth 是 0..2，其它块为 0；图片块用 ImagePath（相对工作空间的
+// data/assets）、原图宽高和缩放比例。
 type NoteBlock struct {
 	ID          string
 	NoteID      string
-	Kind        string // text / heading / image / divider
+	Kind        string // text / heading / image / divider / code / bullet / ordered
 	Level       int    // 标题块 1..5；其它为 0
-	Text        string // 标题块与文本块的文字
+	Depth       int    // 列表块 0..2；其它为 0
+	Text        string // 标题、文本与列表块的文字
 	ImagePath   string
 	ImageWidth  int     // 原图像素宽
 	ImageHeight int     // 原图像素高
@@ -147,6 +158,46 @@ func NoteHeadingLevel(level int) int {
 		return NoteHeadingMaxLevel
 	}
 	return level
+}
+
+// NoteListDepth 把缩进层级收进 0..2；越界时夹到两端。
+func NoteListDepth(depth int) int {
+	if depth < NoteListMinDepth {
+		return NoteListMinDepth
+	}
+	if depth > NoteListMaxDepth {
+		return NoteListMaxDepth
+	}
+	return depth
+}
+
+// NoteListNumbers 给出每个有序列表块在画面上显示的编号（其它块为 0）。编号只
+// 由位置决定，不落库：正文、标题、分隔线，以及同一层里的一个无序项，都会结束
+// 这一段编号；代码块与图片只是插在中间，不打断编号。某个层级出现一个新项时，
+// 更深的编号一并清零，所以每个父项下的子项都从 1 重排。
+func NoteListNumbers(blocks []NoteBlock) []int {
+	numbers := make([]int, len(blocks))
+	var counter [NoteListMaxDepth + 1]int
+	for index, block := range blocks {
+		switch block.Kind {
+		case NoteBlockBullet, NoteBlockOrdered:
+			depth := NoteListDepth(block.Depth)
+			if block.Kind == NoteBlockBullet {
+				// An unordered item is a new item in its own list: an ordered
+				// run at the same level starts over after it.
+				counter[depth] = 0
+			} else {
+				counter[depth]++
+				numbers[index] = counter[depth]
+			}
+			for deeper := depth + 1; deeper <= NoteListMaxDepth; deeper++ {
+				counter[deeper] = 0
+			}
+		case NoteBlockText, NoteBlockHeading, NoteBlockDivider:
+			counter = [NoteListMaxDepth + 1]int{}
+		}
+	}
+	return numbers
 }
 
 // NoteWordCount 数一段笔记正文里的字：一个汉字（以及假名、谚文）算一个字，一串

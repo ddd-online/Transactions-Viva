@@ -32,6 +32,56 @@ func TestNoteHeadingLevel(t *testing.T) {
 	}
 }
 
+func TestNoteListDepth(t *testing.T) {
+	for given, want := range map[int]int{-3: 0, 0: 0, 1: 1, 2: 2, 7: 2} {
+		if got := NoteListDepth(given); got != want {
+			t.Fatalf("NoteListDepth(%d) = %d, want %d", given, got, want)
+		}
+	}
+}
+
+// TestNoteListNumbers: an ordered item's number is its position in the run at
+// its level. Prose, headings, rules and an unordered item at the same level end
+// a run; code and pictures sit inside one without ending it; a new item restarts
+// the numbering of everything nested under it.
+func TestNoteListNumbers(t *testing.T) {
+	list := func(kind string, depth int) NoteBlock { return NoteBlock{Kind: kind, Depth: depth} }
+	ordered := func(depth int) NoteBlock { return list(NoteBlockOrdered, depth) }
+	bullet := func(depth int) NoteBlock { return list(NoteBlockBullet, depth) }
+	check := func(name string, blocks []NoteBlock, want []int) {
+		t.Helper()
+		got := NoteListNumbers(blocks)
+		if len(got) != len(want) {
+			t.Fatalf("%s: got %v, want %v", name, got, want)
+		}
+		for index := range want {
+			if got[index] != want[index] {
+				t.Fatalf("%s: got %v, want %v (block %d)", name, got, want, index)
+			}
+		}
+	}
+	check("run", []NoteBlock{ordered(0), ordered(0), ordered(0)}, []int{1, 2, 3})
+	check("code and picture", []NoteBlock{
+		ordered(0),
+		{Kind: NoteBlockCode},
+		{Kind: NoteBlockImage},
+		ordered(0),
+	}, []int{1, 0, 0, 2})
+	check("prose breaks", []NoteBlock{ordered(0), {Kind: NoteBlockText}, ordered(0)}, []int{1, 0, 1})
+	check("heading breaks", []NoteBlock{ordered(0), {Kind: NoteBlockHeading, Level: 2}, ordered(0)}, []int{1, 0, 1})
+	check("rule breaks", []NoteBlock{ordered(0), {Kind: NoteBlockDivider}, ordered(0)}, []int{1, 0, 1})
+	check("bullet at the same level breaks", []NoteBlock{ordered(0), bullet(0), ordered(0)}, []int{1, 0, 1})
+	check("bullet below the run", []NoteBlock{ordered(0), bullet(1), ordered(1), ordered(0)}, []int{1, 0, 1, 2})
+	check("children restart under a new parent", []NoteBlock{
+		ordered(0), ordered(1), ordered(1), ordered(0), ordered(1),
+	}, []int{1, 1, 2, 2, 1})
+	check("deeper list after a bullet", []NoteBlock{
+		ordered(0), ordered(1), bullet(1), ordered(1),
+	}, []int{1, 1, 0, 1})
+	check("bullets carry no numbers", []NoteBlock{bullet(0), bullet(0)}, []int{0, 0})
+	check("depth is clamped", []NoteBlock{ordered(0), ordered(9), ordered(9)}, []int{1, 1, 2})
+}
+
 // TestNoteWordCount: 字数 is the count a person writing 中文 expects — one per Han
 // character, one per run of Latin letters or digits, and nothing for the spaces and
 // punctuation between them.
