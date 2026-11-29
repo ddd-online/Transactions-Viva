@@ -595,17 +595,20 @@ func TestNotesBandTypeKeysDisabledInCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	advance(t, driver)
-	found := false
+	locked := map[string]bool{}
 	for _, hit := range driver.Snapshot().Hits {
-		if hit.Label == "标题 1" {
-			found = true
-			if !hit.Disabled {
-				t.Fatal("标题 1 should be disabled while the caret is in code")
-			}
+		if hit.Label == "标题" || hit.Label == "正文" {
+			locked[hit.Label] = hit.Disabled
 		}
 	}
-	if !found {
-		t.Fatal("the wide band should still show 标题 1")
+	for _, label := range []string{"标题", "正文"} {
+		set, found := locked[label]
+		if !found {
+			t.Fatalf("the wide band should still show %s", label)
+		}
+		if !set {
+			t.Fatalf("%s should be disabled while the caret is in code", label)
+		}
 	}
 	note := noteByTitle(t, fake, "锁定")
 	if note.Blocks[0].Kind != domain.NoteBlockCode {

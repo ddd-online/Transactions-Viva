@@ -184,6 +184,8 @@ type Model struct {
 	rowMenu rowMenuState
 	// noteMenu is the band's note-info dropdown: created and updated times.
 	noteMenu bool
+	// headingMenu is the band's heading dropdown: the five levels as icon keys.
+	headingMenu bool
 	// bandWidth is the editor pane's width from the last body layout, used by
 	// the band to keep the path only when it has room.
 	bandWidth float32

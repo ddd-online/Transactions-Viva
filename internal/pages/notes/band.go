@@ -26,8 +26,8 @@ const (
 	// pathMinWidth is the least editor width that keeps the breadcrumb. Below it
 	// the insert keys and the note menu are the band's only content.
 	pathMinWidth float32 = 680
-	// blockKeysMinWidth is the least editor width that also keeps the paragraph
-	// and heading keys. They need more room than the path alone.
+	// blockKeysMinWidth is the least editor width that also keeps the 正文 key
+	// and the heading dropdown. They need more room than the path alone.
 	blockKeysMinWidth float32 = 760
 	// bandControlHeight is the box of the band's type keys, the 28px key the rail's
 	// header and the insert commands use.
@@ -92,31 +92,115 @@ func (m *Model) showBreadcrumb() bool {
 	return m.bandWidth == 0 || m.bandWidth >= pathMinWidth
 }
 
-// showBlockCommands reports whether the paragraph and heading keys fit beside
-// the path and the insert commands.
+// showBlockCommands reports whether the 正文 key and the heading dropdown fit
+// beside the path and the insert commands.
 func (m *Model) showBlockCommands() bool {
 	return m.bandWidth == 0 || m.bandWidth >= blockKeysMinWidth
 }
 
-// bandCommands are the paragraph and heading kinds the band offers. The set stops
-// at H3; H4 and H5 stay in the grip and slash menus with all five levels.
-var bandCommands = []bodyCommand{
-	{label: "正文", kind: domain.NoteBlockText, icon: icons.Type},
+// bandTypeCommand is the band's 正文 key: the one kind that is not a heading.
+var bandTypeCommand = bodyCommand{label: "正文", kind: domain.NoteBlockText, icon: icons.Type}
+
+// bandHeadingLevels are the five headings the band's dropdown offers: all of
+// them, since the panel has room the row of keys never had.
+var bandHeadingLevels = [5]bodyCommand{
 	{label: "标题 1", kind: domain.NoteBlockHeading, level: 1, icon: icons.Heading1},
 	{label: "标题 2", kind: domain.NoteBlockHeading, level: 2, icon: icons.Heading2},
 	{label: "标题 3", kind: domain.NoteBlockHeading, level: 3, icon: icons.Heading3},
+	{label: "标题 4", kind: domain.NoteBlockHeading, level: 4, icon: icons.Heading4},
+	{label: "标题 5", kind: domain.NoteBlockHeading, level: 5, icon: icons.Heading5},
 }
 
-// blockCommands is the band's type group: one focus stop whose arrows move
-// between the four kinds. A code block is not convertible to prose, so the keys
-// are disabled while the caret is in one.
+// bandHeadingMenuWidth is the heading dropdown's width: five 28px keys and the
+// gaps between them, plus the menu's own 4px padding on each side.
+const bandHeadingMenuWidth float32 = 5*bandControlHeight + 4*2 + 8
+
+// blockCommands is the band's type group: the 正文 key and the heading dropdown.
+// A code block is not convertible to prose, so both are disabled while the caret
+// is in one.
 func (m *Model) blockCommands(c ui.C) {
 	locked := m.caretInCode()
-	ui.Row(c).Shrink(0).Gap(2).Items(ui.Center).FocusGroup(ui.FocusHorizontal).Children(func() {
-		for _, command := range bandCommands {
-			m.typeButton(c, command, bandMarkSize, locked)
-		}
+	ui.Row(c).Shrink(0).Gap(2).Items(ui.Center).Children(func() {
+		m.typeButton(c, bandTypeCommand, bandMarkSize, locked)
+		m.headingButton(c, locked)
 	})
+}
+
+// headingButton is the band's 标题 dropdown. Its mark is the level the caret's
+// block already is — H1 outside a heading — and it wears the chosen kind's fill
+// while there is a level to wear. The panel it opens is the five levels as icon
+// keys, the marks alone: the row has no room for names.
+func (m *Model) headingButton(c ui.C, disabled bool) {
+	theme := c.Theme()
+	level := m.caretHeadingLevel()
+	mark := icons.Heading1
+	if level > 0 {
+		mark = headingIcon(level)
+	}
+	button := ui.ButtonBase(c, "标题").Size(bandControlHeight, bandControlHeight).
+		Radius(theme.Metrics.RadiusControl).
+		Hover(ui.Look{}.Background(state.Hover(*theme))).
+		Pressed(ui.Look{}.Background(state.Pressed(*theme))).
+		Focus(ui.Look{}.Ring(2, theme.Ring)).
+		Tooltip("标题").Shrink(0).Disabled(disabled)
+	if level > 0 && !disabled {
+		button = button.Background(theme.Accent).
+			Hover(ui.Look{}.Background(theme.Accent.Over(theme.Hover))).
+			Pressed(ui.Look{}.Background(theme.Accent.Over(state.Pressed(*theme))))
+	}
+	button.Children(func() {
+		ui.Icon(c, mark).Size(bandMarkSize, bandMarkSize)
+	})
+	if button.Clicked() {
+		m.headingMenu = !m.headingMenu
+	}
+	ui.Menu(c, button, &m.headingMenu, func(items *ui.MenuItems) {
+		items.WidthRange(bandHeadingMenuWidth, bandHeadingMenuWidth)
+		items.ContentPage(bandControlHeight, func(c ui.C, _ ui.Rect) {
+			ui.Row(c).FillWidth().FillHeight().Gap(2).Items(ui.Center).Children(func() {
+				for _, command := range bandHeadingLevels {
+					m.headingChoice(c, command)
+				}
+			})
+		})
+	})
+}
+
+// headingChoice is one level in the dropdown: its mark alone, wearing the fill
+// while the caret's block is already that level.
+func (m *Model) headingChoice(c ui.C, command bodyCommand) {
+	theme := c.Theme()
+	button := ui.ButtonBase(c, command.label).Size(bandControlHeight, bandControlHeight).
+		Radius(theme.Metrics.RadiusControl).
+		Hover(ui.Look{}.Background(state.Hover(*theme))).
+		Pressed(ui.Look{}.Background(state.Pressed(*theme))).
+		Focus(ui.Look{}.Ring(2, theme.Ring)).
+		Tooltip(command.label).Shrink(0)
+	if m.caretHeadingLevel() == command.level {
+		button = button.Background(theme.Accent).
+			Hover(ui.Look{}.Background(theme.Accent.Over(theme.Hover))).
+			Pressed(ui.Look{}.Background(theme.Accent.Over(state.Pressed(*theme))))
+	}
+	button.Children(func() {
+		ui.Icon(c, command.icon).Size(bandMarkSize, bandMarkSize)
+	})
+	if button.Clicked() {
+		m.setBlockType(command.kind, command.level)
+		m.headingMenu = false
+	}
+}
+
+// caretHeadingLevel is the level of the caret's block when it is a heading, or 0.
+func (m *Model) caretHeadingLevel() int {
+	index := m.caretBlock()
+	if index < 0 || index >= len(m.draft.document.blocks) {
+		return 0
+	}
+	block := m.draft.document.blocks[index]
+	if block.Kind != domain.NoteBlockHeading {
+		return 0
+	}
+	return block.Level
 }
 
 // listCommands are the two list kinds the band offers beside the insert
