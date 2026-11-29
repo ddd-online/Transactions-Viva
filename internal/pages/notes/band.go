@@ -52,11 +52,13 @@ const (
 func (m *Model) editorBand(c ui.C) {
 	ui.Row(c).Height(layout.SectionHeaderHeight).FillWidth().PadX(layout.Inset).
 		Items(ui.Center).Children(func() {
+		m.railButton(c)
+		ui.Spacer(c).Width(8).Grow(0).Shrink(0)
 		if m.showBreadcrumb() {
 			ui.Row(c).Grow(1).Basis(0).MinWidth(0).Items(ui.Center).Children(func() {
 				breadcrumb.Path(c, m.breadcrumbNames()).Grow(1)
 			})
-			ui.Spacer(c).Width(16).Shrink(0)
+			ui.Spacer(c).Width(16).Grow(0).Shrink(0)
 		}
 		m.linkButton(c)
 		if m.showBlockCommands() {
@@ -70,6 +72,10 @@ func (m *Model) editorBand(c ui.C) {
 			m.iconButton(c, "插入分隔线", icons.Minus, m.insertDivider)
 			m.listButtons(c)
 		})
+		// The path and this gap share the band's spare room, so the commands sit
+		// between them: a wide window puts the path's space before the commands
+		// and the menu's after, and the commands stay where the eye last left
+		// them whatever the path is called.
 		ui.Spacer(c)
 		m.noteInfoButton(c)
 	})

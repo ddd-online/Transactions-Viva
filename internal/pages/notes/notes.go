@@ -1059,8 +1059,13 @@ func (m *Model) detail(c ui.C) {
 // note's title as a field. The title is always the field, as the reference
 // application has it: a title is read and typed in the same place.
 func (m *Model) titleBar(c ui.C) {
-	m.railButton(c)
+	// The title takes the body's measure and its centre: on a wide window the
+	// note's name starts where the note's text starts, instead of staying behind
+	// at the band's edge. The two gaps keep that column centred, as the body's is.
+	// The directory toggle lives in the band below, against the path it opens.
+	ui.Spacer(c).Grow(1).Shrink(1).Basis(0).MinWidth(0)
 	m.titleField(c)
+	ui.Spacer(c).Grow(1).Shrink(1).Basis(0).MinWidth(0)
 }
 
 // railButton shows or hides the tree column. It lives in the band rather than
@@ -1080,7 +1085,8 @@ func (m *Model) titleField(c ui.C) {
 	c.Key("note-title")
 	m.titleID = ui.ID(c)
 	field := ui.TextField(c, &m.title, "笔记标题", "未命名笔记", ui.WithID(m.titleID)).
-		FontSize(typography.SizeSection).Weight(gfx.WeightBold).Grow(1).MinWidth(0)
+		FontSize(typography.SizeSection).Weight(gfx.WeightBold).
+		Width(bodyMaxWidth).Grow(0).Shrink(1).MinWidth(0)
 	if m.focusTitle {
 		c.Canvas().RequestFocus(m.titleID)
 		m.focusTitle = false
