@@ -172,6 +172,46 @@ func TestNotesCodeFence(t *testing.T) {
 	}
 }
 
+// TestNotesCodeFenceChineseEllipsis: the Chinese ··· is the same fence as ```,
+// so a line of three dots and Enter enters a code block without leaving the
+// input method's punctuation.
+func TestNotesCodeFenceChineseEllipsis(t *testing.T) {
+	driver, _, fake := newNotesPage(t)
+	createNote(t, driver)
+	if err := driver.Type("省略号"); err != nil {
+		t.Fatal(err)
+	}
+	advance(t, driver)
+	click(t, driver, "笔记正文")
+	if err := driver.Type("···"); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Key(gfx.KeyEnter, 0); err != nil {
+		t.Fatal(err)
+	}
+	advance(t, driver)
+	note := noteByTitle(t, fake, "省略号")
+	if len(note.Blocks) == 0 || note.Blocks[0].Kind != domain.NoteBlockCode ||
+		note.Blocks[0].Language != domain.NoteLanguagePlain || note.Blocks[0].Text != "" {
+		t.Fatalf("ellipsis fence blocks = %+v", note.Blocks)
+	}
+}
+
+// TestCodeFenceMark: the fence table holds the ASCII fence and the Chinese
+// ellipsis, and an ordinary line is not a fence.
+func TestCodeFenceMark(t *testing.T) {
+	for _, line := range []string{"```", "```go", "···", "···json"} {
+		if _, ok := codeFenceMark(line); !ok {
+			t.Fatalf("%q should be a fence", line)
+		}
+	}
+	for _, line := range []string{"", "code", "``", "··"} {
+		if _, ok := codeFenceMark(line); ok {
+			t.Fatalf("%q should not be a fence", line)
+		}
+	}
+}
+
 // TestNotesCodeEmptyBackspaceDeletesTheBlock: an empty code block leaves on a
 // backspace at its start, without converting to text.
 func TestNotesCodeEmptyBackspaceDeletesTheBlock(t *testing.T) {

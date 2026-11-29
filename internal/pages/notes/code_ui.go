@@ -477,8 +477,14 @@ func (m *Model) codeBlockMenu(items *ui.MenuItems, block int) {
 	}
 }
 
-// codeFence reports the block whose text is a complete ``` fence and the
-// language named after it. It is read before Enter commits the fence.
+// codeFenceMarks are the marks a prose line can hold to become a code block when
+// Enter follows: the Markdown ``` and the Chinese ···, which Chinese punctuation
+// types without leaving the input method. Either mark may be followed by a
+// language name.
+var codeFenceMarks = [...]string{"```", "···"}
+
+// codeFence reports the block whose text is a complete fence and the language
+// named after it. It is read before Enter commits the fence.
 func (m *Model) codeFence() (int, string, bool) {
 	offset := m.draft.document.editor.ByteOffset(m.draft.document.editor.Caret())
 	block, inBlock := m.draft.document.position(offset)
@@ -487,17 +493,31 @@ func (m *Model) codeFence() (int, string, bool) {
 		return 0, "", false
 	}
 	line := m.draft.document.blockText(block)
-	if inBlock != len(line) || !strings.HasPrefix(line, "```") {
+	if inBlock != len(line) {
 		return 0, "", false
 	}
-	suffix := strings.TrimSpace(strings.TrimPrefix(line, "```"))
-	if strings.ContainsAny(suffix, "` ") {
+	mark, ok := codeFenceMark(line)
+	if !ok {
+		return 0, "", false
+	}
+	suffix := strings.TrimSpace(strings.TrimPrefix(line, mark))
+	if strings.ContainsAny(suffix, "`· \t") {
 		return 0, "", false
 	}
 	return block, codeLanguageFromFence(suffix), true
 }
 
-// commitCodeFence turns a ``` fence into a code block. The fence marks leave the
+// codeFenceMark reports the fence mark a line starts with.
+func codeFenceMark(line string) (string, bool) {
+	for _, mark := range codeFenceMarks {
+		if strings.HasPrefix(line, mark) {
+			return mark, true
+		}
+	}
+	return "", false
+}
+
+// commitCodeFence turns a fence into a code block. The fence marks leave the
 // text and the caret starts inside the new block.
 func (m *Model) commitCodeFence(block int, language string) {
 	m.draft.step()
