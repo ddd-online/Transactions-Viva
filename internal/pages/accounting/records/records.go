@@ -1,6 +1,6 @@
 // Package records is the 记录 screen of the 记账 section: the toolbar, the table,
 // its pager and statistics, and the dialog a record is written in (the composer
-// subpackage). Its layout follows the reference application's hosts page.
+// subpackage).
 //
 // The rows come from internal/store through Repository, the page's own seam: a
 // date range is queried in SQL, then the page keeps its multi-column sorting,

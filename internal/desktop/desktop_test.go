@@ -896,9 +896,9 @@ func TestSidebarExpandsOneSectionAtATime(t *testing.T) {
 }
 
 // TestSidebarSubItemsShareTheirSectionRowTrailingEdge pins the highlight of a
-// sub-function to its section row's trailing edge: the reference application
-// indents a sub-function on the leading side only, so the highlighted rows read
-// as one column instead of the sub-menu stopping short on the right.
+// sub-function to its section row's trailing edge: a sub-function is indented on
+// the leading side only, so the highlighted rows read as one column instead of
+// the sub-menu stopping short on the right.
 func TestSidebarSubItemsShareTheirSectionRowTrailingEdge(t *testing.T) {
 	driver, _ := open(t)
 	row := func(name string) gfx.Rect {
@@ -976,12 +976,12 @@ func TestWindowConfigUsesTheAppIcon(t *testing.T) {
 	}
 }
 
-func TestWindowMinimumMatchesMotty(t *testing.T) {
+func TestWindowClampsToMinimum(t *testing.T) {
 	cfg := config.Default()
 	cfg.Width, cfg.Height = 400, 300
 	window := newConfig(NewWithConfig(cfg, nil))
 	if window.MinWidth != 960 || window.MinHeight != 620 {
-		t.Fatalf("minimum = %dx%d, want motty's 960x620", window.MinWidth, window.MinHeight)
+		t.Fatalf("minimum = %dx%d, want 960x620", window.MinWidth, window.MinHeight)
 	}
 	if window.Width != 960 || window.Height != 620 {
 		t.Fatalf("restored frame = %dx%d, want it clamped to the minimum", window.Width, window.Height)

@@ -1,11 +1,11 @@
 // Package settings is the 设置 section. It is a page in the shell's content
 // area, not a dialog: the application's navigation rail stays visible and the
-// settings replace the functional page, as they do in the reference application.
+// settings replace the functional page.
 //
-// The layout follows that application's settings page: the sections are a list
-// on the left, and the chosen section is a title plus grouped cards on the
-// right. The commands are the shell's: this package only reports what the user
-// chose, so it holds no configuration of its own.
+// The layout: the sections are a list on the left, and the chosen section is a
+// title plus grouped cards on the right. The commands are the shell's: this
+// package only reports what the user chose, so it holds no configuration of its
+// own.
 package settings
 
 import (

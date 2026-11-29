@@ -9,8 +9,7 @@ import (
 	"transactions/internal/icons"
 )
 
-// sidebarWidth is the navigation rail's fixed width, the same column width the
-// reference application uses.
+// sidebarWidth is the navigation rail's fixed width, shared by every page.
 const sidebarWidth = float32(204)
 
 // subItemIndent is how far a sub-function row is pushed in from its section

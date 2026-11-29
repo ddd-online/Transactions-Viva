@@ -48,8 +48,7 @@ const (
 
 	// TreeRowHeight is one row of a page's tree: the diary's date tree and the
 	// notes tree. A tree is scanned down a column of names, not read row by row
-	// like a table, so its rows sit closer together than a list's — the height
-	// the reference application uses for the same trees.
+	// like a table, so its rows sit closer together than a list's: 30px, not 44.
 	TreeRowHeight float32 = 30
 
 	// TreeTopInset is the air between a rail header's rule and the tree's first row.

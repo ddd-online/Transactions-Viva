@@ -685,7 +685,7 @@ func (m *Model) settleSplit() {
 	}
 }
 
-// toolbar is the column's four commands, the row 参考应用 puts above its tree:
+// toolbar is the column's four commands, the row that sits above its tree:
 // search, a note, a folder, and opening or closing every folder. They are bare
 // icons with the appearance toggle's hover and press, not outlined buttons.
 func (m *Model) toolbar(c ui.C) {

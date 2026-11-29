@@ -409,13 +409,13 @@ func (m *Model) windowControls() app.WindowControlsStyle {
 }
 
 // contentCardMargin is the room the workspace card keeps from the window's
-// right and bottom edges, after the reference application: the card sits on the
-// shell surface instead of filling the window.
+// right and bottom edges: the card sits on the shell surface instead of
+// filling the window.
 const contentCardMargin = float32(7)
 
-// MinimumWindowWidth and MinimumWindowHeight match motty's main window: the
-// navigation, titlebar controls and accounting content stay usable at this
-// size. Viva reduces a minimum only when the display's work area is smaller.
+// MinimumWindowWidth and MinimumWindowHeight keep the navigation, titlebar
+// controls and accounting content usable at this size. Viva reduces a minimum
+// only when the display's work area is smaller.
 const (
 	MinimumWindowWidth  = 960
 	MinimumWindowHeight = 620

@@ -28,10 +28,10 @@ const (
 )
 
 // about is 关于软件: what this copy is, how to keep it up to date, where the
-// project lives. The composition follows motty's about page — an identity header
-// with one copy action, the build's facts as a tile grid, the update card with its
-// proxy row, two places to go and the framework's colophon — carried by this
-// application's type scale and its own links.
+// project lives. The composition is an identity header with one copy action, the
+// build's facts as a tile grid, the update card with its proxy row, two places to
+// go and the framework's colophon — carried by this application's type scale and
+// its own links.
 func (m *Model) about(c ui.C, spec Spec) {
 	facts := buildinfo.Read()
 	controls.Page(c, &m.aboutSection.scroll, "关于软件",

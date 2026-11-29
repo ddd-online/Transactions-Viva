@@ -24,8 +24,8 @@ func Section(c ui.C, title string, body func()) {
 }
 
 // Group is a settings card: a titled surface holding rows separated by
-// hairlines. It follows the reference application's settings page, where each
-// topic is a rounded, bordered card of rows rather than one long form.
+// hairlines. Each topic is a rounded, bordered card of rows rather than one long
+// form.
 //
 // The caller declares the rows and the dividers between them, so a row can hold
 // any control without this component guessing.
