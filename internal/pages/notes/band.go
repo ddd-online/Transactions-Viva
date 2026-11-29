@@ -91,7 +91,7 @@ func (m *Model) showBlockCommands() bool {
 // bandCommands are the paragraph and heading kinds the band offers. The set stops
 // at H3; H4 and H5 stay in the grip and slash menus with all five levels.
 var bandCommands = []bodyCommand{
-	{label: "正文", kind: domain.NoteBlockText, icon: icons.Pilcrow},
+	{label: "正文", kind: domain.NoteBlockText, icon: icons.Type},
 	{label: "标题 1", kind: domain.NoteBlockHeading, level: 1, icon: icons.Heading1},
 	{label: "标题 2", kind: domain.NoteBlockHeading, level: 2, icon: icons.Heading2},
 	{label: "标题 3", kind: domain.NoteBlockHeading, level: 3, icon: icons.Heading3},

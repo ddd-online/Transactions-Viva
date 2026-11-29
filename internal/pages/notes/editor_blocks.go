@@ -71,7 +71,7 @@ type resizeState struct {
 // words writes them in blockMenuItems, which has the block. The chords are the
 // same ones the "/" menu shows, so a heading is one chord away from either menu.
 var gripCommands = []bodyCommand{
-	{label: "转为正文", kind: domain.NoteBlockText, icon: icons.Pilcrow,
+	{label: "转为正文", kind: domain.NoteBlockText, icon: icons.Type,
 		modifiers: ui.Primary | ui.Alt, key: "0"},
 	{label: "转为标题 1", kind: domain.NoteBlockHeading, level: 1, icon: icons.Heading1,
 		modifiers: ui.Primary | ui.Alt, key: "1"},
