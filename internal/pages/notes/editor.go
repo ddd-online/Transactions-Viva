@@ -223,6 +223,7 @@ func (m *Model) bodyView(c ui.C) {
 	m.codeLanguageMenu(c, body)
 	m.linkBar(c)
 	m.linkPopup(c)
+	m.settleLinkEditor()
 }
 
 // headingStep is the type of one heading level: its size and weight, and the
@@ -1140,6 +1141,14 @@ func (m *Model) bodyPointer(event gfx.PointerEvent) gfx.EventResult {
 		}
 	}
 	if event.Kind == gfx.PointerDown && event.Button == gfx.PointerButtonSecondary {
+		// A link's menu hangs from the press, like a context menu: the words under
+		// it are the link edited, and the note's caret stays where it was.
+		if hit, ok := m.linkHitAt(event.Target); ok {
+			m.closeSlash()
+			m.blockMenu.open = false
+			m.openLinkEditor(hit.block, hit.link, gfx.Point{X: event.X, Y: event.Y})
+			return gfx.EventResult{Handled: true, Repaint: true}
+		}
 		// A picture's menu hangs from the press: the block under it is the picture
 		// commanded, and the note's caret stays where it was. The other menus close
 		// first, so only one is on screen.

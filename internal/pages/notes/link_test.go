@@ -27,10 +27,30 @@ func linkNote(t *testing.T) (*app.Driver, *Model, *fakeRepository) {
 	return driver, model, fake
 }
 
+// rightClickLink opens a link's menu the way a person does: a secondary press on
+// its words.
+func rightClickLink(t *testing.T, driver *app.Driver, model *Model) {
+	t.Helper()
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if len(model.linkHits) == 0 {
+		t.Fatal("no link painted to right-click")
+	}
+	hit := model.linkHits[0]
+	if err := driver.ClickButton(hit.rect.X+2, hit.rect.Y+hit.rect.Height/2, gfx.PointerButtonSecondary); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestNotesLinkCreateAndOpen: the band's 链接 key marks the selection as a link
-// at once, without a dialog, with its own words as the address; the selection
-// stays on it, so the key becomes 编辑链接 and a press there opens the editor. A
-// click on the link hands its address to the browser.
+// at once, without a dialog, with its own words as the address. Over a link
+// there is nothing to make, so the key is disabled; a right-click on the words
+// opens the menu, whose fields take effect as it goes away, and a click on the
+// link hands its address to the browser.
 func TestNotesLinkCreateAndOpen(t *testing.T) {
 	driver, model, fake := linkNote(t)
 	// "这一段" is bytes 3..12 of 看这一段文字里的链接.
@@ -44,7 +64,7 @@ func TestNotesLinkCreateAndOpen(t *testing.T) {
 		t.Fatalf("links = %+v, want one link over the selection, its words as the address", links)
 	}
 	if model.linkEditor.open {
-		t.Fatal("marking a link should not open the editor")
+		t.Fatal("marking a link should not open the menu")
 	}
 	selection := model.draft.document.editor.Selection()
 	if got := model.draft.document.editor.ByteOffset(selection.Start); got != 3 {
@@ -53,13 +73,17 @@ func TestNotesLinkCreateAndOpen(t *testing.T) {
 	if err := driver.Paint(); err != nil {
 		t.Fatal(err)
 	}
-	if !hasControl(driver, "编辑链接") {
-		t.Fatal("the selection stays on the link, so the key becomes 编辑链接")
+	if model.canMakeLink() {
+		t.Fatal("a selection that is a link has nothing to make")
 	}
-	click(t, driver, "编辑链接")
-	advance(t, driver)
+	for _, hit := range driver.Snapshot().Hits {
+		if hit.Label == "链接" && !hit.IsLabel && !hit.Disabled {
+			t.Fatal("the 链接 key should be disabled over a link")
+		}
+	}
+	rightClickLink(t, driver, model)
 	if !model.linkEditor.open {
-		t.Fatal("编辑链接 should open the editor")
+		t.Fatal("a right-click on a link should open its menu")
 	}
 	if got := model.linkEditor.anchor.Text(); got != "这一段" {
 		t.Fatalf("anchor = %q, want the link's words", got)
@@ -68,10 +92,15 @@ func TestNotesLinkCreateAndOpen(t *testing.T) {
 		t.Fatalf("address = %q, want the default the link was made with", got)
 	}
 	model.linkEditor.target.SetText("https://example.com")
-	clickLast(t, driver, "确定")
+	if err := driver.Key(gfx.KeyEscape, 0); err != nil {
+		t.Fatal(err)
+	}
 	advance(t, driver)
+	if model.linkEditor.open {
+		t.Fatal("Escape should close the menu")
+	}
 	if links := model.draft.document.blocks[0].Links; len(links) != 1 || links[0].Target != "https://example.com" {
-		t.Fatalf("links after the edit = %+v", links)
+		t.Fatalf("the menu did not apply as it closed: %+v", links)
 	}
 	if err := driver.Paint(); err != nil {
 		t.Fatal(err)
@@ -88,26 +117,19 @@ func TestNotesLinkCreateAndOpen(t *testing.T) {
 	}
 }
 
-// TestNotesLinkEditsAndConvert: the popup edits the link's words and address,
-// 转换为文本 keeps the words, and 删除 takes them.
+// TestNotesLinkEditsAndConvert: the right-click menu edits the link's words and
+// address, 转换为文本 keeps the words, and 删除 takes them.
 func TestNotesLinkEditsAndConvert(t *testing.T) {
 	driver, model, _ := linkNote(t)
 	model.draft.document.setLink(0, 3, 12, "https://example.com")
-	model.draft.document.selectRange(3, 12)
-	if err := driver.Paint(); err != nil {
-		t.Fatal(err)
-	}
-	// A selection inside the link turns the bar's key into 编辑链接.
-	if !hasControl(driver, "编辑链接") {
-		t.Fatal("the floating bar should offer 编辑链接 over a link")
-	}
-	click(t, driver, "编辑链接")
-	advance(t, driver)
+	rightClickLink(t, driver, model)
 	if model.linkEditor.link != 0 {
-		t.Fatalf("the popup edits link %d, want 0", model.linkEditor.link)
+		t.Fatalf("the menu edits link %d, want 0", model.linkEditor.link)
 	}
 	model.linkEditor.anchor.SetText("那一段")
-	clickLast(t, driver, "确定")
+	if err := driver.Key(gfx.KeyEscape, 0); err != nil {
+		t.Fatal(err)
+	}
 	advance(t, driver)
 	block := model.draft.document.blocks[0]
 	if block.Text != "看那一段文字里的链接" {
@@ -117,9 +139,7 @@ func TestNotesLinkEditsAndConvert(t *testing.T) {
 		block.Links[0].Target != "https://example.com" {
 		t.Fatalf("links after the anchor edit = %+v", block.Links)
 	}
-	// 转换为文本 keeps the words and drops the link.
-	click(t, driver, "编辑链接")
-	advance(t, driver)
+	rightClickLink(t, driver, model)
 	clickLast(t, driver, "转换为文本")
 	advance(t, driver)
 	block = model.draft.document.blocks[0]
@@ -279,42 +299,40 @@ func TestNotesLinkSavesWithTheBlock(t *testing.T) {
 	}
 }
 
-// TestNotesLinkPopupDismisses: Escape and a press outside close the popup without
-// touching the link.
+// TestNotesLinkPopupDismisses: Escape and a press outside close the menu, and
+// both take the fields with them.
 func TestNotesLinkPopupDismisses(t *testing.T) {
 	driver, model, _ := linkNote(t)
 	model.draft.document.setLink(0, 3, 12, "https://example.com")
-	model.draft.document.selectRange(3, 12)
-	if err := driver.Paint(); err != nil {
-		t.Fatal(err)
-	}
-	click(t, driver, "编辑链接")
-	advance(t, driver)
+	rightClickLink(t, driver, model)
 	if !model.linkEditor.open {
-		t.Fatal("the bar's 编辑链接 key should open the popup")
+		t.Fatal("a right-click should open the menu")
 	}
 	if err := driver.Key(gfx.KeyEscape, 0); err != nil {
 		t.Fatal(err)
 	}
 	advance(t, driver)
 	if model.linkEditor.open {
-		t.Fatal("Escape should close the popup")
+		t.Fatal("Escape should close the menu")
 	}
-	if links := model.draft.document.blocks[0].Links; len(links) != 1 {
-		t.Fatalf("Escape changed the links: %+v", links)
+	if links := model.draft.document.blocks[0].Links; len(links) != 1 || links[0].Target != "https://example.com" {
+		t.Fatalf("Escape changed the link: %+v", links)
 	}
-	click(t, driver, "编辑链接")
-	advance(t, driver)
+	rightClickLink(t, driver, model)
 	if !model.linkEditor.open {
-		t.Fatal("the popup should reopen")
+		t.Fatal("the menu should reopen")
 	}
-	// A press on the note's own body, away from the panel, dismisses it.
+	model.linkEditor.target.SetText("https://second.example")
+	// A press on the note, away from the panel, closes it.
 	if err := driver.Click(600, 500); err != nil {
 		t.Fatal(err)
 	}
 	advance(t, driver)
 	if model.linkEditor.open {
-		t.Fatal("a press outside should close the popup")
+		t.Fatal("a press outside should close the menu")
+	}
+	if links := model.draft.document.blocks[0].Links; len(links) != 1 || links[0].Target != "https://second.example" {
+		t.Fatalf("a press outside should apply the fields: %+v", links)
 	}
 }
 

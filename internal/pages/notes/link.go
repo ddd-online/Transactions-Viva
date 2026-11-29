@@ -34,16 +34,20 @@ const (
 	partLinkBase = 4000
 )
 
-// linkEditorState is the 链接 popup: whether it is open, the block and link it
-// edits (link < 0 while the link is new), the block range it applies to, and the
-// two fields it edits.
+// linkEditorState is the link's menu: whether it is open, the link it edits, the
+// point a right-click opened it at, and the two fields. The fields are drafts —
+// the link takes them when the menu goes away.
 type linkEditorState struct {
-	open  bool
+	open bool
+	// wasOpen remembers the paint before, so a close can tell it apart from the
+	// menu never having been open.
+	wasOpen bool
+	// skip keeps a close from writing the drafts over a change an action made.
+	skip  bool
 	block int
 	link  int
-	start int
-	end   int
-
+	// at is where the press opened the menu; the panel hangs from it.
+	at     gfx.Point
 	target ui.Field // 链接：the address
 	anchor ui.Field // 锚文本：the words the link covers
 }
@@ -123,25 +127,28 @@ func (m *Model) linkAtSelection() (block, link int, ok bool) {
 	return m.draft.document.linkBetween(from+start, from+end)
 }
 
-// canLinkSelection reports whether the 链接 key has work to do: a non-empty
-// selection in one block that can hold a link.
-func (m *Model) canLinkSelection() bool {
-	_, _, _, ok := m.selectionSpan()
-	return ok
+// canMakeLink reports whether the 链接 key has work to do: a non-empty selection
+// in one block that can hold a link, which is not a link already — editing a link
+// is a right-click on its words.
+func (m *Model) canMakeLink() bool {
+	if _, _, _, ok := m.selectionSpan(); !ok {
+		return false
+	}
+	_, _, inside := m.linkAtSelection()
+	return !inside
 }
 
 // linkCommand is the 链接 key on the band and on the floating bar. A selection
-// that is not a link yet becomes one at once: its own words are the address
-// until it is pointed somewhere, so marking a link is one press and opens no
-// dialog. The selection stays on the new link, which turns the key into
-// 编辑链接. A selection inside a link opens the editor for it.
+// becomes a link at once: its own words are the address until it is pointed
+// somewhere, so marking a link is one press and opens no dialog. The selection
+// stays on the new link. A selection that already is a link has nothing to make:
+// editing it is a right-click on its words.
 func (m *Model) linkCommand() {
 	block, start, end, ok := m.selectionSpan()
 	if !ok {
 		return
 	}
 	if _, _, inside := m.linkAtSelection(); inside {
-		m.openLinkEditor()
 		return
 	}
 	target := m.draft.document.blocks[block].Text[start:end]
@@ -155,48 +162,83 @@ func (m *Model) linkCommand() {
 	m.edited()
 }
 
-// openLinkEditor opens the popup for the link the selection sits in: the two
-// fields and the actions that edit or drop it.
-func (m *Model) openLinkEditor() {
-	block, link, ok := m.linkAtSelection()
-	if !ok {
+// openLinkEditor opens the link's menu at a point, the way a right-click on its
+// words does: the fields hold the link as it is now and the panel hangs from the
+// press.
+func (m *Model) openLinkEditor(block, link int, at gfx.Point) {
+	if block < 0 || block >= len(m.draft.document.blocks) {
 		return
 	}
+	if m.linkEditor.open {
+		// Another link's menu is open: its drafts take effect before this one
+		// replaces it.
+		m.applyLinkEditor()
+		m.linkEditor.open = false
+	}
 	one := m.draft.document.blocks[block]
+	if link < 0 || link >= len(one.Links) {
+		return
+	}
 	linkRange := one.Links[link]
-	m.linkEditor = linkEditorState{open: true, block: block, link: link, start: linkRange.Start, end: linkRange.End}
+	m.linkEditor = linkEditorState{open: true, block: block, link: link, at: at, wasOpen: true}
 	m.linkEditor.anchor.SetText(one.Text[linkRange.Start:linkRange.End])
 	m.linkEditor.target.SetText(linkRange.Target)
 }
 
-// closeLinkEditor closes the popup and gives the keyboard back to the note.
-func (m *Model) closeLinkEditor() {
-	m.linkEditor.open = false
-	m.focusBody = true
+// settleLinkEditor applies the menu's drafts when it closes: an outside press,
+// Escape or another menu takes the panel away, and the link takes what the fields
+// held. A change an action already made set skip, so its result stands.
+func (m *Model) settleLinkEditor() {
+	editor := &m.linkEditor
+	if editor.open {
+		editor.wasOpen = true
+		return
+	}
+	if !editor.wasOpen {
+		return
+	}
+	skip := editor.skip
+	editor.wasOpen, editor.skip = false, false
+	if !skip {
+		m.applyLinkEditor()
+	}
+	editor.block, editor.link = -1, -1
 }
 
-// commitLinkEditor writes what the popup holds. An empty anchor is refused (the
-// 确定 key is disabled for it); the address may be empty until it is filled in.
-func (m *Model) commitLinkEditor() {
+// applyLinkEditor writes the fields onto the link. An anchor of blanks leaves the
+// link exactly as it was: an emptied field is not how a link is dropped (剪切,
+// 删除 and 转换为文本 are).
+func (m *Model) applyLinkEditor() {
 	editor := &m.linkEditor
+	if editor.block < 0 || editor.block >= len(m.draft.document.blocks) {
+		return
+	}
+	one := m.draft.document.blocks[editor.block]
+	if editor.link < 0 || editor.link >= len(one.Links) {
+		return
+	}
 	anchor := editor.anchor.Text()
 	if strings.TrimSpace(anchor) == "" {
 		return
 	}
 	target := strings.TrimSpace(editor.target.Text())
-	if editor.link < 0 || editor.block < 0 || editor.block >= len(m.draft.document.blocks) {
-		m.closeLinkEditor()
+	current := one.Links[editor.link]
+	if target == current.Target && anchor == one.Text[current.Start:current.End] {
 		return
 	}
 	m.draft.step()
 	m.draft.document.setLinkTarget(editor.block, editor.link, target)
 	m.draft.document.setLinkAnchor(editor.block, editor.link, anchor)
-	m.afterLinkChange()
+	m.bodyLayout = bodyLayout{}
+	m.focusBody = true
+	m.edited()
 }
 
-// afterLinkChange closes the popup and marks the note edited.
+// afterLinkChange closes the menu after an action already changed the document:
+// the drafts must not be written over that change.
 func (m *Model) afterLinkChange() {
 	m.linkEditor.open = false
+	m.linkEditor.skip = true
 	m.focusBody = true
 	m.bodyLayout = bodyLayout{}
 	m.edited()
@@ -227,7 +269,7 @@ func (m *Model) linkCut() {
 func (m *Model) linkDelete() {
 	editor := &m.linkEditor
 	if editor.link < 0 {
-		m.closeLinkEditor()
+		m.linkEditor.open = false
 		return
 	}
 	m.draft.step()
@@ -239,7 +281,7 @@ func (m *Model) linkDelete() {
 func (m *Model) linkToText() {
 	editor := &m.linkEditor
 	if editor.link < 0 {
-		m.closeLinkEditor()
+		m.linkEditor.open = false
 		return
 	}
 	m.draft.step()
@@ -277,19 +319,21 @@ func (m *Model) openLinkAt(block, link int) {
 }
 
 // linkBar is the floating bar over a selection: one key that makes the selection
-// a link, or edits the link it already is. The bar itself is the shared floating
-// toolbar; the page only says where the selection is.
+// a link. The bar itself is the shared floating toolbar; the page only says where
+// the selection is. Over a link there is nothing to make, so the bar is gone and
+// the link is edited by a right-click; while the menu is open the bar's surface
+// stays declared and empty.
 func (m *Model) linkBar(c ui.C) {
+	show := m.canMakeLink()
+	if !show && !m.linkEditor.open {
+		return
+	}
 	anchor, ok := m.selectionAnchor()
 	if !ok {
 		return
 	}
-	label := "链接"
-	if _, _, inside := m.linkAtSelection(); inside {
-		label = "编辑链接"
-	}
-	floatingbar.Show(c, floatingbar.Spec{Anchor: anchor, Viewport: m.bodyPane, Visible: !m.linkEditor.open},
-		[]floatingbar.Item{{Label: label, Icon: icons.Link, Size: linkMarkSize, Action: m.linkCommand}})
+	floatingbar.Show(c, floatingbar.Spec{Anchor: anchor, Viewport: m.bodyPane, Visible: show && !m.linkEditor.open},
+		[]floatingbar.Item{{Label: "链接", Icon: icons.Link, Size: linkMarkSize, Action: m.linkCommand}})
 }
 
 // selectionAnchor is the selection's box in window pixels: from the first line's
@@ -307,14 +351,14 @@ func (m *Model) selectionAnchor() (gfx.Rect, bool) {
 	return gfx.Rect{X: left, Y: start.Y, Width: max(1, right-left), Height: max(1, end.Y-start.Y)}, true
 }
 
-// linkPopupAnchorRect is where the editing popup hangs from: just under the
-// selection's last line, at its left edge.
+// linkPopupAnchorRect is where the menu hangs from: the point of the press that
+// opened it, like a context menu.
 func (m *Model) linkPopupAnchorRect() gfx.Rect {
-	start, end, ok := m.selectionPoints()
-	if !ok {
+	at := m.linkEditor.at
+	if at.X == 0 && at.Y == 0 {
 		return gfx.Rect{X: m.bodyPane.X + 16, Y: m.bodyPane.Y + 16, Width: 1, Height: 1}
 	}
-	return gfx.Rect{X: max(start.X, m.bodyPane.X+8), Y: end.Y, Width: 1, Height: 1}
+	return gfx.Rect{X: at.X, Y: at.Y, Width: 1, Height: 1}
 }
 
 // selectionPoints is the selection's first and last painted point, in window
@@ -384,19 +428,6 @@ func (m *Model) linkEditorBody(c ui.C) {
 			m.linkEditorAction(c, "删除", m.linkDelete, true)
 			m.linkEditorAction(c, "转换为文本", m.linkToText, false)
 		})
-		ui.Divider(c)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, "取消").Ghost().Clicked() {
-				m.closeLinkEditor()
-			}
-			confirm := ui.Button(c, "确定")
-			if strings.TrimSpace(editor.anchor.Text()) == "" {
-				confirm = confirm.Disabled(true)
-			}
-			if confirm.Clicked() {
-				m.commitLinkEditor()
-			}
-		})
 	})
 }
 
@@ -418,11 +449,8 @@ func (m *Model) linkEditorAction(c ui.C, label string, action func(), destructiv
 // disabled until the caret holds a selection one block can link.
 func (m *Model) linkButton(c ui.C) {
 	theme := c.Theme()
-	enabled := m.canLinkSelection()
-	label := "链接"
-	if _, _, inside := m.linkAtSelection(); inside {
-		label = "编辑链接"
-	}
+	enabled := m.canMakeLink()
+	const label = "链接"
 	button := ui.ButtonBase(c, label).Size(bandControlHeight, bandControlHeight).
 		Radius(theme.Metrics.RadiusControl).
 		Hover(ui.Look{}.Background(state.Hover(*theme))).
