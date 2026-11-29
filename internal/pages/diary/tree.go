@@ -206,6 +206,17 @@ const (
 	rowTailWidth float32 = 24
 )
 
+// rowOf finds the visible row of one kind that carries a date key, so the tree
+// can be sent to the day, month or year the editor is on.
+func (m *Model) rowOf(kind rowKind, key string) (int, bool) {
+	for index := range m.rows {
+		if m.rows[index].kind == kind && m.rows[index].key == key {
+			return index, true
+		}
+	}
+	return 0, false
+}
+
 // rebuildRows flattens the dates into the visible rows: years newest first,
 // months newest first inside a year, days newest first inside a month, with a
 // branch's children only while it is expanded.

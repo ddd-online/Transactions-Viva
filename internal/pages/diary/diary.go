@@ -374,6 +374,34 @@ func (m *Model) expandAllButton(c ui.C) {
 	components.IconKey(c, label, icon, m.toggleExpandAll)
 }
 
+// locateButton is the tree header's other command: it brings the day the editor
+// shows back into sight. A long diary scrolls the open day out of the tree, and
+// 收起全部 can close its branch, so this key is the way back without hunting
+// through the years.
+func (m *Model) locateButton(c ui.C) {
+	components.IconKey(c, "定位到当前日记", icons.Crosshair, m.locateCurrent)
+}
+
+// locateCurrent opens the branch the open day lives in and scrolls the tree to
+// it. A day without an entry yet has no row of its own, so it locates the month
+// that would hold it, then the year; the key is only offered when the book has
+// entries, so there is always somewhere to land.
+func (m *Model) locateCurrent() {
+	m.openAround(m.selected)
+	m.rebuildRows()
+	if index, ok := m.rowOf(rowDay, m.selected); ok {
+		m.tree.ScrollIntoView(index)
+		return
+	}
+	if index, ok := m.rowOf(rowMonth, domain.DiaryMonthKey(m.selected)); ok {
+		m.tree.ScrollIntoView(index)
+		return
+	}
+	if index, ok := m.rowOf(rowYear, domain.DiaryYearKey(m.selected)); ok {
+		m.tree.ScrollIntoView(index)
+	}
+}
+
 // rail is the date tree column: its own header with the count, the command that
 // opens or closes every branch, then the tree.
 func (m *Model) rail(c ui.C) {
@@ -384,8 +412,10 @@ func (m *Model) rail(c ui.C) {
 			ui.Spacer(c)
 			// A diary with a year of entries is a long way down when every month has
 			// to be opened by hand, so the tree carries the notes tree's one command.
-			// A tree with nothing in it has nothing to open, so it keeps no key.
+			// A tree with nothing in it has nothing to open, so it keeps no key; the
+			// same rule hides the key that finds the open day again.
 			if len(m.dates) > 0 {
+				m.locateButton(c)
 				m.expandAllButton(c)
 			}
 		})

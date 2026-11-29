@@ -325,6 +325,30 @@ var Copy = gfx.Icon{
 	},
 }
 
+// crosshair is a compiled vector icon.
+var Crosshair = gfx.Icon{
+	ViewBox: 24.0,
+	Stroke:  2.0,
+	Cap:     gfx.CapRound,
+	Join:    gfx.JoinRound,
+	Commands: []gfx.PathCommand{
+		gfx.MoveTo(22.0, 12.0),
+		gfx.CubicTo(22.0, 17.5228, 17.5228, 22.0, 12.0, 22.0),
+		gfx.CubicTo(6.47715, 22.0, 2.0, 17.5228, 2.0, 12.0),
+		gfx.CubicTo(2.0, 6.47715, 6.47715, 2.0, 12.0, 2.0),
+		gfx.CubicTo(17.5228, 2.0, 22.0, 6.47715, 22.0, 12.0),
+		gfx.ClosePath(),
+		gfx.MoveTo(22.0, 12.0),
+		gfx.LineTo(18.0, 12.0),
+		gfx.MoveTo(6.0, 12.0),
+		gfx.LineTo(2.0, 12.0),
+		gfx.MoveTo(12.0, 6.0),
+		gfx.LineTo(12.0, 2.0),
+		gfx.MoveTo(12.0, 22.0),
+		gfx.LineTo(12.0, 18.0),
+	},
+}
+
 // diary is a compiled vector icon.
 var Diary = gfx.Icon{
 	ViewBox: 24.0,
