@@ -27,9 +27,10 @@ func linkNote(t *testing.T) (*app.Driver, *Model, *fakeRepository) {
 	return driver, model, fake
 }
 
-// TestNotesLinkCreateAndOpen: a selection in the band's 链接 key opens the popup
-// with the words as the default address, 确定 makes the link, and a click on its
-// words hands the address to the browser.
+// TestNotesLinkCreateAndOpen: the band's 链接 key marks the selection as a link
+// at once, without a dialog, with its own words as the address; the selection
+// stays on it, so the key becomes 编辑链接 and a press there opens the editor. A
+// click on the link hands its address to the browser.
 func TestNotesLinkCreateAndOpen(t *testing.T) {
 	driver, model, fake := linkNote(t)
 	// "这一段" is bytes 3..12 of 看这一段文字里的链接.
@@ -38,29 +39,39 @@ func TestNotesLinkCreateAndOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	click(t, driver, "链接")
+	links := model.draft.document.blocks[0].Links
+	if len(links) != 1 || links[0].Start != 3 || links[0].End != 12 || links[0].Target != "这一段" {
+		t.Fatalf("links = %+v, want one link over the selection, its words as the address", links)
+	}
+	if model.linkEditor.open {
+		t.Fatal("marking a link should not open the editor")
+	}
+	selection := model.draft.document.editor.Selection()
+	if got := model.draft.document.editor.ByteOffset(selection.Start); got != 3 {
+		t.Fatalf("the selection starts at byte %d, want the link at 3", got)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if !hasControl(driver, "编辑链接") {
+		t.Fatal("the selection stays on the link, so the key becomes 编辑链接")
+	}
+	click(t, driver, "编辑链接")
 	advance(t, driver)
 	if !model.linkEditor.open {
-		t.Fatal("the 链接 key should open the popup")
+		t.Fatal("编辑链接 should open the editor")
 	}
 	if got := model.linkEditor.anchor.Text(); got != "这一段" {
-		t.Fatalf("anchor = %q, want the selection", got)
+		t.Fatalf("anchor = %q, want the link's words", got)
 	}
 	if got := model.linkEditor.target.Text(); got != "这一段" {
-		t.Fatalf("address default = %q, want the selection", got)
+		t.Fatalf("address = %q, want the default the link was made with", got)
 	}
 	model.linkEditor.target.SetText("https://example.com")
 	clickLast(t, driver, "确定")
 	advance(t, driver)
-	links := model.draft.document.blocks[0].Links
-	if len(links) != 1 || links[0].Start != 3 || links[0].End != 12 || links[0].Target != "https://example.com" {
-		t.Fatalf("links = %+v", links)
-	}
-	if model.linkEditor.open {
-		t.Fatal("确定 should close the popup")
-	}
-	selection := model.draft.document.editor.Selection()
-	if got := model.draft.document.editor.ByteOffset(selection.Start); got != 3 {
-		t.Fatalf("after 确定 the selection starts at byte %d, want the link at 3", got)
+	if links := model.draft.document.blocks[0].Links; len(links) != 1 || links[0].Target != "https://example.com" {
+		t.Fatalf("links after the edit = %+v", links)
 	}
 	if err := driver.Paint(); err != nil {
 		t.Fatal(err)

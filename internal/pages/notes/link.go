@@ -130,33 +130,43 @@ func (m *Model) canLinkSelection() bool {
 	return ok
 }
 
-// openLinkEditor opens the popup for the selection: a new link over it, or the
-// link it sits in. A new link's address starts as the selected words, as the
-// reference does; the address can be filled in or replaced afterwards.
-func (m *Model) openLinkEditor() {
+// linkCommand is the 链接 key on the band and on the floating bar. A selection
+// that is not a link yet becomes one at once: its own words are the address
+// until it is pointed somewhere, so marking a link is one press and opens no
+// dialog. The selection stays on the new link, which turns the key into
+// 编辑链接. A selection inside a link opens the editor for it.
+func (m *Model) linkCommand() {
 	block, start, end, ok := m.selectionSpan()
 	if !ok {
 		return
 	}
+	if _, _, inside := m.linkAtSelection(); inside {
+		m.openLinkEditor()
+		return
+	}
+	target := m.draft.document.blocks[block].Text[start:end]
+	m.draft.step()
+	if !m.draft.document.setLink(block, start, end, target) {
+		return
+	}
+	from := m.draft.document.blockStart(block)
+	m.draft.document.selectRange(from+start, from+end)
+	m.bodyLayout = bodyLayout{}
+	m.edited()
+}
+
+// openLinkEditor opens the popup for the link the selection sits in: the two
+// fields and the actions that edit or drop it.
+func (m *Model) openLinkEditor() {
+	block, link, ok := m.linkAtSelection()
+	if !ok {
+		return
+	}
 	one := m.draft.document.blocks[block]
-	text := one.Text[start:end]
-	link := -1
-	if block, index, inside := m.linkAtSelection(); inside {
-		link = index
-		one = m.draft.document.blocks[block]
-		linkRange := one.Links[index]
-		start, end = linkRange.Start, linkRange.End
-		text = one.Text[start:end]
-	}
-	m.linkEditor = linkEditorState{open: true, block: block, link: link, start: start, end: end}
-	m.linkEditor.anchor.SetText(text)
-	if link >= 0 {
-		m.linkEditor.target.SetText(one.Links[link].Target)
-	} else {
-		// The address defaults to the words themselves, so a link can be marked
-		// now and pointed somewhere later.
-		m.linkEditor.target.SetText(text)
-	}
+	linkRange := one.Links[link]
+	m.linkEditor = linkEditorState{open: true, block: block, link: link, start: linkRange.Start, end: linkRange.End}
+	m.linkEditor.anchor.SetText(one.Text[linkRange.Start:linkRange.End])
+	m.linkEditor.target.SetText(linkRange.Target)
 }
 
 // closeLinkEditor closes the popup and gives the keyboard back to the note.
@@ -174,19 +184,13 @@ func (m *Model) commitLinkEditor() {
 		return
 	}
 	target := strings.TrimSpace(editor.target.Text())
-	if editor.link >= 0 {
-		m.draft.step()
-		m.draft.document.setLinkTarget(editor.block, editor.link, target)
-		m.draft.document.setLinkAnchor(editor.block, editor.link, anchor)
-		m.afterLinkChange()
-		return
-	}
-	if !m.draft.document.setLink(editor.block, editor.start, editor.end, target) {
+	if editor.link < 0 || editor.block < 0 || editor.block >= len(m.draft.document.blocks) {
 		m.closeLinkEditor()
 		return
 	}
-	start := m.draft.document.blockStart(editor.block) + editor.start
-	m.draft.document.selectRange(start, start+len(anchor))
+	m.draft.step()
+	m.draft.document.setLinkTarget(editor.block, editor.link, target)
+	m.draft.document.setLinkAnchor(editor.block, editor.link, anchor)
 	m.afterLinkChange()
 }
 
@@ -285,7 +289,7 @@ func (m *Model) linkBar(c ui.C) {
 		label = "编辑链接"
 	}
 	floatingbar.Show(c, floatingbar.Spec{Anchor: anchor, Viewport: m.bodyPane, Visible: !m.linkEditor.open},
-		[]floatingbar.Item{{Label: label, Icon: icons.Link, Size: linkMarkSize, Action: m.openLinkEditor}})
+		[]floatingbar.Item{{Label: label, Icon: icons.Link, Size: linkMarkSize, Action: m.linkCommand}})
 }
 
 // selectionAnchor is the selection's box in window pixels: from the first line's
@@ -435,7 +439,7 @@ func (m *Model) linkButton(c ui.C) {
 		}
 	})
 	if button.Clicked() {
-		m.openLinkEditor()
+		m.linkCommand()
 	}
 }
 
