@@ -32,16 +32,20 @@ const (
 	// bandControlHeight is the box of the band's type keys, the 28px key the rail's
 	// header and the insert commands use.
 	bandControlHeight float32 = 28
-	// bandMarkSize is the mark inside a type key, and paragraphMarkSize the
-	// pilcrow's smaller ink.
-	bandMarkSize      float32 = 15
-	paragraphMarkSize float32 = 12
+	// bandMarkSize is the mark inside an icon key: the 16px the application's icon
+	// buttons use, so a picture, a code mark and the rest of the set read as one
+	// row.
+	bandMarkSize float32 = 16
+	// typeMarkSize is the pilcrow and the heading letters. They are text-shaped
+	// glyphs whose ink fills only two thirds of their box, so at 16 they read a
+	// size smaller than the marks beside them; at 18 their ink is as tall as a
+	// picture's frame.
+	typeMarkSize float32 = 18
 	// linkMarkSize is the link key's mark. The chain glyph fills its 24px box
-	// corner to corner, so at bandMarkSize its ink stands 14px square against the
-	// heading marks' 9px-tall letters, and it reads a size larger than the keys
-	// beside it. At 13 its ink is 12px square: the size of the picture key's frame,
-	// and one step over the text-shaped marks rather than a head above them.
-	linkMarkSize float32 = 13
+	// corner to corner, so at bandMarkSize its ink stands a size head above the
+	// keys beside it. At 14 its ink is 13px square: the picture key's frame, and
+	// one step over the text-shaped marks rather than a head above them.
+	linkMarkSize float32 = 14
 	// bandRuleHeight is the hairline between the type keys and the insert commands.
 	bandRuleHeight float32 = 24
 )
@@ -105,11 +109,7 @@ func (m *Model) blockCommands(c ui.C) {
 	locked := m.caretInCode()
 	ui.Row(c).Shrink(0).Gap(2).Items(ui.Center).FocusGroup(ui.FocusHorizontal).Children(func() {
 		for _, command := range bandCommands {
-			size := paragraphMarkSize
-			if command.kind == domain.NoteBlockHeading {
-				size = bandMarkSize
-			}
-			m.typeButton(c, command, size, locked)
+			m.typeButton(c, command, typeMarkSize, locked)
 		}
 	})
 }

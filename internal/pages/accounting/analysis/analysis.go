@@ -412,7 +412,7 @@ func (m *Model) chartDelete(row ui.ListRow, chart domain.Chart) {
 		Focus(ui.Look{}.Ring(2, theme.Ring)).
 		Tooltip("删除图表")
 	remove.Children(func() {
-		ui.Icon(row.C, icons.Trash2).Size(15, 15).Color(theme.MutedForeground)
+		ui.Icon(row.C, icons.Trash2).Size(16, 16).Color(theme.MutedForeground)
 	})
 	if remove.Clicked() {
 		m.askDelete(chart)

@@ -304,7 +304,7 @@ func (m *Model) linkBar(c ui.C) {
 		ui.Row(c).FillWidth().FillHeight().Radius(look.Radius).
 			Background(look.Fill).Border(1, look.Border).Shadow(look.Shadow).
 			Items(ui.Center).Children(func() {
-			components.IconKey(c, label, icons.Link, m.openLinkEditor)
+			components.IconKeySized(c, label, icons.Link, linkMarkSize, m.openLinkEditor)
 		})
 	})
 }

@@ -485,7 +485,7 @@ func (m *Model) rowDelete(row ui.ListRow, list *ui.ListState, key, label, toolti
 		Focus(ui.Look{}.Ring(2, theme.Ring)).
 		Tooltip(tooltip)
 	button.Children(func() {
-		ui.Icon(row.C, icons.Trash2).Size(15, 15).Color(theme.MutedForeground)
+		ui.Icon(row.C, icons.Trash2).Size(16, 16).Color(theme.MutedForeground)
 	})
 	if button.Clicked() {
 		remove()

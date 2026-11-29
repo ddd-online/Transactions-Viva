@@ -428,7 +428,7 @@ func (m *Model) cardDelete(c ui.C, event *domain.KeyEvent, title string, cardID 
 		Tooltip("删除事件").
 		Absolute().Top(6).Right(6)
 	remove.Children(func() {
-		ui.Icon(c, icons.Trash2).Size(13, 13)
+		ui.Icon(c, icons.Trash2).Size(16, 16)
 	})
 	if remove.Clicked() {
 		m.askDeleteEvent(event.Date, title)

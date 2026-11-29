@@ -17,13 +17,20 @@ import (
 
 // IconKey is one bare icon command: the 28px key a rail header or a toolbar puts
 // beside its title — the theme's control corner, the pointer wash, the keyboard ring,
-// a 15px mark and the command's name as its tooltip. action runs when the key is
+// a 16px mark and the command's name as its tooltip. action runs when the key is
 // clicked; the box comes back so a command that can be on can paint its own
 // background.
 //
 // The diary rail and the notes page both keep their commands this way, so the two
 // headers cannot drift apart.
 func IconKey(c ui.C, label string, icon gfx.Icon, action func()) ui.Box {
+	return IconKeySized(c, label, icon, 16, action)
+}
+
+// IconKeySized is IconKey with a mark of its own size: a glyph that fills its box
+// corner to corner reads a size larger than the rest of the set, so it takes one
+// step down.
+func IconKeySized(c ui.C, label string, icon gfx.Icon, size float32, action func()) ui.Box {
 	theme := c.Theme()
 	button := ui.ButtonBase(c, label).Size(28, 28).
 		Radius(theme.Metrics.RadiusControl).
@@ -32,7 +39,7 @@ func IconKey(c ui.C, label string, icon gfx.Icon, action func()) ui.Box {
 		Focus(ui.Look{}.Ring(2, theme.Ring)).
 		Tooltip(label)
 	button.Children(func() {
-		ui.Icon(c, icon).Size(15, 15)
+		ui.Icon(c, icon).Size(size, size)
 	})
 	if button.Clicked() {
 		action()

@@ -190,7 +190,7 @@ func (m *Model) rowTail(c ui.C, index int, one row) {
 		Focus(ui.Look{}.Ring(2, theme.Ring)).
 		Tooltip("删除日记")
 	button.Children(func() {
-		ui.Icon(c, icons.Trash2).Size(15, 15).Color(theme.MutedForeground)
+		ui.Icon(c, icons.Trash2).Size(16, 16).Color(theme.MutedForeground)
 	})
 	if button.Clicked() {
 		m.askDeleteDate(one.date)
