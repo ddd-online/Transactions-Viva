@@ -47,25 +47,35 @@ func (m *Model) editorBand(c ui.C) {
 	ui.Row(c).Height(layout.SectionHeaderHeight).FillWidth().PadX(layout.Inset).
 		Items(ui.Center).Children(func() {
 		m.railButton(c)
-		ui.Spacer(c).Width(8).Grow(0).Shrink(0)
-		m.linkButton(c)
-		// The link key acts on the selection while the rest insert a block, so one
-		// hairline always stands after it; with the type keys gone (a narrow
-		// editor) that hairline is what keeps it from reading as one of the
-		// insert keys.
-		ui.Divider(c).Height(bandRuleHeight).MarginX(4)
+		// The note's menu reserves its dropdown's width on the trailing edge, so
+		// the band mirrors it here and the centred commands land on the band's
+		// own centre instead of 80px left of it. A narrow band skips the mirror:
+		// the room it would take is the room the keys need.
 		if m.showBlockCommands() {
-			m.blockCommands(c)
-			ui.Divider(c).Height(bandRuleHeight).MarginX(4)
+			ui.Spacer(c).Width(noteInfoWidth - bandControlHeight).Grow(0).Shrink(0)
 		}
-		ui.Row(c).Gap(2).Shrink(0).Items(ui.Center).Children(func() {
-			m.iconButton(c, "插入代码块", icons.Code, m.insertCodeBlock)
-			m.iconButton(c, "插入图片", icons.Image, m.pickPicture)
-			m.iconButton(c, "插入分隔线", icons.Minus, m.insertDivider)
-			m.listButtons(c)
+		// The commands are the band's middle: the toggle keeps the leading edge
+		// and the note's menu the trailing one, so the centred group sits on the
+		// band's own centre.
+		ui.Row(c).Grow(1).Basis(0).MinWidth(0).Items(ui.Center).
+			Justify(ui.Center).Children(func() {
+			m.linkButton(c)
+			// The link key acts on the selection while the rest insert a block,
+			// so one hairline always stands after it; with the type keys gone (a
+			// narrow editor) that hairline is what keeps it from reading as one
+			// of the insert keys.
+			ui.Divider(c).Height(bandRuleHeight).MarginX(4)
+			if m.showBlockCommands() {
+				m.blockCommands(c)
+				ui.Divider(c).Height(bandRuleHeight).MarginX(4)
+			}
+			ui.Row(c).Gap(2).Shrink(0).Items(ui.Center).Children(func() {
+				m.iconButton(c, "插入代码块", icons.Code, m.insertCodeBlock)
+				m.iconButton(c, "插入图片", icons.Image, m.pickPicture)
+				m.iconButton(c, "插入分隔线", icons.Minus, m.insertDivider)
+				m.listButtons(c)
+			})
 		})
-		// The commands lead from the toggle while the menu keeps the far edge.
-		ui.Spacer(c)
 		m.noteInfoButton(c)
 	})
 }
