@@ -36,6 +36,12 @@ const (
 	// pilcrow's smaller ink.
 	bandMarkSize      float32 = 15
 	paragraphMarkSize float32 = 12
+	// linkMarkSize is the link key's mark. The chain glyph fills its 24px box
+	// corner to corner, so at bandMarkSize its ink stands 14px square against the
+	// heading marks' 9px-tall letters, and it reads a size larger than the keys
+	// beside it. At 13 its ink is 12px square: the size of the picture key's frame,
+	// and one step over the text-shaped marks rather than a head above them.
+	linkMarkSize float32 = 13
 	// bandRuleHeight is the hairline between the type keys and the insert commands.
 	bandRuleHeight float32 = 24
 )

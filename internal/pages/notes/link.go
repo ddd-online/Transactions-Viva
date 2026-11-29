@@ -453,7 +453,7 @@ func (m *Model) linkButton(c ui.C) {
 		// A key without work to do fades its mark the way the framework's own
 		// disabled controls do: the recipe dims what it paints itself, not a mark
 		// the page hands it.
-		icon := ui.Icon(c, icons.Link).Size(bandMarkSize, bandMarkSize)
+		icon := ui.Icon(c, icons.Link).Size(linkMarkSize, linkMarkSize)
 		if !enabled {
 			icon.Opacity(0.5)
 		}
