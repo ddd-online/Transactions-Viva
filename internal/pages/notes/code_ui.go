@@ -89,10 +89,6 @@ func (m *Model) paintCode(canvas *gfx.Canvas, theme *ui.Theme, rect gfx.Rect,
 		radius := theme.Metrics.RadiusControl
 		canvas.RoundedBorder(surface, radius, 1, theme.Border, theme.Muted)
 		m.paintCodeHead(canvas, theme, block, surface, width)
-		// The head's rule is inset like the head's text, so the surface reads as
-		// one card rather than a box split edge to edge.
-		ruleY := top + codeHeaderHeight
-		canvas.Fill(gfx.Rect{X: column + codePadX, Y: ruleY, Width: max(width-2*codePadX, 0), Height: codeRuleHeight}, theme.Border)
 		m.paintCodeRows(canvas, theme, block, surface, column, offsetY, width)
 	}
 }
@@ -167,15 +163,15 @@ func (m *Model) paintCodeRows(canvas *gfx.Canvas, theme *ui.Theme, block int,
 	scroll := m.codeScroll[block]
 	textX := column + codePadX - scroll
 	area := gfx.Rect{
-		X: column + 1, Y: surface.Y + codeHeaderHeight + codeRuleHeight,
-		Width: max(width-2, 0), Height: max(surface.Height-codeHeaderHeight-codeRuleHeight, 0),
+		X: column + 1, Y: surface.Y + codeHeaderHeight,
+		Width: max(width-2, 0), Height: max(surface.Height-codeHeaderHeight, 0),
 	}
 	canvas.Clip(area)
 	defer canvas.Unclip()
 	if text == "" && !m.draft.document.editor.CompositionActive() &&
 		m.draft.document.blocks[block].Kind == domain.NoteBlockCode {
 		placeholder := gfx.TextStyle{Size: codeFontSize, Weight: gfx.WeightRegular, Mono: true, Color: theme.MutedForeground}
-		canvas.Label("输入代码", gfx.Rect{X: textX, Y: surface.Y + codeHeaderHeight + codeRuleHeight + codePadY,
+		canvas.Label("输入代码", gfx.Rect{X: textX, Y: surface.Y + codeHeaderHeight + codePadY,
 			Width: max(width-2*codePadX, 0), Height: lineHeight(codeFontSize)}, placeholder)
 		return
 	}

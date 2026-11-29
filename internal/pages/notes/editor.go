@@ -54,8 +54,6 @@ const (
 	codeHeaderHeight float32 = 32
 	codePadX         float32 = 12
 	codePadY         float32 = 10
-	// codeRuleHeight is the hairline between the head and the code.
-	codeRuleHeight float32 = 1
 )
 
 // bodyRow is one painted row of one block.
@@ -310,7 +308,7 @@ func (m *Model) layoutBody(canvas *gfx.Canvas, width float32, theme *ui.Theme) {
 		if block.Kind == domain.NoteBlockCode {
 			text := m.draft.document.blockText(index)
 			lines := strings.Split(text, "\n")
-			codeTop := top + codeHeaderHeight + codeRuleHeight + codePadY
+			codeTop := top + codeHeaderHeight + codePadY
 			lineHeight := lineHeight(codeFontSize)
 			offset := 0
 			for lineIndex, line := range lines {
@@ -323,7 +321,7 @@ func (m *Model) layoutBody(canvas *gfx.Canvas, width float32, theme *ui.Theme) {
 					offset++
 				}
 			}
-			height := codeHeaderHeight + codeRuleHeight + 2*codePadY + float32(len(lines))*lineHeight
+			height := codeHeaderHeight + 2*codePadY + float32(len(lines))*lineHeight
 			layout.extent = append(layout.extent, blockExtent{
 				top: top, rowHeight: codeHeaderHeight, height: height,
 			})
