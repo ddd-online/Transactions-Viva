@@ -33,14 +33,9 @@ const (
 	// header and the insert commands use.
 	bandControlHeight float32 = 28
 	// bandMarkSize is the mark inside an icon key: the 16px the application's icon
-	// buttons use, so a picture, a code mark and the rest of the set read as one
-	// row.
+	// buttons and menu rows use, so the pilcrow, the heading letters and the rest
+	// of the row read as one set.
 	bandMarkSize float32 = 16
-	// typeMarkSize is the pilcrow and the heading letters. They are text-shaped
-	// glyphs whose ink fills only two thirds of their box, so at 16 they read a
-	// size smaller than the marks beside them; at 18 their ink is as tall as a
-	// picture's frame.
-	typeMarkSize float32 = 18
 	// linkMarkSize is the link key's mark. The chain glyph fills its 24px box
 	// corner to corner, so at bandMarkSize its ink stands a size head above the
 	// keys beside it. At 14 its ink is 13px square: the picture key's frame, and
@@ -109,7 +104,7 @@ func (m *Model) blockCommands(c ui.C) {
 	locked := m.caretInCode()
 	ui.Row(c).Shrink(0).Gap(2).Items(ui.Center).FocusGroup(ui.FocusHorizontal).Children(func() {
 		for _, command := range bandCommands {
-			m.typeButton(c, command, typeMarkSize, locked)
+			m.typeButton(c, command, bandMarkSize, locked)
 		}
 	})
 }
