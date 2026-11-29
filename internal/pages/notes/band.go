@@ -37,9 +37,9 @@ const (
 	// fit, so a narrow window slides the block commands off the band's centre line
 	// instead of cutting the folders a note lives in down to their first glyph.
 	pathMinWidth float32 = 200
-	// noteInfoWidth is the note-info dropdown's width: the three-character labels
-	// and a minute-precision timestamp fit on one line with room between them.
-	noteInfoWidth float32 = 236
+	// noteInfoWidth is the note-info dropdown's width: the three-character labels,
+	// a minute-precision timestamp and one short gap between them.
+	noteInfoWidth float32 = 188
 	// noteInfoRowHeight is one pair of label and time in that dropdown.
 	noteInfoRowHeight float32 = 34
 )
@@ -68,14 +68,21 @@ func (m *Model) editorBand(c ui.C) {
 // is metadata, so it carries no actions yet: two pairs of label and timestamp,
 // quiet enough to read without competing with the document.
 func (m *Model) noteInfoButton(c ui.C) {
-	button := m.iconButton(c, "笔记信息", icons.EllipsisVertical, func() {
-		m.noteMenu = !m.noteMenu
+	// A Menu opens from its anchor's start edge, and the trigger sits on the
+	// band's end edge. The anchor is the same width as the menu and ends on the
+	// trigger's right edge, so the panel's right edge lands there too instead of
+	// running past it to the window.
+	anchor := ui.Row(c).Width(noteInfoWidth).Shrink(0).Justify(ui.End).
+		Items(ui.Center).Children(func() {
+		button := m.iconButton(c, "笔记信息", icons.EllipsisVertical, func() {
+			m.noteMenu = !m.noteMenu
+		})
+		if m.noteMenu {
+			// The trigger reads as on while its menu is open, as 搜索笔记 does.
+			button.Background(state.Selected(*c.Theme()))
+		}
 	})
-	if m.noteMenu {
-		// The trigger reads as on while its menu is open, as 搜索笔记 does.
-		button.Background(state.Selected(*c.Theme()))
-	}
-	ui.Menu(c, button, &m.noteMenu, func(items *ui.MenuItems) {
+	ui.Menu(c, anchor, &m.noteMenu, func(items *ui.MenuItems) {
 		items.WidthRange(noteInfoWidth, noteInfoWidth)
 		node, ok := m.nodes[m.selected]
 		if !ok {
@@ -93,7 +100,7 @@ func noteInfoRow(items *ui.MenuItems, label string, at int64) {
 	items.ContentPage(noteInfoRowHeight, func(c ui.C, _ ui.Rect) {
 		// The menu's own padding is 4; another 4 puts the label on the same
 		// inset as a menu item's text, so the row reads as this menu's own.
-		ui.Row(c).FillWidth().FillHeight().PadX(4).Gap(12).Items(ui.Center).Children(func() {
+		ui.Row(c).FillWidth().FillHeight().PadX(4).Items(ui.Center).Children(func() {
 			typography.Caption(c, label).Shrink(0)
 			ui.Spacer(c)
 			ui.Text(c, noteInfoTime(at)).FontSize(typography.SizeBody).Mono().

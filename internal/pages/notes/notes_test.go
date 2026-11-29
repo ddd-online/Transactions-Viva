@@ -46,6 +46,16 @@ func TestNotesInfoMenuShowsCreatedAndUpdated(t *testing.T) {
 	node.CreatedAt, node.UpdatedAt = 1_700_000_000, 1_700_003_600
 	model.nodes[note.Node.ID] = node
 
+	trigger := gfx.ID{}
+	for _, hit := range driver.Snapshot().Hits {
+		if hit.Label == "笔记信息" {
+			trigger = hit.ID
+			break
+		}
+	}
+	if trigger.IsZero() {
+		t.Fatal("the band should hold the note menu's trigger")
+	}
 	click(t, driver, "笔记信息")
 	if !painted(driver, "创建于") || !painted(driver, "更新于") {
 		t.Fatal("the note menu should label its two timestamps")
@@ -62,6 +72,9 @@ func TestNotesInfoMenuShowsCreatedAndUpdated(t *testing.T) {
 	}
 	if painted(driver, "创建于") {
 		t.Fatal("Escape should close the note menu")
+	}
+	if focused := driver.Snapshot().Focused; focused != trigger {
+		t.Fatalf("Escape should return the focus to the trigger, not %v", focused)
 	}
 }
 
