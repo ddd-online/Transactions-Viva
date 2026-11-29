@@ -250,6 +250,12 @@ func (d *document) reorder(order []int) {
 func (d *document) applyText(event window.TextEvent) {
 	before := d.editor.String()
 	beforeSelection := d.editor.Selection()
+	if event.HasReplacement {
+		// Apply selects the replacement range before the event. An input method's
+		// replacement can start away from the current caret, so the caret's own
+		// selection is not where the edit happens.
+		beforeSelection = text.Range{Start: event.Replacement.Start, End: event.Replacement.End}
+	}
 	d.rebuildStarts()
 	oldBlocks, oldLines, oldStarts := d.blocks, d.lines, append([]int(nil), d.starts...)
 	event.Apply(d.editor)
@@ -259,6 +265,18 @@ func (d *document) applyText(event window.TextEvent) {
 		return
 	}
 	start, oldEnd, newEnd := eventSpan(before, after, beforeSelection, event)
+	if start > len(after) {
+		start = len(after)
+	}
+	if newEnd > len(after) {
+		newEnd = len(after)
+	}
+	if newEnd < start {
+		newEnd = start
+	}
+	if oldEnd > len(before) {
+		oldEnd = len(before)
+	}
 	startBlock := blockAt(oldStarts, start)
 	endBlock := blockAt(oldStarts, oldEnd)
 	prefix := oldLines[startBlock][:min(max(start-oldStarts[startBlock], 0), len(oldLines[startBlock]))]
@@ -312,10 +330,16 @@ func eventSpan(before, after string, selection text.Range, event window.TextEven
 	switch event.Kind {
 	case window.TextInsert, window.TextPaste:
 		newEnd = start + len(event.Text)
+		if newEnd > len(after) || start > len(after) || after[start:newEnd] != event.Text {
+			return changedSpan(before, after)
+		}
 	case window.TextCommandEvent:
 		switch event.Command {
 		case window.TextInsertNewline, window.TextInsertLineBreak:
 			newEnd = start + 1
+			if newEnd > len(after) || start > len(after) || after[start:newEnd] != "\n" {
+				return changedSpan(before, after)
+			}
 		case window.TextDeleteBackward:
 			if start == oldEnd {
 				start = prevRuneStart(before, start)

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/text"
 	"github.com/vivaui/viva/ui"
 	"github.com/vivaui/viva/window"
 
@@ -610,5 +611,22 @@ func TestDocumentLoadAddsTrailingTextAfterCode(t *testing.T) {
 	if len(d.blocks) != 2 || d.blocks[0].Kind != domain.NoteBlockCode ||
 		d.blocks[1].Kind != domain.NoteBlockText || d.editor.String() != "package main\n" {
 		t.Fatalf("loaded code-only note = %+v / %q", d.blocks, d.editor.String())
+	}
+}
+
+// TestDocumentReplacementAwayFromCaret: a native replacement can select a range
+// away from the caret. The edit span must use that range, not the stale caret.
+func TestDocumentReplacementAwayFromCaret(t *testing.T) {
+	d := newDocument()
+	d.load([]domain.NoteBlock{{Kind: domain.NoteBlockText, Text: "中文末尾"}})
+	end := len([]rune("中文末尾"))
+	d.editor.SetSelection(text.Range{Start: end, End: end})
+	d.applyText(window.TextEvent{
+		Kind: window.TextInsert, Text: "x",
+		HasReplacement: true,
+		Replacement:    window.TextRange{Start: 0, End: 1},
+	})
+	if len(d.blocks) != 1 || d.blocks[0].Text != "x文末尾" {
+		t.Fatalf("replacement = %+v", d.blocks)
 	}
 }
