@@ -533,3 +533,35 @@ func TestNotesCodeEmptyPlaceholder(t *testing.T) {
 		t.Fatal("an empty code block should show its placeholder")
 	}
 }
+
+// TestNotesBandTypeKeysDisabledInCode: the wide band still shows the prose keys,
+// but a code block cannot be turned back into prose through them.
+func TestNotesBandTypeKeysDisabledInCode(t *testing.T) {
+	driver, _, fake := newNotesPage(t)
+	createNote(t, driver)
+	if err := driver.Type("锁定"); err != nil {
+		t.Fatal(err)
+	}
+	advance(t, driver)
+	click(t, driver, "插入代码块")
+	if err := driver.Type("x"); err != nil {
+		t.Fatal(err)
+	}
+	advance(t, driver)
+	found := false
+	for _, hit := range driver.Snapshot().Hits {
+		if hit.Label == "标题 1" {
+			found = true
+			if !hit.Disabled {
+				t.Fatal("标题 1 should be disabled while the caret is in code")
+			}
+		}
+	}
+	if !found {
+		t.Fatal("the wide band should still show 标题 1")
+	}
+	note := noteByTitle(t, fake, "锁定")
+	if note.Blocks[0].Kind != domain.NoteBlockCode {
+		t.Fatalf("code block changed to %+v", note.Blocks)
+	}
+}

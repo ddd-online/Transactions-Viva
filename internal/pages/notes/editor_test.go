@@ -1076,3 +1076,30 @@ func bandPathShown(driver *app.Driver) bool {
 	}
 	return false
 }
+
+// TestNotesBandShowsBlockKeysWhenWide: the paragraph and heading keys return with
+// the path when the band has room, and act on the caret's block.
+func TestNotesBandShowsBlockKeysWhenWide(t *testing.T) {
+	driver, _, fake := newNotesPage(t)
+	createNote(t, driver)
+	if err := driver.Type("带键"); err != nil {
+		t.Fatal(err)
+	}
+	advance(t, driver)
+	if !hasControl(driver, "标题 1") || !hasControl(driver, "正文") {
+		t.Fatal("the wide band should paint the block type keys")
+	}
+	click(t, driver, "标题 1")
+	advance(t, driver)
+	note := noteByTitle(t, fake, "带键")
+	if len(note.Blocks) != 1 || note.Blocks[0].Kind != domain.NoteBlockHeading || note.Blocks[0].Level != 1 {
+		t.Fatalf("band key made %+v", note.Blocks)
+	}
+	if err := driver.Resize(689, 720); err != nil {
+		t.Fatal(err)
+	}
+	advance(t, driver)
+	if hasControl(driver, "标题 1") || hasControl(driver, "正文") {
+		t.Fatal("the narrow band should hide the block type keys")
+	}
+}

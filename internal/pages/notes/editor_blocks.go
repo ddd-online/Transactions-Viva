@@ -419,6 +419,11 @@ func (m *Model) applyBlockCommand(block int, item bodyCommand) {
 	m.focusBody = true
 	m.selectedImage = -1
 	current := m.draft.document.blocks[block]
+	if current.Kind == domain.NoteBlockCode && item.kind != domain.NoteBlockCode {
+		// A code block has no way back to prose; the band's disabled keys and the
+		// code menu's own rows both rely on this guard.
+		return
+	}
 	if current.Kind == item.kind && current.Level == item.level {
 		return
 	}

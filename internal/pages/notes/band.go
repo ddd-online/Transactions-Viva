@@ -27,6 +27,18 @@ const (
 	// pathMinWidth is the least editor width that keeps the breadcrumb. Below it
 	// the insert keys and the note menu are the band's only content.
 	pathMinWidth float32 = 680
+	// blockKeysMinWidth is the least editor width that also keeps the paragraph
+	// and heading keys. They need more room than the path alone.
+	blockKeysMinWidth float32 = 760
+	// bandControlHeight is the box of the band's type keys, the 28px key the rail's
+	// header and the insert commands use.
+	bandControlHeight float32 = 28
+	// bandMarkSize is the mark inside a type key, and paragraphMarkSize the
+	// pilcrow's smaller ink.
+	bandMarkSize      float32 = 15
+	paragraphMarkSize float32 = 12
+	// bandRuleHeight is the hairline between the type keys and the insert commands.
+	bandRuleHeight float32 = 24
 )
 
 // editorBand is the strip under the title: where the note lives, then the three
@@ -41,6 +53,10 @@ func (m *Model) editorBand(c ui.C) {
 				breadcrumb.Path(c, m.breadcrumbNames()).Grow(1)
 			})
 			ui.Spacer(c).Width(16).Shrink(0)
+		}
+		if m.showBlockCommands() {
+			m.blockCommands(c)
+			ui.Divider(c).Height(bandRuleHeight).MarginX(4)
 		}
 		ui.Row(c).Gap(2).Shrink(0).Items(ui.Center).Children(func() {
 			m.iconButton(c, "插入代码块", icons.Code, m.insertCodeBlock)
@@ -57,6 +73,80 @@ func (m *Model) editorBand(c ui.C) {
 // hides it when the measured width is below the floor.
 func (m *Model) showBreadcrumb() bool {
 	return m.bandWidth == 0 || m.bandWidth >= pathMinWidth
+}
+
+// showBlockCommands reports whether the paragraph and heading keys fit beside
+// the path and the insert commands.
+func (m *Model) showBlockCommands() bool {
+	return m.bandWidth == 0 || m.bandWidth >= blockKeysMinWidth
+}
+
+// bandCommands are the paragraph and heading kinds the band offers. The set stops
+// at H3; H4 and H5 stay in the grip and slash menus with all five levels.
+var bandCommands = []bodyCommand{
+	{label: "正文", kind: domain.NoteBlockText, icon: icons.Pilcrow},
+	{label: "标题 1", kind: domain.NoteBlockHeading, level: 1, icon: icons.Heading1},
+	{label: "标题 2", kind: domain.NoteBlockHeading, level: 2, icon: icons.Heading2},
+	{label: "标题 3", kind: domain.NoteBlockHeading, level: 3, icon: icons.Heading3},
+}
+
+// blockCommands is the band's type group: one focus stop whose arrows move
+// between the four kinds. A code block is not convertible to prose, so the keys
+// are disabled while the caret is in one.
+func (m *Model) blockCommands(c ui.C) {
+	locked := false
+	if index := m.caretBlock(); index >= 0 && index < len(m.draft.document.blocks) {
+		locked = m.draft.document.blocks[index].Kind == domain.NoteBlockCode
+	}
+	ui.Row(c).Shrink(0).Gap(2).Items(ui.Center).FocusGroup(ui.FocusHorizontal).Children(func() {
+		for _, command := range bandCommands {
+			size := paragraphMarkSize
+			if command.kind == domain.NoteBlockHeading {
+				size = bandMarkSize
+			}
+			m.typeButton(c, command, size, locked)
+		}
+	})
+}
+
+// typeButton is one kind in the band's set. It turns the caret's block into that
+// kind and wears the selected fill while the block already is that kind.
+func (m *Model) typeButton(c ui.C, command bodyCommand, size float32, disabled bool) {
+	theme := c.Theme()
+	active := false
+	if index := m.caretBlock(); index >= 0 {
+		block := m.draft.document.blocks[index]
+		active = block.Kind == command.kind &&
+			(command.kind != domain.NoteBlockHeading || block.Level == command.level)
+	}
+	button := ui.ButtonBase(c, command.label).Size(bandControlHeight, bandControlHeight).
+		Radius(theme.Metrics.RadiusControl).
+		Hover(ui.Look{}.Background(state.Hover(*theme))).
+		Pressed(ui.Look{}.Background(state.Pressed(*theme))).
+		Focus(ui.Look{}.Ring(2, theme.Ring)).
+		Tooltip(command.label).Shrink(0).Disabled(disabled)
+	if active && !disabled {
+		// The chosen kind keeps its wash under the pointer: the fill is a state, not
+		// a hover that can wash it away.
+		button = button.Background(theme.Accent).
+			Hover(ui.Look{}.Background(theme.Accent.Over(theme.Hover))).
+			Pressed(ui.Look{}.Background(theme.Accent.Over(state.Pressed(*theme))))
+	}
+	button.Children(func() {
+		ui.Icon(c, command.icon).Size(size, size)
+	})
+	if button.Clicked() {
+		m.setBlockType(command.kind, command.level)
+	}
+}
+
+// setBlockType turns the caret's block into a text block or heading level.
+func (m *Model) setBlockType(kind string, level int) {
+	index := m.caretBlock()
+	if index < 0 || index >= len(m.draft.document.blocks) {
+		return
+	}
+	m.applyBlockCommand(index, bodyCommand{kind: kind, level: level})
 }
 
 // breadcrumbNames is where the note lives: the folders that hold it from the
