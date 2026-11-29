@@ -45,6 +45,7 @@ func (d *document) load(blocks []domain.NoteBlock) {
 	d.editor = text.NewEditor(strings.Join(d.lines, "\n"))
 	d.editor.MoveTo(0, false)
 	d.rebuildStarts()
+	d.ensureTrailingCodeText()
 }
 
 // normalizeBlock keeps a block's stored shape: pictures and rules carry no text,
@@ -77,6 +78,7 @@ func (d *document) restore(_ string, blocks []domain.NoteBlock, selection text.R
 	d.editor = text.NewEditor(strings.Join(d.lines, "\n"))
 	d.editor.SetSelection(selection)
 	d.rebuildStarts()
+	d.ensureTrailingCodeText()
 }
 
 // relabel takes the blocks a save returned, keeping the editor text and
@@ -97,6 +99,7 @@ func (d *document) relabel(blocks []domain.NoteBlock) {
 	}
 	d.editor.MoveTo(d.bytesToRune(caret), false)
 	d.rebuildStarts()
+	d.ensureTrailingCodeText()
 }
 
 // sync recomputes block starts after the block list or its texts changed. The
@@ -128,6 +131,7 @@ func (d *document) insert(index int, block domain.NoteBlock) {
 	copy(d.lines[index+1:], d.lines[index:])
 	d.lines[index] = block.Text
 	d.rebuildEditor(caret)
+	d.ensureTrailingCodeText()
 }
 
 // remove drops one block and rebuilds the editor without its text.
@@ -139,6 +143,7 @@ func (d *document) remove(index int) {
 	d.blocks = append(d.blocks[:index], d.blocks[index+1:]...)
 	d.lines = append(d.lines[:index], d.lines[index+1:]...)
 	d.rebuildEditor(caret)
+	d.ensureTrailingCodeText()
 }
 
 // replace changes one block and its text in place.
@@ -152,6 +157,7 @@ func (d *document) replace(index int, block domain.NoteBlock) {
 	d.blocks[index] = block
 	d.lines[index] = block.Text
 	d.rebuildEditor(before + min(caret-before, len(block.Text)))
+	d.ensureTrailingCodeText()
 }
 
 // setKind changes one block's kind and heading level. Text stays where it is.
@@ -164,6 +170,7 @@ func (d *document) setKind(index int, kind string, level int) {
 	if kind != domain.NoteBlockCode {
 		d.blocks[index].Language = ""
 	}
+	d.ensureTrailingCodeText()
 }
 
 // commit copies each block's text into its stored row, as a save does.
@@ -211,6 +218,7 @@ func (d *document) deleteBlock(index int) {
 		d.lines = []string{""}
 	}
 	d.rebuildEditor(min(caret, len(strings.Join(d.lines, "\n"))))
+	d.ensureTrailingCodeText()
 }
 
 // reorder moves the blocks into the given order and rebuilds the text. An
@@ -232,6 +240,7 @@ func (d *document) reorder(order []int) {
 	caret := d.editor.ByteOffset(d.editor.Caret())
 	d.blocks, d.lines = blocks, lines
 	d.rebuildEditor(min(caret, len(strings.Join(d.lines, "\n"))))
+	d.ensureTrailingCodeText()
 }
 
 // applyText applies one text event and reconciles the block list with the text
@@ -282,6 +291,7 @@ func (d *document) applyText(event window.TextEvent) {
 	}
 	d.blocks, d.lines = blocks, lines
 	d.rebuildStarts()
+	d.ensureTrailingCodeText()
 	// The editor already holds the event's text. Rebuilding it only happens if
 	// the block walk could not account for the same value, which a bug in that
 	// walk would cause; keeping the guard makes such a bug a no-op instead of a
@@ -388,6 +398,7 @@ func (d *document) deleteDivider(index int) bool {
 		d.lines = []string{""}
 	}
 	d.rebuildEditor(min(caret, len(strings.Join(d.lines, "\n"))))
+	d.ensureTrailingCodeText()
 	return true
 }
 
@@ -434,6 +445,7 @@ func (d *document) insertCold(block domain.NoteBlock, trail bool) {
 	}
 	d.blocks, d.lines = blocks, lines
 	d.rebuildEditor(blockOffset(lines, follow))
+	d.ensureTrailingCodeText()
 }
 
 // insertCode puts a code block at the caret. An empty text block is replaced;
@@ -465,6 +477,7 @@ func (d *document) insertCode(language string) int {
 		d.lines = append(d.lines, "")
 	}
 	d.rebuildEditor(blockOffset(d.lines, at))
+	d.ensureTrailingCodeText()
 	return at
 }
 
@@ -474,6 +487,30 @@ func (d *document) setBlockLanguage(index int, language string) {
 		return
 	}
 	d.blocks[index].Language = domain.NoteLanguage(language)
+}
+
+// ensureTrailingCodeText keeps the editor's one visible invariant: a code block
+// at the end of the note always has an empty text block under it, so Down can
+// leave the code and writing can continue. Existing notes and undo snapshots may
+// predate that rule, so every structural path calls this before it returns.
+func (d *document) ensureTrailingCodeText() {
+	if len(d.blocks) == 0 || d.blocks[len(d.blocks)-1].Kind != domain.NoteBlockCode {
+		return
+	}
+	d.blocks = append(d.blocks, domain.NoteBlock{Kind: domain.NoteBlockText})
+	d.lines = append(d.lines, "")
+	value := strings.Join(d.lines, "\n")
+	if d.editor.String() != value {
+		selection := d.editor.Selection()
+		caret := d.editor.Caret()
+		d.editor = text.NewEditor(value)
+		if selection.Start != selection.End {
+			d.editor.SetSelection(selection)
+		} else {
+			d.editor.MoveTo(min(caret, utf8.RuneCountInString(value)), false)
+		}
+	}
+	d.rebuildStarts()
 }
 
 // appendBlockAtEnd adds or focuses the empty text block under the last block.

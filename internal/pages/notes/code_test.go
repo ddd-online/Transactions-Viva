@@ -286,7 +286,8 @@ func TestNotesCodeConvertsFromTextButNotBack(t *testing.T) {
 	click(t, driver, "转为代码块")
 	advance(t, driver)
 	note := noteByTitle(t, fake, "转代码")
-	if len(note.Blocks) != 1 || note.Blocks[0].Kind != domain.NoteBlockCode || note.Blocks[0].Text != "keep me" {
+	if len(note.Blocks) != 2 || note.Blocks[0].Kind != domain.NoteBlockCode ||
+		note.Blocks[0].Text != "keep me" || note.Blocks[1].Kind != domain.NoteBlockText {
 		t.Fatalf("converted block = %+v", note.Blocks)
 	}
 	hoverBlock(t, driver, "keep me")
@@ -323,9 +324,10 @@ func TestNotesCodeBackspaceAtStartKeepsNonEmptyCode(t *testing.T) {
 	}
 }
 
-// TestNotesCodeLastLineDownOpensText: Down from the last line of the last code
-// block creates the text line the writer continues in.
-func TestNotesCodeLastLineDownOpensText(t *testing.T) {
+// TestNotesCodeKeepsTrailingTextAtEnd: deleting the line under a code block
+// immediately restores an empty text block, so the code is never the last block
+// and Down always has somewhere to go.
+func TestNotesCodeKeepsTrailingTextAtEnd(t *testing.T) {
 	driver, model, fake := newNotesPage(t)
 	createNote(t, driver)
 	if err := driver.Type("末尾"); err != nil {
@@ -339,6 +341,9 @@ func TestNotesCodeLastLineDownOpensText(t *testing.T) {
 	advance(t, driver)
 	model.draft.step()
 	model.draft.document.deleteBlock(1)
+	if blocks := model.draft.document.blocks; len(blocks) != 2 || blocks[1].Kind != domain.NoteBlockText {
+		t.Fatalf("deleting the trailing line left %+v", blocks)
+	}
 	model.bodyLayout = bodyLayout{}
 	model.draft.document.moveTo(1, false)
 	model.edited()
@@ -428,7 +433,8 @@ func TestNotesCodeShortcut(t *testing.T) {
 	}
 	advance(t, driver)
 	note := noteByTitle(t, fake, "快捷键")
-	if len(note.Blocks) != 1 || note.Blocks[0].Kind != domain.NoteBlockCode || note.Blocks[0].Text != "x" {
+	if len(note.Blocks) != 2 || note.Blocks[0].Kind != domain.NoteBlockCode ||
+		note.Blocks[0].Text != "x" || note.Blocks[1].Kind != domain.NoteBlockText {
 		t.Fatalf("shortcut converted to %+v", note.Blocks)
 	}
 }
@@ -596,4 +602,13 @@ func TestNotesCompositionChangingLength(t *testing.T) {
 		t.Fatal(err)
 	}
 	advance(t, driver)
+}
+
+func TestDocumentLoadAddsTrailingTextAfterCode(t *testing.T) {
+	d := newDocument()
+	d.load([]domain.NoteBlock{{Kind: domain.NoteBlockCode, Language: domain.NoteLanguageGo, Text: "package main"}})
+	if len(d.blocks) != 2 || d.blocks[0].Kind != domain.NoteBlockCode ||
+		d.blocks[1].Kind != domain.NoteBlockText || d.editor.String() != "package main\n" {
+		t.Fatalf("loaded code-only note = %+v / %q", d.blocks, d.editor.String())
+	}
 }
