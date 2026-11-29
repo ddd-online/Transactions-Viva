@@ -1,7 +1,7 @@
 [app]
 name = "Transactions"
 id = "com.ddd-online.transactions"
-version = "0.6.5"
+version = "0.6.6"
 icon = "internal/appicon/icon.png"
 executable = "transactions"
 package = "."
