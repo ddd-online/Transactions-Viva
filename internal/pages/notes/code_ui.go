@@ -110,7 +110,7 @@ func (m *Model) paintCodeHead(canvas *gfx.Canvas, theme *ui.Theme, block int,
 	}
 	langID := m.bodyInput.Parts().At(codeLanguageActionID(block, codeActionLanguage))
 	canvas.HitWithOptions(langID, langRect, "代码语言 "+label, gfx.HitOptions{
-		Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand,
+		Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand, SkipFocus: true,
 	})
 	if canvas.Hovered() == langID {
 		canvas.Rounded(langRect, theme.Metrics.RadiusItem(), theme.Hover)
@@ -147,7 +147,7 @@ func (m *Model) codeHeadAction(canvas *gfx.Canvas, theme *ui.Theme, block int,
 	part := codeLanguageActionID(block, kind)
 	id := m.bodyInput.Parts().At(part)
 	canvas.HitWithOptions(id, rect, label+"代码", gfx.HitOptions{
-		Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand,
+		Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand, SkipFocus: true,
 	})
 	if canvas.Hovered() == id {
 		canvas.Rounded(rect, theme.Metrics.RadiusItem(), theme.Hover)
@@ -172,6 +172,13 @@ func (m *Model) paintCodeRows(canvas *gfx.Canvas, theme *ui.Theme, block int,
 	}
 	canvas.Clip(area)
 	defer canvas.Unclip()
+	if text == "" && !m.draft.document.editor.CompositionActive() &&
+		m.draft.document.blocks[block].Kind == domain.NoteBlockCode {
+		placeholder := gfx.TextStyle{Size: codeFontSize, Weight: gfx.WeightRegular, Mono: true, Color: theme.MutedForeground}
+		canvas.Label("输入代码", gfx.Rect{X: textX, Y: surface.Y + codeHeaderHeight + codeRuleHeight + codePadY,
+			Width: max(width-2*codePadX, 0), Height: lineHeight(codeFontSize)}, placeholder)
+		return
+	}
 	selection := m.draft.document.editor.Selection()
 	selStart, selEnd := m.draft.document.editor.ByteOffset(selection.Start), m.draft.document.editor.ByteOffset(selection.End)
 	if selStart > selEnd {

@@ -518,3 +518,18 @@ func TestFormatCodeGoUsesFourSpaces(t *testing.T) {
 		t.Fatalf("go format = %q, want %q", got, want)
 	}
 }
+
+// TestNotesCodeEmptyPlaceholder: an empty code block says what it is waiting
+// for instead of showing a blank card.
+func TestNotesCodeEmptyPlaceholder(t *testing.T) {
+	driver, _, _ := newNotesPage(t)
+	createNote(t, driver)
+	if err := driver.Type("空态"); err != nil {
+		t.Fatal(err)
+	}
+	advance(t, driver)
+	click(t, driver, "插入代码块")
+	if !painted(driver, "输入代码") {
+		t.Fatal("an empty code block should show its placeholder")
+	}
+}

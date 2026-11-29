@@ -418,6 +418,16 @@ func (m *Model) drawBody(d *ui.DrawContext) {
 	focused := d.State.Focused
 	offsetY := bodyOffset(rect)
 
+	// The body's text hit is declared before its contents, so a code block's head
+	// controls and a picture's resize handle are hits over it, not under it. The
+	// body still owns the text field's native editing state.
+	if !m.bodyKey.IsZero() {
+		canvas.HitWithOptions(m.bodyKey, rect, "笔记正文", gfx.HitOptions{
+			Role: gfx.RoleTextField, Cursor: gfx.PointerCursorText, Multiline: true,
+			Value: m.draft.document.editor.String(), TextBounds: rect, TextSize: theme.Metrics.FontSizeM,
+			TextColor: gfx.Color{}, HideNativeOverlays: true, Placement: m,
+		})
+	}
 	canvas.Clip(rect)
 	m.paintBlockWash(canvas, theme, column, offsetY, width)
 	m.paintImages(canvas, theme, rect, column, offsetY)
@@ -427,13 +437,6 @@ func (m *Model) drawBody(d *ui.DrawContext) {
 	m.paintCaret(canvas, theme, column, offsetY, focused)
 	canvas.Unclip()
 
-	if !m.bodyKey.IsZero() {
-		canvas.HitWithOptions(m.bodyKey, rect, "笔记正文", gfx.HitOptions{
-			Role: gfx.RoleTextField, Cursor: gfx.PointerCursorText, Multiline: true,
-			Value: m.draft.document.editor.String(), TextBounds: rect, TextSize: theme.Metrics.FontSizeM,
-			TextColor: gfx.Color{}, HideNativeOverlays: true, Placement: m,
-		})
-	}
 	m.blockDrops(d)
 }
 
