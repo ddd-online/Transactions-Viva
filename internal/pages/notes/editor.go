@@ -402,6 +402,10 @@ func (m *Model) drawBody(d *ui.DrawContext) {
 	}
 	m.bodyKey = d.Node.ID
 	m.bodyPane = d.Rect
+	if m.bandWidth != d.Rect.Width {
+		m.bandWidth = d.Rect.Width
+		d.Canvas.RequestFrame()
+	}
 	m.canvas = d.Canvas
 	m.theme = d.Theme
 	canvas, theme, rect := d.Canvas, d.Theme, d.Rect

@@ -1044,3 +1044,35 @@ func TestNotesBlockMenusAgree(t *testing.T) {
 		})
 	}
 }
+
+// TestNotesBandShowsBreadcrumbWhenWide: the path returns when the editor has
+// room, and steps aside in a narrow window.
+func TestNotesBandShowsBreadcrumbWhenWide(t *testing.T) {
+	driver, _, _ := newNotesPage(t)
+	createNote(t, driver)
+	if err := driver.Type("路径"); err != nil {
+		t.Fatal(err)
+	}
+	advance(t, driver)
+	if !bandPathShown(driver) {
+		t.Fatal("the wide band should paint the note's path")
+	}
+	if err := driver.Resize(689, 720); err != nil {
+		t.Fatal(err)
+	}
+	advance(t, driver)
+	if bandPathShown(driver) {
+		t.Fatal("the narrow band should hide the note's path")
+	}
+}
+
+// bandPathShown finds the path label in the band, away from the tree's own
+// copy of the folder name.
+func bandPathShown(driver *app.Driver) bool {
+	for _, label := range driver.Snapshot().Labels {
+		if label.Value == "我的笔记" && label.Bounds.X > 200 && label.Bounds.Y < 140 {
+			return true
+		}
+	}
+	return false
+}

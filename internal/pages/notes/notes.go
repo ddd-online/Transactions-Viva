@@ -170,6 +170,9 @@ type Model struct {
 	rowMenu rowMenuState
 	// noteMenu is the band's note-info dropdown: created and updated times.
 	noteMenu bool
+	// bandWidth is the editor pane's width from the last body layout, used by
+	// the band to keep the path only when it has room.
+	bandWidth float32
 	// codeScroll is each code block's horizontal offset, keyed by block index.
 	// It is view state, not note data.
 	codeScroll map[int]float32
@@ -368,6 +371,7 @@ func (m *Model) SetDataSource(sources Sources) {
 	m.tree = ui.TreeState{}
 	m.rowMenu = rowMenuState{}
 	m.noteMenu = false
+	m.bandWidth = 0
 	m.codeScroll = map[int]float32{}
 	m.codeMenu = codeMenuState{block: -1}
 	m.codeActions = nil
@@ -1199,6 +1203,7 @@ func (m *Model) openNote(id string) {
 	m.selected = id
 	m.node = id
 	m.noteMenu = false
+	m.bandWidth = 0
 	m.codeScroll = map[int]float32{}
 	m.codeMenu = codeMenuState{block: -1}
 	m.codeActions = nil

@@ -1,13 +1,16 @@
 package notes
 
 import (
+	"slices"
 	"time"
 
 	"github.com/vivaui/viva/ui"
 
+	"transactions/internal/components/breadcrumb"
 	"transactions/internal/components/layout"
 	"transactions/internal/components/state"
 	"transactions/internal/components/typography"
+	"transactions/internal/domain"
 	"transactions/internal/icons"
 )
 
@@ -21,13 +24,24 @@ const (
 	noteInfoWidth float32 = 188
 	// noteInfoRowHeight is one pair of label and time in that dropdown.
 	noteInfoRowHeight float32 = 34
+	// pathMinWidth is the least editor width that keeps the breadcrumb. Below it
+	// the insert keys and the note menu are the band's only content.
+	pathMinWidth float32 = 680
 )
 
-// editorBand is the strip under the title: code / picture / rule at the leading
-// edge, and the note's own menu at the trailing one.
+// editorBand is the strip under the title: where the note lives, then the three
+// insert commands, then the note's own menu. The path keeps its column while the
+// editor is wide enough; below pathMinWidth it steps aside so the commands and
+// the menu never collide.
 func (m *Model) editorBand(c ui.C) {
 	ui.Row(c).Height(layout.SectionHeaderHeight).FillWidth().PadX(layout.Inset).
 		Items(ui.Center).Children(func() {
+		if m.showBreadcrumb() {
+			ui.Row(c).Grow(1).Basis(0).MinWidth(0).Items(ui.Center).Children(func() {
+				breadcrumb.Path(c, m.breadcrumbNames()).Grow(1)
+			})
+			ui.Spacer(c).Width(16).Shrink(0)
+		}
 		ui.Row(c).Gap(2).Shrink(0).Items(ui.Center).Children(func() {
 			m.iconButton(c, "插入代码块", icons.Code, m.insertCodeBlock)
 			m.iconButton(c, "插入图片", icons.Image, m.pickPicture)
@@ -36,6 +50,41 @@ func (m *Model) editorBand(c ui.C) {
 		ui.Spacer(c)
 		m.noteInfoButton(c)
 	})
+}
+
+// showBreadcrumb reports whether the band has room for the note's path. The
+// first paint, before the body has measured the pane, keeps it; the next paint
+// hides it when the measured width is below the floor.
+func (m *Model) showBreadcrumb() bool {
+	return m.bandWidth == 0 || m.bandWidth >= pathMinWidth
+}
+
+// breadcrumbNames is where the note lives: the folders that hold it from the
+// root down, then the note itself. The note's name is the draft in the title
+// field and not the title last saved, so the band renames as the note is named.
+func (m *Model) breadcrumbNames() []string {
+	if m.selected == "" {
+		return nil
+	}
+	node, ok := m.nodes[m.selected]
+	if !ok {
+		return nil
+	}
+	names := []string{domain.NoteDisplayTitle(m.titleText)}
+	// A folder never holds itself: the walk stops at the root, and the depth guard
+	// keeps a malformed parent chain from spinning the paint.
+	for depth := 0; node.ParentID != "" && depth < len(m.nodes); depth++ {
+		parent, ok := m.nodes[node.ParentID]
+		if !ok {
+			break
+		}
+		node = parent
+		if name := m.rowName(node); name != "" {
+			names = append(names, name)
+		}
+	}
+	slices.Reverse(names)
+	return names
 }
 
 // noteInfoButton is the note's own "…" at the band's trailing edge. Its dropdown
