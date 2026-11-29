@@ -726,6 +726,13 @@ func (m *Model) bodyEvent(event window.TextEvent) (window.TextState, error) {
 			return m.state(), nil
 		case window.TextRedo:
 			return m.state(), nil
+		case window.TextSelectAll:
+			if block, _, ok := m.codeBlockAtCaret(); ok {
+				m.draft.document.selectCodeBlock(block)
+				return m.state(), nil
+			}
+			m.draft.document.applyText(event)
+			return m.state(), nil
 		case window.TextInsertNewline, window.TextInsertLineBreak:
 			if block, language, ok := m.codeFence(); ok {
 				m.commitCodeFence(block, language)

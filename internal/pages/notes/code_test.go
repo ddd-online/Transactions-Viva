@@ -630,3 +630,37 @@ func TestDocumentReplacementAwayFromCaret(t *testing.T) {
 		t.Fatalf("replacement = %+v", d.blocks)
 	}
 }
+
+// TestNotesCodeSelectAllStaysInsideTheBlock: Ctrl+A in a code block selects the
+// snippet, not the whole note.
+func TestNotesCodeSelectAllStaysInsideTheBlock(t *testing.T) {
+	driver, model, _ := newNotesPage(t)
+	createNote(t, driver)
+	if err := driver.Type("全选"); err != nil {
+		t.Fatal(err)
+	}
+	click(t, driver, "笔记正文")
+	if err := driver.Type("prose"); err != nil {
+		t.Fatal(err)
+	}
+	click(t, driver, "插入代码块")
+	if err := driver.Type("package main"); err != nil {
+		t.Fatal(err)
+	}
+	advance(t, driver)
+	block := model.caretBlock()
+	if block < 0 || model.draft.document.blocks[block].Kind != domain.NoteBlockCode {
+		t.Fatalf("caret block = %d, blocks %+v", block, model.draft.document.blocks)
+	}
+	if handled, err := driver.ShortcutChord(gfx.ModifierControl, 'a'); err != nil || !handled {
+		t.Fatalf("Ctrl+A: handled=%v err=%v", handled, err)
+	}
+	selection := model.draft.document.editor.Selection()
+	start := model.draft.document.editor.ByteOffset(selection.Start)
+	end := model.draft.document.editor.ByteOffset(selection.End)
+	wantStart := model.draft.document.blockStart(block)
+	wantEnd := wantStart + len(model.draft.document.blockText(block))
+	if start != wantStart || end != wantEnd {
+		t.Fatalf("Ctrl+A selected %d..%d, want code %d..%d", start, end, wantStart, wantEnd)
+	}
+}

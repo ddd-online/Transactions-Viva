@@ -635,6 +635,18 @@ func blockOffset(lines []string, block int) int {
 	return offset
 }
 
+// selectCodeBlock selects the code body only, not the note or the block head.
+// Ctrl+A inside a code block is a copy of that snippet, not a copy of the whole
+// document.
+func (d *document) selectCodeBlock(index int) {
+	if index < 0 || index >= len(d.blocks) || d.blocks[index].Kind != domain.NoteBlockCode {
+		return
+	}
+	start := d.blockStart(index)
+	end := start + len(d.lines[index])
+	d.editor.SetSelection(text.Range{Start: d.bytesToRune(start), End: d.bytesToRune(end)})
+}
+
 // blockText is one block's source text, without the separator after it.
 func (d *document) blockText(block int) string {
 	if block < 0 || block >= len(d.lines) {
