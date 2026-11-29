@@ -201,10 +201,9 @@ type Spec struct {
 
 	// 更新代理: only the update check and the download go through it; quotes and the
 	// ladder connect directly. The shell validates it and keeps it in the config.
-	Proxy         config.ProxySetting
-	ProxyResolved string
-	OnSaveProxy   func(config.ProxySetting) (config.ProxySetting, error)
-	OnTestProxy   func(config.ProxySetting) (ProxyTestResult, error)
+	Proxy       config.ProxySetting
+	OnSaveProxy func(config.ProxySetting) (config.ProxySetting, error)
+	OnTestProxy func(config.ProxySetting) (ProxyTestResult, error)
 
 	// 更新: the shell fetches, downloads and starts the installer; the page owns
 	// the visible state and the release-notes modal.

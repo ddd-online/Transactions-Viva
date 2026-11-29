@@ -102,11 +102,6 @@ type Model struct {
 	settingsSection         string
 	settingsDirty           bool
 	settingsSnapshotBuilder func(string) settings.Spec
-	// proxyResolvedValue caches the one system-proxy resolution an entry to
-	// 关于软件 is allowed; progress repaints reuse it.
-	proxyResolvedValue string
-	proxyResolvedValid bool
-
 	// pages is each section's page contract, resolved once when the shell was
 	// built: View plus the optional capabilities the section declares.
 	pages map[Section]page.Set

@@ -81,7 +81,6 @@ func (m *Model) settingsSpecFor(section string) settings.Spec {
 		spec.OpenURL = m.openExternalURL
 		spec.CopyText = m.copyToClipboard
 		spec.Proxy = m.config.Proxy
-		spec.ProxyResolved = m.proxySnapshotValue()
 		spec.OnSaveProxy = m.saveProxy
 		spec.OnTestProxy = m.testProxy
 		spec.UpdateVersion = buildinfo.Version
@@ -101,24 +100,11 @@ func (m *Model) settingsWorkspace() string {
 	return m.config.WorkspaceDir
 }
 
-// proxySnapshotValue resolves the system proxy once per entry to 关于软件; a
-// later rebuild of the same entry reuses the answer.
-func (m *Model) proxySnapshotValue() string {
-	if !m.proxyResolvedValid {
-		m.proxyResolvedValue = m.proxyResolved()
-		m.proxyResolvedValid = true
-	}
-	return m.proxyResolvedValue
-}
-
 // ensureSettingsSnapshot rebuilds the chosen section's snapshot only when it was
 // entered, switched to or written since the last paint.
 func (m *Model) ensureSettingsSnapshot(section string) {
 	if !m.settingsDirty && m.settingsSection == section {
 		return
-	}
-	if section == settings.SectionAbout && m.settingsSection != section {
-		m.proxyResolvedValid = false
 	}
 	builder := m.settingsSnapshotBuilder
 	if builder == nil {

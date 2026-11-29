@@ -94,19 +94,7 @@ func (m *Model) proxy(c ui.C, spec Spec) {
 				}
 			}
 		})
-		typography.CaptionParagraph(c, "只有更新检查与下载走代理；行情与涨停池直连。", 2)
 		switch mode {
-		case config.ProxyAuto:
-			// The value, with the way it was found in brackets behind it: one line, so
-			// the card keeps the two-line rhythm its neighbours have, and the reading
-			// itself never gives way — the aside is the part that shortens.
-			ui.Row(c).FillWidth().Gap(2).Items(ui.Center).Children(func() {
-				// The reading gives way last: the aside shrinks first, and the value
-				// itself only ellipsizes when even it alone is longer than the row.
-				typography.Caption(c, "当前："+spec.ProxyResolved).Mono().
-					Shrink(1).MinWidth(0).Ellipsis()
-				typography.Caption(c, "（自动探测先读环境变量，再读系统代理）").Muted().Shrink(4).Ellipsis()
-			})
 		case config.ProxyManual:
 			ui.Row(c).FillWidth().Items(ui.Center).Gap(metrics.GapItem).Children(func() {
 				field := ui.TextField(c, &m.proxyURL, "代理地址", "http://127.0.0.1:7890").
@@ -118,7 +106,7 @@ func (m *Model) proxy(c ui.C, spec Spec) {
 					m.saveProxy(spec, config.ProxySetting{Mode: config.ProxyManual, URL: m.proxyURL})
 				}
 			})
-		default:
+		case config.ProxyOff:
 			typography.Caption(c, "更新检查与下载直连，不读取环境变量里的代理设置。").Muted()
 		}
 	})

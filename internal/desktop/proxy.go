@@ -8,10 +8,6 @@ import (
 	"transactions/internal/proxy"
 )
 
-func (m *Model) proxyResolved() string {
-	return proxy.Resolve(m.config.Proxy)
-}
-
 // saveProxy validates the update proxy, stores it, and asks for a paint so the
 // update row shows the new setting. Nothing else is rebuilt: quotes and the ladder
 // connect directly, and the update builds its client when it runs.
@@ -26,7 +22,6 @@ func (m *Model) saveProxy(setting config.ProxySetting) (config.ProxySetting, err
 	}); err != nil {
 		return config.ProxySetting{}, err
 	}
-	m.proxyResolvedValid = false
 	m.invalidate()
 	return validated, nil
 }
