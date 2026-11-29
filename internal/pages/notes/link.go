@@ -8,8 +8,8 @@ import (
 	"github.com/vivaui/viva/ui"
 
 	"transactions/internal/components/floatingbar"
+	"transactions/internal/components/linkmenu"
 	"transactions/internal/components/state"
-	"transactions/internal/components/typography"
 	"transactions/internal/domain"
 	"transactions/internal/icons"
 )
@@ -250,9 +250,6 @@ func (m *Model) linkTarget() string { return strings.TrimSpace(m.linkEditor.targ
 // linkAnchorText is the anchor text the popup holds now.
 func (m *Model) linkAnchorText() string { return m.linkEditor.anchor.Text() }
 
-// linkOpenTarget opens the address in the popup, as the words on the page would.
-func (m *Model) linkOpenTarget() { m.openLinkAddress(m.linkTarget()) }
-
 // linkCopyTarget puts the address on the clipboard.
 func (m *Model) linkCopyTarget() { m.copyLinkText(m.linkTarget()) }
 
@@ -410,39 +407,18 @@ func (m *Model) linkAnchorBox(c ui.C) ui.Box {
 	return anchor
 }
 
-// linkEditorBody is the popup's content.
+// linkEditorBody is the panel the right-click opens: the shared link menu, wired
+// to this note's fields and actions.
 func (m *Model) linkEditorBody(c ui.C) {
-	editor := &m.linkEditor
-	ui.Column(c).Gap(8).Children(func() {
-		typography.Caption(c, "链接")
-		ui.TextField(c, &editor.target, "链接", "https://example.com").AutoFocus().FillWidth()
-		typography.Caption(c, "锚文本")
-		ui.TextField(c, &editor.anchor, "锚文本", "").FillWidth()
-		ui.Row(c).Gap(6).Children(func() {
-			m.linkEditorAction(c, "打开链接", m.linkOpenTarget, false)
-			m.linkEditorAction(c, "复制链接", m.linkCopyTarget, false)
-			m.linkEditorAction(c, "复制", m.linkCopyAnchor, false)
+	linkmenu.Body(c,
+		linkmenu.Fields{Target: &m.linkEditor.target, Anchor: &m.linkEditor.anchor},
+		linkmenu.Actions{
+			CopyTarget: m.linkCopyTarget,
+			CopyAnchor: m.linkCopyAnchor,
+			Cut:        m.linkCut,
+			Delete:     m.linkDelete,
+			ToText:     m.linkToText,
 		})
-		ui.Row(c).Gap(6).Children(func() {
-			m.linkEditorAction(c, "剪切", m.linkCut, false)
-			m.linkEditorAction(c, "删除", m.linkDelete, true)
-			m.linkEditorAction(c, "转换为文本", m.linkToText, false)
-		})
-	})
-}
-
-// linkEditorAction is one action row of the popup.
-func (m *Model) linkEditorAction(c ui.C, label string, action func(), destructive bool) {
-	button := ui.Button(c, label).Grow(1)
-	if destructive {
-		button = button.Destructive()
-	} else {
-		button = button.Ghost()
-	}
-	button.Small()
-	if button.Clicked() {
-		action()
-	}
 }
 
 // linkButton is the band's 链接 key: it stands left of the paragraph keys and is

@@ -1036,6 +1036,34 @@ var RefreshCw = gfx.Icon{
 	},
 }
 
+// scissors is a compiled vector icon.
+var Scissors = gfx.Icon{
+	ViewBox: 24.0,
+	Stroke:  2.0,
+	Cap:     gfx.CapRound,
+	Join:    gfx.JoinRound,
+	Commands: []gfx.PathCommand{
+		gfx.MoveTo(9.0, 6.0),
+		gfx.CubicTo(9.0, 7.65685, 7.65685, 9.0, 6.0, 9.0),
+		gfx.CubicTo(4.34315, 9.0, 3.0, 7.65685, 3.0, 6.0),
+		gfx.CubicTo(3.0, 4.34315, 4.34315, 3.0, 6.0, 3.0),
+		gfx.CubicTo(7.65685, 3.0, 9.0, 4.34315, 9.0, 6.0),
+		gfx.ClosePath(),
+		gfx.MoveTo(8.12, 8.12),
+		gfx.LineTo(12.0, 12.0),
+		gfx.MoveTo(20.0, 4.0),
+		gfx.LineTo(8.12, 15.88),
+		gfx.MoveTo(9.0, 18.0),
+		gfx.CubicTo(9.0, 19.6569, 7.65685, 21.0, 6.0, 21.0),
+		gfx.CubicTo(4.34315, 21.0, 3.0, 19.6569, 3.0, 18.0),
+		gfx.CubicTo(3.0, 16.3431, 4.34315, 15.0, 6.0, 15.0),
+		gfx.CubicTo(7.65685, 15.0, 9.0, 16.3431, 9.0, 18.0),
+		gfx.ClosePath(),
+		gfx.MoveTo(14.8, 14.8),
+		gfx.LineTo(20.0, 20.0),
+	},
+}
+
 // search is a compiled vector icon.
 var Search = gfx.Icon{
 	ViewBox: 24.0,
@@ -1187,6 +1215,24 @@ var Trash2 = gfx.Icon{
 		gfx.LineTo(10.0, 17.0),
 		gfx.MoveTo(14.0, 11.0),
 		gfx.LineTo(14.0, 17.0),
+	},
+}
+
+// type is a compiled vector icon.
+var Type = gfx.Icon{
+	ViewBox: 24.0,
+	Stroke:  2.0,
+	Cap:     gfx.CapRound,
+	Join:    gfx.JoinRound,
+	Commands: []gfx.PathCommand{
+		gfx.MoveTo(4.0, 7.0),
+		gfx.LineTo(4.0, 4.0),
+		gfx.LineTo(20.0, 4.0),
+		gfx.LineTo(20.0, 7.0),
+		gfx.MoveTo(9.0, 20.0),
+		gfx.LineTo(15.0, 20.0),
+		gfx.MoveTo(12.0, 4.0),
+		gfx.LineTo(12.0, 20.0),
 	},
 }
 
