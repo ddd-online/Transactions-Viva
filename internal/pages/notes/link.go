@@ -581,3 +581,22 @@ func (m *Model) snapOffsetAt(x, y float32) int {
 	}
 	return offset
 }
+
+// snapCaretNearest moves the selection's ends to the nearer edge of any link they
+// landed in. Up, Down and Page keys jump by column rather than stepping, so there
+// is no direction to step through a link: the caret comes to rest beside it.
+func (m *Model) snapCaretNearest() {
+	document := &m.draft.document
+	editor := document.editor
+	if editor == nil || len(document.blocks) == 0 {
+		return
+	}
+	selection := editor.Selection()
+	start := document.snapOutOfLinks(editor.ByteOffset(selection.Start))
+	end := document.snapOutOfLinks(editor.ByteOffset(selection.End))
+	if start > end {
+		start, end = end, start
+	}
+	editor.SetSelection(text.Range{Start: document.bytesToRune(start), End: document.bytesToRune(end)})
+	m.linkCaretStart, m.linkCaretEnd = start, end
+}

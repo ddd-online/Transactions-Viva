@@ -1233,9 +1233,11 @@ func (m *Model) bodyKeyEvent(event gfx.KeyEvent) gfx.EventResult {
 	switch event.Key {
 	case gfx.KeyUp:
 		m.moveVertical(-1, extend)
+		m.snapCaretNearest()
 		return gfx.EventResult{Handled: true, Repaint: true}
 	case gfx.KeyDown:
 		m.moveVertical(1, extend)
+		m.snapCaretNearest()
 		return gfx.EventResult{Handled: true, Repaint: true}
 	case gfx.KeyHome:
 		m.moveLine(false, extend)
@@ -1245,9 +1247,11 @@ func (m *Model) bodyKeyEvent(event gfx.KeyEvent) gfx.EventResult {
 		return gfx.EventResult{Handled: true, Repaint: true}
 	case gfx.KeyPageUp:
 		m.movePage(-1, extend)
+		m.snapCaretNearest()
 		return gfx.EventResult{Handled: true, Repaint: true}
 	case gfx.KeyPageDown:
 		m.movePage(1, extend)
+		m.snapCaretNearest()
 		return gfx.EventResult{Handled: true, Repaint: true}
 	case gfx.KeyTab:
 		if block, _, ok := m.listBlockAtCaret(); ok {
