@@ -41,7 +41,10 @@ func proxyModeLabel(mode config.ProxyMode) string {
 func (m *Model) proxy(c ui.C, spec Spec) {
 	theme := c.Theme()
 	metrics := theme.Metrics
-	if !m.proxyLoaded {
+	if !m.proxyLoaded && spec.Proxy.Mode != "" {
+		// The first paint of 关于软件 can still carry the previous section's zero
+		// snapshot. Do not mark the draft loaded until a real mode arrives, or the
+		// segmented control stays unselected for the rest of the session.
 		m.proxyLoaded = true
 		m.proxyURL = spec.Proxy.URL
 		m.proxyMode = spec.Proxy.Mode
@@ -95,6 +98,12 @@ func (m *Model) proxy(c ui.C, spec Spec) {
 			}
 		})
 		switch mode {
+		case config.ProxyAuto:
+			address := strings.TrimSpace(spec.ProxyResolved)
+			if address == "" {
+				address = "直连"
+			}
+			typography.Caption(c, "自动探测："+address).Muted()
 		case config.ProxyManual:
 			ui.Row(c).FillWidth().Items(ui.Center).Gap(metrics.GapItem).Children(func() {
 				field := ui.TextField(c, &m.proxyURL, "代理地址", "http://127.0.0.1:7890").

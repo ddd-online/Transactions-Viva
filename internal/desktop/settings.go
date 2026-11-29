@@ -11,6 +11,7 @@ import (
 	diarysrv "transactions/internal/diary"
 	"transactions/internal/domain"
 	"transactions/internal/pages/settings"
+	"transactions/internal/proxy"
 	"transactions/internal/repository"
 )
 
@@ -81,6 +82,7 @@ func (m *Model) settingsSpecFor(section string) settings.Spec {
 		spec.OpenURL = m.openExternalURL
 		spec.CopyText = m.copyToClipboard
 		spec.Proxy = m.config.Proxy
+		spec.ProxyResolved = proxy.Resolve(m.config.Proxy)
 		spec.OnSaveProxy = m.saveProxy
 		spec.OnTestProxy = m.testProxy
 		spec.UpdateVersion = buildinfo.Version

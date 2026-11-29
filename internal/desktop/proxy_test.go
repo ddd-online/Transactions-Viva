@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"transactions/internal/config"
+	"transactions/internal/pages/settings"
 )
 
 // TestStockClientsIgnoreTheUpdateProxy: quotes and the ladder connect directly —
@@ -43,5 +44,16 @@ func TestProxyModeAndManualAddress(t *testing.T) {
 	}
 	if model.config.Proxy.URL != "http://127.0.0.1:7890" {
 		t.Fatalf("off dropped the manual address: %+v", model.config.Proxy)
+	}
+}
+
+// TestAboutSnapshotCarriesResolvedProxy: the page cannot resolve environment or
+// system proxies itself; the shell hands it the address to display.
+func TestAboutSnapshotCarriesResolvedProxy(t *testing.T) {
+	m := New()
+	m.config.Proxy = config.ProxySetting{Mode: config.ProxyAuto}
+	spec := m.settingsSpecFor(settings.SectionAbout)
+	if spec.ProxyResolved == "" {
+		t.Fatal("the about snapshot has no resolved proxy address")
 	}
 }

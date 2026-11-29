@@ -63,3 +63,39 @@ func TestProxyTestResultPaintsItsStatusDot(t *testing.T) {
 	}
 	t.Fatal("the status dot opened no tooltip")
 }
+
+// TestProxyModeLoadsWithTheRealSnapshot: the first 关于软件 paint can still carry
+// the previous section's zero snapshot. A later snapshot with the configured mode
+// must fill the segmented control, and auto mode must name the resolved address.
+func TestProxyModeLoadsWithTheRealSnapshot(t *testing.T) {
+	model := New()
+	model.tab = tabAbout
+	page := ui.NewPage(ui.PageConfig{View: model.View})
+	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer driver.Close()
+
+	// The accidental first paint, before the shell rebuilt 关于软件's snapshot.
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if model.proxyLoaded {
+		t.Fatal("a zero proxy snapshot marked the draft loaded")
+	}
+
+	model.SetSnapshot(Spec{
+		Proxy:         config.ProxySetting{Mode: config.ProxyAuto},
+		ProxyResolved: "http://127.0.0.1:7890",
+	})
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if model.proxyMode != config.ProxyAuto {
+		t.Fatalf("proxy mode = %q, want auto", model.proxyMode)
+	}
+	if !snapshotShows(driver, "自动探测：http://127.0.0.1:7890") {
+		t.Fatal("auto mode should show the address it resolved")
+	}
+}
