@@ -3,6 +3,7 @@ package notes
 import (
 	"strings"
 
+	vivacomponents "github.com/vivaui/viva/components"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/text"
 	"github.com/vivaui/viva/ui"
@@ -275,7 +276,16 @@ func (m *Model) openLinkAt(block, link int) {
 // linkBar is the bar over a selection: one key that makes the selection a link,
 // or edits the link it already is.
 func (m *Model) linkBar(c ui.C) {
-	if m.linkEditor.open || !m.canLinkSelection() {
+	if m.linkEditor.open {
+		// The bar's surface is kept declared, empty, while the popup is open: a
+		// popup that disappears in the same frame another appears leaves its last
+		// pixels in the composite.
+		if rect, ok := m.linkBarRect(); ok {
+			ui.Overlay(c, ui.OverlaySpec{Band: ui.LayerPaneChrome, Bounds: rect})
+		}
+		return
+	}
+	if !m.canLinkSelection() {
 		return
 	}
 	rect, ok := m.linkBarRect()
@@ -287,9 +297,12 @@ func (m *Model) linkBar(c ui.C) {
 	if _, _, inside := m.linkAtSelection(); inside {
 		label = "编辑链接"
 	}
+	// The bar is a floating panel like the menus, so it takes the popup recipe's
+	// surface and elevation rather than a flat fill of its own.
+	look := vivacomponents.PopupRecipe(*theme)
 	ui.Overlay(c, ui.OverlaySpec{Band: ui.LayerPaneChrome, Bounds: rect}).Children(func() {
-		ui.Row(c).FillWidth().FillHeight().Radius(theme.Metrics.RadiusPopup()).
-			Background(theme.Popover).Border(1, theme.Border).
+		ui.Row(c).FillWidth().FillHeight().Radius(look.Radius).
+			Background(look.Fill).Border(1, look.Border).Shadow(look.Shadow).
 			Items(ui.Center).Children(func() {
 			components.IconKey(c, label, icons.Link, m.openLinkEditor)
 		})
@@ -409,7 +422,7 @@ func (m *Model) linkEditorBody(c ui.C) {
 
 // linkEditorAction is one action row of the popup.
 func (m *Model) linkEditorAction(c ui.C, label string, action func(), destructive bool) {
-	button := ui.Button(c, label)
+	button := ui.Button(c, label).Grow(1)
 	if destructive {
 		button = button.Destructive()
 	} else {
@@ -425,14 +438,25 @@ func (m *Model) linkEditorAction(c ui.C, label string, action func(), destructiv
 // disabled until the caret holds a selection one block can link.
 func (m *Model) linkButton(c ui.C) {
 	theme := c.Theme()
-	button := ui.ButtonBase(c, "链接").Size(bandControlHeight, bandControlHeight).
+	enabled := m.canLinkSelection()
+	label := "链接"
+	if _, _, inside := m.linkAtSelection(); inside {
+		label = "编辑链接"
+	}
+	button := ui.ButtonBase(c, label).Size(bandControlHeight, bandControlHeight).
 		Radius(theme.Metrics.RadiusControl).
 		Hover(ui.Look{}.Background(state.Hover(*theme))).
 		Pressed(ui.Look{}.Background(state.Pressed(*theme))).
 		Focus(ui.Look{}.Ring(2, theme.Ring)).
-		Tooltip("链接").Shrink(0).Disabled(!m.canLinkSelection())
+		Tooltip(label).Shrink(0).Disabled(!enabled)
 	button.Children(func() {
-		ui.Icon(c, icons.Link).Size(bandMarkSize, bandMarkSize)
+		// A key without work to do fades its mark the way the framework's own
+		// disabled controls do: the recipe dims what it paints itself, not a mark
+		// the page hands it.
+		icon := ui.Icon(c, icons.Link).Size(bandMarkSize, bandMarkSize)
+		if !enabled {
+			icon.Opacity(0.5)
+		}
 	})
 	if button.Clicked() {
 		m.openLinkEditor()

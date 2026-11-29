@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	vivacomponents "github.com/vivaui/viva/components"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 
@@ -173,6 +174,8 @@ type Model struct {
 	// caret stepping through a link knows which way it was going.
 	linkCaretStart int
 	linkCaretEnd   int
+	// linkTip is the address tooltip of the link under the pointer.
+	linkTip vivacomponents.HoverTooltip
 	// rowKeys name a node's row for the tree, so a row keeps its focus and its
 	// identity while rows open and close above it. nextRowKey hands them out.
 	rowKeys    map[string]int

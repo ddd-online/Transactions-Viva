@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	vivacomponents "github.com/vivaui/viva/components"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/text"
 	"github.com/vivaui/viva/ui"
@@ -470,6 +471,11 @@ func (m *Model) drawBody(d *ui.DrawContext) {
 	canvas.Unclip()
 
 	m.blockDrops(d)
+	// The address tooltip of whichever link the pointer rests on: its hint is the
+	// link's target, and a link without one shows nothing.
+	if m.linkTip.Paint(canvas, *theme, m.bodyPane, vivacomponents.TooltipOptions{}, vivacomponents.HoverTooltipDelay) {
+		canvas.RequestFrame()
+	}
 }
 
 // paintText paints the text rows, the selection and the input method's

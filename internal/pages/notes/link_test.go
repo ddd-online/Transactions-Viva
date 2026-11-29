@@ -306,3 +306,32 @@ func TestNotesLinkPopupDismisses(t *testing.T) {
 		t.Fatal("a press outside should close the popup")
 	}
 }
+
+// TestNotesLinkShowsItsAddressOnHover: resting on a link paints its address, and
+// leaving it hides the address again.
+func TestNotesLinkShowsItsAddressOnHover(t *testing.T) {
+	driver, model, _ := linkNote(t)
+	model.draft.document.setLink(0, 3, 12, "https://example.com")
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	hit := model.linkHits[0]
+	if err := driver.Move(hit.rect.X+4, hit.rect.Y+hit.rect.Height/2); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if model.linkTip.Showing().IsZero() {
+		t.Fatal("hovering a link should show its address")
+	}
+	if err := driver.Move(900, 700); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if !model.linkTip.Showing().IsZero() {
+		t.Fatal("the address should hide when the pointer leaves the link")
+	}
+}
