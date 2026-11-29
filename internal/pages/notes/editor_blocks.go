@@ -84,13 +84,13 @@ var gripCommands = []bodyCommand{
 	{label: "转为标题 5", kind: domain.NoteBlockHeading, level: 5, icon: icons.Heading5,
 		modifiers: ui.Primary | ui.Alt, key: "5"},
 	{label: "转为无序列表", kind: domain.NoteBlockBullet, icon: icons.List,
-		modifiers: ui.Primary | ui.Shift, key: "l"},
+		modifiers: ui.Primary | ui.Alt, key: "l"},
 	{label: "转为有序列表", kind: domain.NoteBlockOrdered, icon: icons.ListOrdered,
-		modifiers: ui.Primary | ui.Shift, key: "o"},
+		modifiers: ui.Primary | ui.Alt, key: "o"},
 	{label: "转为代码块", kind: domain.NoteBlockCode, icon: icons.Code,
-		modifiers: ui.Primary | ui.Shift, key: "c"},
+		modifiers: ui.Primary | ui.Alt, key: "c"},
 	{label: "插入图片", kind: domain.NoteBlockImage, icon: icons.Image,
-		modifiers: ui.Primary | ui.Shift, key: "i"},
+		modifiers: ui.Primary | ui.Alt, key: "i"},
 	{label: "插入分隔线", kind: domain.NoteBlockDivider, icon: icons.Minus, hint: "---"},
 	{label: "删除块", icon: icons.Trash2},
 }
@@ -361,7 +361,7 @@ func (m *Model) blockShortcuts(c ui.C) {
 }
 
 // shortcutHintWidth is the room a row reserves for its chord. The longest chord
-// here is Ctrl+Shift+I, which reads in about seventy of these eighty points.
+// here is Ctrl+Alt+I, which reads in about seventy of these eighty points.
 const shortcutHintWidth float32 = 80
 
 // shortcutHint writes the row's chord the way this application writes one — one

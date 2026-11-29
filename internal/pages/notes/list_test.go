@@ -302,14 +302,14 @@ func TestNotesListMenusAndChords(t *testing.T) {
 	if blocks := model.draft.document.blocks; blocks[0].Kind != domain.NoteBlockOrdered {
 		t.Fatalf("grip 转为有序列表 = %+v", blocks)
 	}
-	if handled, err := driver.ShortcutChord(ui.Primary|gfx.ModifierShift, 'l'); err != nil || !handled {
-		t.Fatalf("Ctrl+Shift+L: handled=%v err=%v", handled, err)
+	if handled, err := driver.ShortcutChord(ui.Primary|gfx.ModifierAlt, 'l'); err != nil || !handled {
+		t.Fatalf("Ctrl+Alt+L: handled=%v err=%v", handled, err)
 	}
 	if blocks := model.draft.document.blocks; blocks[0].Kind != domain.NoteBlockBullet {
 		t.Fatalf("chord 无序列表 = %+v", blocks)
 	}
-	if handled, err := driver.ShortcutChord(ui.Primary|gfx.ModifierShift, 'o'); err != nil || !handled {
-		t.Fatalf("Ctrl+Shift+O: handled=%v err=%v", handled, err)
+	if handled, err := driver.ShortcutChord(ui.Primary|gfx.ModifierAlt, 'o'); err != nil || !handled {
+		t.Fatalf("Ctrl+Alt+O: handled=%v err=%v", handled, err)
 	}
 	if blocks := model.draft.document.blocks; blocks[0].Kind != domain.NoteBlockOrdered {
 		t.Fatalf("chord 有序列表 = %+v", blocks)

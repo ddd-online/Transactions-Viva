@@ -140,13 +140,13 @@ var bodyCommands = []bodyCommand{
 	{label: "标题 5", kind: domain.NoteBlockHeading, level: 5, icon: icons.Heading5,
 		modifiers: ui.Primary | ui.Alt, key: "5"},
 	{label: "无序列表", kind: domain.NoteBlockBullet, icon: icons.List,
-		modifiers: ui.Primary | ui.Shift, key: "l"},
+		modifiers: ui.Primary | ui.Alt, key: "l"},
 	{label: "有序列表", kind: domain.NoteBlockOrdered, icon: icons.ListOrdered,
-		modifiers: ui.Primary | ui.Shift, key: "o"},
+		modifiers: ui.Primary | ui.Alt, key: "o"},
 	{label: "代码块", kind: domain.NoteBlockCode, icon: icons.Code,
-		modifiers: ui.Primary | ui.Shift, key: "c"},
+		modifiers: ui.Primary | ui.Alt, key: "c"},
 	{label: "图片", kind: domain.NoteBlockImage, icon: icons.Image,
-		modifiers: ui.Primary | ui.Shift, key: "i"},
+		modifiers: ui.Primary | ui.Alt, key: "i"},
 	{label: "分隔线", kind: domain.NoteBlockDivider, icon: icons.Minus, hint: "---"},
 }
 

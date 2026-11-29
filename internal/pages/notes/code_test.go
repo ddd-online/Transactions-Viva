@@ -457,7 +457,7 @@ func TestNotesCodeFormatFailureLeavesText(t *testing.T) {
 	}
 }
 
-// TestNotesCodeShortcut: Primary+Shift+C turns the caret's text block into code.
+// TestNotesCodeShortcut: Primary+Alt+C turns the caret's text block into code.
 func TestNotesCodeShortcut(t *testing.T) {
 	driver, _, fake := newNotesPage(t)
 	createNote(t, driver)
@@ -469,7 +469,7 @@ func TestNotesCodeShortcut(t *testing.T) {
 		t.Fatal(err)
 	}
 	advance(t, driver)
-	if err := driver.Chord(ui.Primary|ui.Shift, "c"); err != nil {
+	if err := driver.Chord(ui.Primary|ui.Alt, "c"); err != nil {
 		t.Fatal(err)
 	}
 	advance(t, driver)
