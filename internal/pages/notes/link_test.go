@@ -267,3 +267,42 @@ func TestNotesLinkSavesWithTheBlock(t *testing.T) {
 		t.Fatalf("saved link = %+v", link)
 	}
 }
+
+// TestNotesLinkPopupDismisses: Escape and a press outside close the popup without
+// touching the link.
+func TestNotesLinkPopupDismisses(t *testing.T) {
+	driver, model, _ := linkNote(t)
+	model.draft.document.setLink(0, 3, 12, "https://example.com")
+	model.draft.document.selectRange(3, 12)
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	click(t, driver, "编辑链接")
+	advance(t, driver)
+	if !model.linkEditor.open {
+		t.Fatal("the bar's 编辑链接 key should open the popup")
+	}
+	if err := driver.Key(gfx.KeyEscape, 0); err != nil {
+		t.Fatal(err)
+	}
+	advance(t, driver)
+	if model.linkEditor.open {
+		t.Fatal("Escape should close the popup")
+	}
+	if links := model.draft.document.blocks[0].Links; len(links) != 1 {
+		t.Fatalf("Escape changed the links: %+v", links)
+	}
+	click(t, driver, "编辑链接")
+	advance(t, driver)
+	if !model.linkEditor.open {
+		t.Fatal("the popup should reopen")
+	}
+	// A press on the note's own body, away from the panel, dismisses it.
+	if err := driver.Click(600, 500); err != nil {
+		t.Fatal(err)
+	}
+	advance(t, driver)
+	if model.linkEditor.open {
+		t.Fatal("a press outside should close the popup")
+	}
+}
