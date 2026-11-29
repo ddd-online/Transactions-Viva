@@ -108,6 +108,7 @@ func TestNotesSaveBlocksDiff(t *testing.T) {
 			{ID: first.ID, Kind: domain.NoteBlockHeading, Level: 9, Text: "标题"},
 			{Kind: domain.NoteBlockText, Text: "正文"},
 			{Kind: domain.NoteBlockImage, ImagePath: "notes/x/a.png", ImageWidth: 400, ImageHeight: 300, ImageScale: 0.5},
+			{Kind: domain.NoteBlockCode, Language: "GO ", Text: "package main\n"},
 		},
 	})
 	if err != nil {
@@ -116,8 +117,8 @@ func TestNotesSaveBlocksDiff(t *testing.T) {
 	if saved.Node.Title != "第一篇" {
 		t.Fatalf("title = %q", saved.Node.Title)
 	}
-	if len(saved.Blocks) != 3 {
-		t.Fatalf("blocks = %d, want 3: %+v", len(saved.Blocks), saved.Blocks)
+	if len(saved.Blocks) != 4 {
+		t.Fatalf("blocks = %d, want 4: %+v", len(saved.Blocks), saved.Blocks)
 	}
 	if saved.Blocks[0].Level != domain.NoteHeadingMaxLevel {
 		t.Fatalf("heading level = %d, want it clamped to 5", saved.Blocks[0].Level)
@@ -125,8 +126,11 @@ func TestNotesSaveBlocksDiff(t *testing.T) {
 	if saved.Blocks[1].ID == "" || saved.Blocks[2].ID == "" {
 		t.Fatalf("new blocks need ids: %+v", saved.Blocks)
 	}
-	if saved.Blocks[1].SortOrder != 1 || saved.Blocks[2].SortOrder != 2 {
+	if saved.Blocks[1].SortOrder != 1 || saved.Blocks[2].SortOrder != 2 || saved.Blocks[3].SortOrder != 3 {
 		t.Fatalf("sort orders = %+v", saved.Blocks)
+	}
+	if saved.Blocks[3].Language != domain.NoteLanguageGo || saved.Blocks[3].Text != "package main\n" {
+		t.Fatalf("code block = %+v", saved.Blocks[3])
 	}
 
 	// Dropping the image block deletes its row; the rest is updated in place.

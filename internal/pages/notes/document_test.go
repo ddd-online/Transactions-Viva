@@ -58,21 +58,25 @@ func TestDocumentSplitAndMergeKeepTheIndex(t *testing.T) {
 	d := newDocument()
 	d.load([]domain.NoteBlock{{Kind: domain.NoteBlockText, Text: "ab"}})
 
-	// Split: the text gains a line, then the page adds the block for it.
+	// Split at the caret: the newline becomes the boundary and the block list
+	// follows it.
 	d.editor.MoveTo(1, false)
-	d.editor.Insert("\n")
-	d.sync()
-	d.insert(1, domain.NoteBlock{Kind: domain.NoteBlockText})
+	d.applyText(window.TextEvent{
+		Kind: window.TextInsert, Text: "\n",
+		Selection: window.TextRange{Start: 1, End: 1},
+	})
 	d.commit()
 	checkDocument(t, &d)
 	if len(d.blocks) != 2 || d.editor.String() != "a\nb" {
 		t.Fatalf("split = %d blocks / %q", len(d.blocks), d.editor.String())
 	}
 
-	// Merge: drop the second block and join its line back.
-	d.remove(1)
-	d.editor.ReplaceRange(text.Range{Start: 1, End: 2}, "")
-	d.sync()
+	// Merge: a backspace at the start of the second block removes the boundary.
+	d.editor.MoveTo(2, false)
+	d.applyText(window.TextEvent{
+		Kind: window.TextCommandEvent, Command: window.TextDeleteBackward,
+		Selection: window.TextRange{Start: 2, End: 2},
+	})
 	d.commit()
 	checkDocument(t, &d)
 	if len(d.blocks) != 1 || d.editor.String() != "ab" {

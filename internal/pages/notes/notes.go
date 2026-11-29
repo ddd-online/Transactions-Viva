@@ -82,6 +82,8 @@ type Commands struct {
 	// scaled and encoded at import, so opening a note or its lightbox does not
 	// decode a camera original. Optional: LoadImage stands in when it is nil.
 	LoadView func(relative string, maxEdge int) (gfx.Bitmap, error)
+	// CopyText puts a block's source text on the system clipboard.
+	CopyText func(string) error
 }
 
 // treeRow is one visible row of the tree: the node it shows and how deep the
@@ -168,6 +170,13 @@ type Model struct {
 	rowMenu rowMenuState
 	// noteMenu is the band's note-info dropdown: created and updated times.
 	noteMenu bool
+	// codeScroll is each code block's horizontal offset, keyed by block index.
+	// It is view state, not note data.
+	codeScroll map[int]float32
+	// codeMenu is the code block's language menu, and codeActions are the header
+	// actions the last paint declared.
+	codeMenu    codeMenuState
+	codeActions []codeAction
 	// node is the selected tree row (a folder or a note), selected the open
 	// note. They differ while a folder is selected.
 	node     string
@@ -315,6 +324,8 @@ func New() *Model {
 		blockMenu:     blockMenuState{block: -1},
 		resize:        resizeState{block: -1},
 		imageMenu:     imageMenuState{block: -1},
+		codeScroll:    map[int]float32{},
+		codeMenu:      codeMenuState{block: -1},
 		draft:         newDraft(),
 		viewer:        imageviewer.New(),
 		split:         ui.SplitterState{Pos: layout.RailWidth},
@@ -357,6 +368,9 @@ func (m *Model) SetDataSource(sources Sources) {
 	m.tree = ui.TreeState{}
 	m.rowMenu = rowMenuState{}
 	m.noteMenu = false
+	m.codeScroll = map[int]float32{}
+	m.codeMenu = codeMenuState{block: -1}
+	m.codeActions = nil
 	m.bindTree()
 	m.node, m.selected = "", ""
 	m.titleText = ""
@@ -471,6 +485,8 @@ func (m *Model) CloseOverlays() {
 	m.form.open = false
 	m.remove.open = false
 	m.noteMenu = false
+	m.codeMenu.open = false
+	m.codeActions = nil
 	m.closeLightbox()
 }
 
@@ -1183,6 +1199,9 @@ func (m *Model) openNote(id string) {
 	m.selected = id
 	m.node = id
 	m.noteMenu = false
+	m.codeScroll = map[int]float32{}
+	m.codeMenu = codeMenuState{block: -1}
+	m.codeActions = nil
 	m.titleText = note.Node.Title
 	m.title.SetText(m.titleText)
 	m.focusTitle = false

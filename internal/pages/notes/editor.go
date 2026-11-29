@@ -45,6 +45,17 @@ const (
 	historyLimit = 200
 	// historyGroup is how long consecutive keystrokes share one snapshot.
 	historyGroup = time.Second
+
+	// codeFontSize is the code body's size. A code block keeps the reading step
+	// but switches to the monospace face, so indentation and columns line up.
+	codeFontSize float32 = 14
+	// codeHeaderHeight is the block head above the code; codePadX and codePadY
+	// are the air between the code and its surface.
+	codeHeaderHeight float32 = 32
+	codePadX         float32 = 12
+	codePadY         float32 = 10
+	// codeRuleHeight is the hairline between the head and the code.
+	codeRuleHeight float32 = 1
 )
 
 // bodyRow is one painted row of one block.
@@ -124,6 +135,8 @@ var bodyCommands = []bodyCommand{
 		modifiers: ui.Primary | ui.Alt, key: "4"},
 	{label: "标题 5", kind: domain.NoteBlockHeading, level: 5, icon: icons.Heading5,
 		modifiers: ui.Primary | ui.Alt, key: "5"},
+	{label: "代码块", kind: domain.NoteBlockCode, icon: icons.Code,
+		modifiers: ui.Primary | ui.Shift, key: "c"},
 	{label: "图片", kind: domain.NoteBlockImage, icon: icons.Image,
 		modifiers: ui.Primary | ui.Shift, key: "i"},
 	{label: "分隔线", kind: domain.NoteBlockDivider, icon: icons.Minus, hint: "---"},
@@ -198,6 +211,7 @@ func (m *Model) bodyView(c ui.C) {
 	m.gripBlock = m.column.block
 	m.slashMenu(c, body)
 	m.imageContextMenu(c, body)
+	m.codeLanguageMenu(c, body)
 }
 
 // headingStep is the type of one heading level: its size and weight, and the
@@ -235,14 +249,17 @@ func (m *Model) style(theme *ui.Theme, block domain.NoteBlock) gfx.TextStyle {
 		step := headingOf(block)
 		return gfx.TextStyle{Size: step.size, Weight: step.weight, Color: theme.Foreground}
 	}
+	if block.Kind == domain.NoteBlockCode {
+		return gfx.TextStyle{Size: codeFontSize, Weight: gfx.WeightRegular, Mono: true, Color: theme.Foreground}
+	}
 	return gfx.TextStyle{Size: typography.SizeBody, Weight: gfx.WeightRegular, Color: theme.Foreground}
 }
 
-// takesText reports whether a block kind holds words: the two kinds whose line is
-// painted text. A picture and a rule own a line of the document but not its
-// letters, so the caret never stops on them.
+// takesText reports whether a block kind holds words: text, a heading, or the
+// code inside a code block. A picture and a rule own a line of the document but
+// not its letters, so the caret never stops on them.
 func takesText(kind string) bool {
-	return kind == domain.NoteBlockText || kind == domain.NoteBlockHeading
+	return kind == domain.NoteBlockText || kind == domain.NoteBlockHeading || kind == domain.NoteBlockCode
 }
 
 // lineHeight is the row height of a line of type at size: Viva's own leading,
@@ -288,6 +305,29 @@ func (m *Model) layoutBody(canvas *gfx.Canvas, width float32, theme *ui.Theme) {
 				top: top, rowHeight: height, height: height,
 			})
 			y = top + height + imageGap
+			continue
+		}
+		if block.Kind == domain.NoteBlockCode {
+			text := m.draft.document.blockText(index)
+			lines := strings.Split(text, "\n")
+			codeTop := top + codeHeaderHeight + codeRuleHeight + codePadY
+			lineHeight := lineHeight(codeFontSize)
+			offset := 0
+			for lineIndex, line := range lines {
+				layout.rows = append(layout.rows, bodyRow{
+					block: index, start: offset, end: offset + len(line),
+					y: codeTop + float32(lineIndex)*lineHeight, height: lineHeight,
+				})
+				offset += len(line)
+				if lineIndex < len(lines)-1 {
+					offset++
+				}
+			}
+			height := codeHeaderHeight + codeRuleHeight + 2*codePadY + float32(len(lines))*lineHeight
+			layout.extent = append(layout.extent, blockExtent{
+				top: top, rowHeight: codeHeaderHeight, height: height,
+			})
+			y = top + height + blockGap
 			continue
 		}
 		style := m.style(theme, block)
@@ -378,6 +418,7 @@ func (m *Model) drawBody(d *ui.DrawContext) {
 	m.paintBlockWash(canvas, theme, column, offsetY, width)
 	m.paintImages(canvas, theme, rect, column, offsetY)
 	m.paintDividers(canvas, theme, rect, column, offsetY, width)
+	m.paintCode(canvas, theme, rect, column, offsetY, width)
 	m.paintText(canvas, theme, rect, column, offsetY, width)
 	m.paintCaret(canvas, theme, column, offsetY, focused)
 	canvas.Unclip()
@@ -406,7 +447,6 @@ func (m *Model) paintText(canvas *gfx.Canvas, theme *ui.Theme, rect gfx.Rect,
 	if composition, ok := m.draft.document.editor.Composition(); ok {
 		compositionStart, compositionEnd = m.draft.document.editor.ByteOffset(composition.Start), m.draft.document.editor.ByteOffset(composition.End)
 	}
-	lineStarts := m.draft.document.lineStarts()
 	for index := range m.bodyLayout.rows {
 		row := m.bodyLayout.rows[index]
 		y := offsetY + row.y
@@ -414,7 +454,7 @@ func (m *Model) paintText(canvas *gfx.Canvas, theme *ui.Theme, rect gfx.Rect,
 			continue
 		}
 		block := m.draft.document.blocks[row.block]
-		if !takesText(block.Kind) {
+		if !takesText(block.Kind) || block.Kind == domain.NoteBlockCode {
 			continue
 		}
 		line := ""
@@ -425,8 +465,8 @@ func (m *Model) paintText(canvas *gfx.Canvas, theme *ui.Theme, rect gfx.Rect,
 		if row.start < len(line) {
 			rowText = line[row.start:min(row.end, len(line))]
 		}
-		global := lineStarts[row.block] + row.start
-		rowEnd := lineStarts[row.block] + row.end
+		global := m.draft.document.blockStart(row.block) + row.start
+		rowEnd := m.draft.document.blockStart(row.block) + row.end
 		style := m.style(theme, block)
 		if selEnd > selStart && selEnd > global && selStart < rowEnd {
 			start := max(selStart, global) - global
@@ -565,6 +605,16 @@ func (m *Model) Scroll(event gfx.ScrollEvent) gfx.EventResult {
 	if m.selected == "" || (event.Target != m.bodyKey && event.Target != m.gripID) {
 		return gfx.EventResult{}
 	}
+	if event.DeltaX != 0 || (event.Modifiers&gfx.ModifierShift != 0 && event.DeltaY != 0) {
+		if block := m.codeBlockAtY(event.Y); block >= 0 {
+			direction := event.DeltaX
+			if direction == 0 {
+				direction = event.DeltaY
+			}
+			m.scrollCode(block, direction)
+			return gfx.EventResult{Handled: true, Repaint: true}
+		}
+	}
 	area := m.area
 	if area == nil {
 		return gfx.EventResult{}
@@ -662,12 +712,38 @@ func (m *Model) bodyEvent(event window.TextEvent) (window.TextState, error) {
 		case window.TextRedo:
 			return m.state(), nil
 		case window.TextInsertNewline, window.TextInsertLineBreak:
+			if block, language, ok := m.codeFence(); ok {
+				m.commitCodeFence(block, language)
+				return m.state(), nil
+			}
+			m.draft.step()
+			m.draft.document.applyText(event)
+			m.moveCaretToText()
+			m.afterEdit()
+			return m.state(), nil
+		case window.TextInsertTab:
+			if _, _, ok := m.codeBlockAtCaret(); ok {
+				m.codeTab(false)
+				return m.state(), nil
+			}
 			m.draft.step()
 			m.draft.document.applyText(event)
 			m.moveCaretToText()
 			m.afterEdit()
 			return m.state(), nil
 		case window.TextDeleteBackward:
+			selection := m.draft.document.editor.Selection()
+			offset := m.draft.document.editor.ByteOffset(m.draft.document.editor.Caret())
+			block, inBlock := m.draft.document.position(offset)
+			if selection.Start == selection.End && block >= 0 && block < len(m.draft.document.blocks) &&
+				m.draft.document.blocks[block].Kind == domain.NoteBlockCode && inBlock == 0 {
+				if strings.TrimSpace(m.draft.document.blockText(block)) == "" {
+					m.draft.step()
+					m.draft.document.deleteBlock(block)
+					m.afterEdit()
+				}
+				return m.state(), nil
+			}
 			start := m.backspaceStart()
 			if start < 0 || start >= len(m.draft.document.blocks) {
 				return m.state(), nil
@@ -689,6 +765,19 @@ func (m *Model) bodyEvent(event window.TextEvent) (window.TextState, error) {
 			m.afterEdit()
 			return m.state(), nil
 		case window.TextDeleteForward:
+			selection := m.draft.document.editor.Selection()
+			offset := m.draft.document.editor.ByteOffset(m.draft.document.editor.Caret())
+			block, inBlock := m.draft.document.position(offset)
+			if selection.Start == selection.End && block >= 0 && block < len(m.draft.document.blocks) {
+				if m.draft.document.blocks[block].Kind == domain.NoteBlockCode &&
+					inBlock == len(m.draft.document.blockText(block)) {
+					return m.state(), nil
+				}
+				if inBlock == len(m.draft.document.blockText(block)) && block+1 < len(m.draft.document.blocks) &&
+					m.draft.document.blocks[block+1].Kind == domain.NoteBlockCode {
+					return m.state(), nil
+				}
+			}
 			m.draft.step()
 			m.draft.document.applyText(event)
 			m.moveCaretToText()
@@ -727,8 +816,12 @@ func (m *Model) selectionStart() int {
 	return block
 }
 
-// pasteText inserts pasted text, splitting the block on its line breaks.
+// pasteText inserts pasted text, splitting a text block on its line breaks. A
+// code block keeps its lines and shows pasted tabs as four spaces.
 func (m *Model) pasteText(event window.TextEvent) {
+	if _, _, ok := m.codeBlockAtCaret(); ok {
+		event.Text = strings.ReplaceAll(event.Text, "\t", "    ")
+	}
 	m.draft.step()
 	m.draft.document.applyText(event)
 	m.moveCaretToText()
@@ -838,8 +931,7 @@ func (m *Model) dividerMarks(typed string) bool {
 		return false
 	}
 	m.draft.step()
-	m.draft.document.replaceRange(m.draft.document.blockStart(block), m.draft.document.blockStart(block)+len(line), "")
-	m.draft.document.sync()
+	m.draft.document.setBlockText(block, "")
 	m.insertColdBlock(domain.NoteBlock{Kind: domain.NoteBlockDivider}, false)
 	return true
 }
@@ -883,13 +975,11 @@ func slashTrigger(text string) bool { return text == "/" || text == "、" }
 func (m *Model) slashStart() bool {
 	offset := m.draft.document.editor.ByteOffset(m.draft.document.editor.Caret())
 	block, inLine := m.draft.document.position(offset)
-	if block < 0 || block >= len(m.draft.document.blocks) || !takesText(m.draft.document.blocks[block].Kind) {
+	if block < 0 || block >= len(m.draft.document.blocks) ||
+		m.draft.document.blocks[block].Kind != domain.NoteBlockText {
 		return false
 	}
-	if block >= len(m.draft.document.lines) {
-		return false
-	}
-	return inLine == 0 && strings.TrimSpace(m.draft.document.lines[block]) == ""
+	return inLine == 0 && strings.TrimSpace(m.draft.document.blockText(block)) == ""
 }
 
 // openSlash opens the "/" menu under the caret, for the block the caret is in.
@@ -958,6 +1048,16 @@ func (m *Model) bodyPointer(event gfx.PointerEvent) gfx.EventResult {
 		}
 		m.hoverBlock = block
 		return gfx.EventResult{Repaint: true}
+	}
+	if event.Kind == gfx.PointerDown && event.Button == gfx.PointerButtonPrimary {
+		action, ok := m.codeActionAt(event.Target)
+		if !ok {
+			action, ok = m.codeActionAtPoint(event.X, event.Y)
+		}
+		if ok {
+			m.handleCodeAction(action)
+			return gfx.EventResult{Handled: true, Repaint: true}
+		}
 	}
 	if event.Kind == gfx.PointerDown && event.Button == gfx.PointerButtonSecondary {
 		// A picture's menu hangs from the press: the block under it is the picture
@@ -1074,6 +1174,11 @@ func (m *Model) bodyKeyEvent(event gfx.KeyEvent) gfx.EventResult {
 	case gfx.KeyPageDown:
 		m.movePage(1, extend)
 		return gfx.EventResult{Handled: true, Repaint: true}
+	case gfx.KeyTab:
+		if _, _, ok := m.codeBlockAtCaret(); ok {
+			m.codeTab(event.Modifiers&gfx.ModifierShift != 0)
+			return gfx.EventResult{Handled: true, Repaint: true}
+		}
 	}
 	return gfx.EventResult{}
 }
@@ -1091,6 +1196,10 @@ func (m *Model) moveVertical(direction int, extend bool) {
 		var next bodyRow
 		block, next, ok = m.neighbourRow(block, row, direction)
 		if !ok {
+			if direction > 0 && block >= 0 && block < len(m.draft.document.blocks) &&
+				m.draft.document.blocks[block].Kind == domain.NoteBlockCode {
+				m.appendBlockAtEnd()
+			}
 			return
 		}
 		row = next
@@ -1122,9 +1231,9 @@ func (m *Model) caretColumn(row bodyRow, inLine int) float32 {
 	if m.canvas == nil {
 		return 0
 	}
-	line := m.draft.document.lines[row.block]
+	line := m.draft.document.blockText(row.block)
 	style := m.style(m.theme, m.draft.document.blocks[row.block])
-	text := line[:max(0, min(inLine, len(line)))]
+	text := line[row.start:max(row.start, min(inLine, len(line)))]
 	return m.canvas.TextCaretStyle(text, style, len(text))
 }
 
@@ -1133,7 +1242,7 @@ func (m *Model) placeInRow(block int, row bodyRow, column float32, extend bool) 
 	if m.canvas == nil {
 		return
 	}
-	line := m.draft.document.lines[block]
+	line := m.draft.document.blockText(block)
 	style := m.style(m.theme, m.draft.document.blocks[block])
 	rowText := ""
 	if row.start < len(line) {
@@ -1144,14 +1253,19 @@ func (m *Model) placeInRow(block int, row bodyRow, column float32, extend bool) 
 	m.draft.document.moveTo(global, extend)
 }
 
-// moveLine moves the caret to the start or the end of its block.
+// moveLine moves the caret to the start or the end of its physical line. A code
+// block has several; a text block has exactly one.
 func (m *Model) moveLine(end bool, extend bool) {
-	block, _ := m.draft.document.position(m.draft.document.editor.ByteOffset(m.draft.document.editor.Caret()))
-	start := m.draft.document.blockStart(block)
-	if end {
-		start += len(m.draft.document.lines[block])
+	block, inLine := m.draft.document.position(m.draft.document.editor.ByteOffset(m.draft.document.editor.Caret()))
+	row, ok := m.rowOf(block, inLine)
+	if !ok {
+		return
 	}
-	m.draft.document.moveTo(start, extend)
+	offset := row.start
+	if end {
+		offset = row.end
+	}
+	m.draft.document.moveTo(m.draft.document.blockStart(block)+offset, extend)
 }
 
 // movePage moves the caret a screen up or down.
@@ -1180,15 +1294,19 @@ func (m *Model) OffsetAt(point gfx.Point) (int, bool) {
 	if !found {
 		row = m.bodyLayout.rows[0]
 	}
-	line := m.draft.document.lines[row.block]
+	line := m.draft.document.blockText(row.block)
 	style := m.style(m.theme, m.draft.document.blocks[row.block])
 	rowText := ""
 	if row.start < len(line) {
 		rowText = line[row.start:min(row.end, len(line))]
 	}
+	x := m.bodyLayout.column
+	if m.draft.document.blocks[row.block].Kind == domain.NoteBlockCode {
+		x += codePadX - m.codeScroll[row.block]
+	}
 	inLine := row.start
 	if takesText(m.draft.document.blocks[row.block].Kind) {
-		inRow := m.canvas.TextOffsetAtStyle(rowText, style, point.X-m.bodyLayout.column)
+		inRow := m.canvas.TextOffsetAtStyle(rowText, style, point.X-x)
 		inLine = row.start + inRow
 	}
 	return m.draft.document.blockStart(row.block) + inLine, true
@@ -1204,13 +1322,17 @@ func (m *Model) CaretBounds() (gfx.Rect, bool) {
 	if !ok {
 		return gfx.Rect{}, false
 	}
-	line := m.draft.document.lines[block]
+	line := m.draft.document.blockText(block)
 	style := m.style(m.theme, m.draft.document.blocks[block])
 	rowText := ""
 	if row.start < len(line) {
 		rowText = line[row.start:min(row.end, len(line))]
 	}
-	x := m.bodyLayout.column + m.canvas.TextCaretStyle(rowText, style, inLine-row.start)
+	x := m.bodyLayout.column
+	if m.draft.document.blocks[block].Kind == domain.NoteBlockCode {
+		x += codePadX - m.codeScroll[block]
+	}
+	x += m.canvas.TextCaretStyle(rowText, style, inLine-row.start)
 	y := bodyOffset(m.bodyPane) + row.y
 	return gfx.Rect{X: x, Y: y + 2, Width: 2, Height: row.height - 4}, true
 }

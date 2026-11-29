@@ -10,16 +10,18 @@ import (
 	"transactions/internal/domain"
 )
 
-// document owns one note's editor text, its block list and the line index that
-// maps text lines to blocks. The page reads them and uses the editor handle for
-// input; structural changes (load, text events, split/merge, insert/remove,
-// reorder, undo, save) go through the methods here, which keep the three in
-// step.
+// document owns one note's editor text, its block list and the byte range each
+// block occupies in that text. A block's text may contain newlines: code blocks
+// are one block spanning several lines, while text and headings still split at
+// every newline. The editor remains one buffer, so selection, undo and saving
+// stay note-wide.
 type document struct {
 	editor *text.Editor
 	blocks []domain.NoteBlock
-	lines  []string
-	// starts caches the byte offset of every line's first character.
+	// lines holds one block's own text. It is the source of truth structural
+	// edits rebuild the editor from; a code block's entry may contain newlines.
+	lines []string
+	// starts is the byte offset of each block's first character.
 	starts []int
 }
 
@@ -27,8 +29,8 @@ func newDocument() document {
 	return document{editor: text.NewEditor("")}
 }
 
-// load installs a note's blocks: the editor text is their lines, an image or a
-// divider owns an empty line, and the caret starts at the first line.
+// load installs a note's blocks. A picture or rule owns no text, a code block
+// keeps its newlines, and the caret starts at the first block.
 func (d *document) load(blocks []domain.NoteBlock) {
 	if len(blocks) == 0 {
 		blocks = []domain.NoteBlock{{Kind: domain.NoteBlockText}}
@@ -37,98 +39,141 @@ func (d *document) load(blocks []domain.NoteBlock) {
 	copy(d.blocks, blocks)
 	d.lines = make([]string, len(d.blocks))
 	for index := range d.blocks {
-		if d.blocks[index].Kind == domain.NoteBlockImage {
-			d.blocks[index].Text = ""
-			d.lines[index] = ""
-			continue
-		}
+		d.blocks[index] = normalizeBlock(d.blocks[index])
 		d.lines[index] = d.blocks[index].Text
 	}
 	d.editor = text.NewEditor(strings.Join(d.lines, "\n"))
 	d.editor.MoveTo(0, false)
-	d.starts = d.starts[:0]
+	d.rebuildStarts()
+}
+
+// normalizeBlock keeps a block's stored shape: pictures and rules carry no text,
+// only code blocks carry a language, and an unknown language becomes plain.
+func normalizeBlock(block domain.NoteBlock) domain.NoteBlock {
+	switch block.Kind {
+	case domain.NoteBlockImage, domain.NoteBlockDivider:
+		block.Text = ""
+		block.Language = ""
+	case domain.NoteBlockCode:
+		block.Level = 0
+		block.Language = domain.NoteLanguage(block.Language)
+		// The canvas paints a tab as one cell. Code blocks are written with four
+		// spaces, so a pasted tab is stored as the same four spaces.
+		block.Text = strings.ReplaceAll(block.Text, "\t", "    ")
+	default:
+		block.Language = ""
+	}
+	return block
 }
 
 // restore replaces the whole document, as undo does.
-func (d *document) restore(value string, blocks []domain.NoteBlock, selection text.Range) {
-	d.editor = text.NewEditor(value)
-	d.editor.SetSelection(selection)
+func (d *document) restore(_ string, blocks []domain.NoteBlock, selection text.Range) {
 	d.blocks = make([]domain.NoteBlock, len(blocks))
-	copy(d.blocks, blocks)
-	d.lines = strings.Split(value, "\n")
-	d.starts = d.starts[:0]
-}
-
-// relabel takes the blocks a save returned, keeping the editor text as it is.
-func (d *document) relabel(blocks []domain.NoteBlock) {
-	d.blocks = make([]domain.NoteBlock, len(blocks))
-	copy(d.blocks, blocks)
-	d.lines = make([]string, len(d.blocks))
-	for index := range d.blocks {
-		if d.blocks[index].Kind == domain.NoteBlockImage {
-			d.blocks[index].Text = ""
-			d.lines[index] = ""
-			continue
-		}
+	d.lines = make([]string, len(blocks))
+	for index := range blocks {
+		d.blocks[index] = normalizeBlock(blocks[index])
 		d.lines[index] = d.blocks[index].Text
 	}
-	d.starts = d.starts[:0]
+	d.editor = text.NewEditor(strings.Join(d.lines, "\n"))
+	d.editor.SetSelection(selection)
+	d.rebuildStarts()
 }
 
-// sync splits the editor's text into lines. It never pads or truncates: the
-// caller that changes the text keeps the block list in step.
-func (d *document) sync() {
-	d.lines = strings.Split(d.editor.String(), "\n")
-	d.starts = d.starts[:0]
+// relabel takes the blocks a save returned, keeping the editor text and
+// selection as they are.
+func (d *document) relabel(blocks []domain.NoteBlock) {
+	value := strings.Join(d.lines, "\n")
+	caret := d.editor.ByteOffset(d.editor.Caret())
+	selection := d.editor.Selection()
+	d.blocks = make([]domain.NoteBlock, len(blocks))
+	d.lines = make([]string, len(blocks))
+	for index := range blocks {
+		d.blocks[index] = normalizeBlock(blocks[index])
+		d.lines[index] = d.blocks[index].Text
+	}
+	if built := strings.Join(d.lines, "\n"); built != value {
+		d.editor = text.NewEditor(built)
+		d.editor.SetSelection(selection)
+	}
+	d.editor.MoveTo(d.bytesToRune(caret), false)
+	d.rebuildStarts()
 }
 
-// insert adds a block at index; the line it owns is already in the text.
+// sync recomputes block starts after the block list or its texts changed. The
+// block list itself is kept in step by the caller.
+func (d *document) sync() { d.rebuildStarts() }
+
+// rebuildStarts computes each block's byte offset from the block texts.
+func (d *document) rebuildStarts() {
+	d.starts = d.starts[:0]
+	offset := 0
+	for index, line := range d.lines {
+		d.starts = append(d.starts, offset)
+		offset += len(line)
+		if index < len(d.lines)-1 {
+			offset++
+		}
+	}
+}
+
+// insert adds a block at index and rebuilds the editor around it.
 func (d *document) insert(index int, block domain.NoteBlock) {
 	index = max(0, min(index, len(d.blocks)))
-	blocks := make([]domain.NoteBlock, 0, len(d.blocks)+1)
-	blocks = append(blocks, d.blocks[:index]...)
-	blocks = append(blocks, block)
-	blocks = append(blocks, d.blocks[index:]...)
-	d.blocks = blocks
+	block = normalizeBlock(block)
+	caret := blockOffset(d.lines, index)
+	d.blocks = append(d.blocks, domain.NoteBlock{})
+	copy(d.blocks[index+1:], d.blocks[index:])
+	d.blocks[index] = block
+	d.lines = append(d.lines, "")
+	copy(d.lines[index+1:], d.lines[index:])
+	d.lines[index] = block.Text
+	d.rebuildEditor(caret)
 }
 
-// remove drops one block. Its line was already joined away by the event.
+// remove drops one block and rebuilds the editor without its text.
 func (d *document) remove(index int) {
 	if index < 0 || index >= len(d.blocks) {
 		return
 	}
+	caret := d.blockStart(index)
 	d.blocks = append(d.blocks[:index], d.blocks[index+1:]...)
+	d.lines = append(d.lines[:index], d.lines[index+1:]...)
+	d.rebuildEditor(caret)
 }
 
-// replace changes one block in place.
+// replace changes one block and its text in place.
 func (d *document) replace(index int, block domain.NoteBlock) {
 	if index < 0 || index >= len(d.blocks) {
 		return
 	}
+	block = normalizeBlock(block)
+	caret := d.editor.ByteOffset(d.editor.Caret())
+	before := d.blockStart(index)
 	d.blocks[index] = block
+	d.lines[index] = block.Text
+	d.rebuildEditor(before + min(caret-before, len(block.Text)))
 }
 
-// setKind changes one block's kind and heading level.
+// setKind changes one block's kind and heading level. Text stays where it is.
 func (d *document) setKind(index int, kind string, level int) {
 	if index < 0 || index >= len(d.blocks) {
 		return
 	}
 	d.blocks[index].Kind = kind
 	d.blocks[index].Level = level
+	if kind != domain.NoteBlockCode {
+		d.blocks[index].Language = ""
+	}
 }
 
-// commit copies each block's line into its text, as a save does.
+// commit copies each block's text into its stored row, as a save does.
 func (d *document) commit() {
-	d.sync()
 	for index := range d.blocks {
-		if d.blocks[index].Kind == domain.NoteBlockImage {
-			d.blocks[index].Text = ""
-			continue
-		}
 		if index < len(d.lines) {
 			d.blocks[index].Text = d.lines[index]
 		}
 	}
+	d.rebuildStarts()
 }
 
 // noteBlocks returns the blocks to save for noteID.
@@ -136,6 +181,9 @@ func (d *document) noteBlocks(noteID string) []domain.NoteBlock {
 	blocks := make([]domain.NoteBlock, len(d.blocks))
 	for index, block := range d.blocks {
 		block.NoteID = noteID
+		if index < len(d.lines) {
+			block.Text = d.lines[index]
+		}
 		blocks[index] = block
 	}
 	return blocks
@@ -149,33 +197,20 @@ func (d *document) clear() {
 	d.starts = d.starts[:0]
 }
 
-// deleteBlock removes one block and its line, rebuilding the editor text.
+// deleteBlock removes one block and rebuilds the editor without it. The note
+// always keeps one empty text block.
 func (d *document) deleteBlock(index int) {
 	if index < 0 || index >= len(d.blocks) {
 		return
 	}
-	lines := make([]string, 0, len(d.lines))
-	for at, line := range d.lines {
-		if at != index {
-			lines = append(lines, line)
-		}
+	caret := d.blockStart(index)
+	d.blocks = append(d.blocks[:index], d.blocks[index+1:]...)
+	d.lines = append(d.lines[:index], d.lines[index+1:]...)
+	if len(d.blocks) == 0 {
+		d.blocks = []domain.NoteBlock{{Kind: domain.NoteBlockText}}
+		d.lines = []string{""}
 	}
-	if len(lines) == 0 {
-		lines = append(lines, "")
-	}
-	blocks := make([]domain.NoteBlock, 0, len(d.blocks))
-	for at, block := range d.blocks {
-		if at != index {
-			blocks = append(blocks, block)
-		}
-	}
-	if len(blocks) == 0 {
-		blocks = append(blocks, domain.NoteBlock{Kind: domain.NoteBlockText})
-	}
-	d.editor = text.NewEditor(strings.Join(lines, "\n"))
-	d.blocks = blocks
-	d.lines = lines
-	d.starts = d.starts[:0]
+	d.rebuildEditor(min(caret, len(strings.Join(d.lines, "\n"))))
 }
 
 // reorder moves the blocks into the given order and rebuilds the text. An
@@ -194,34 +229,134 @@ func (d *document) reorder(order []int) {
 		blocks = append(blocks, d.blocks[index])
 		lines = append(lines, d.lines[index])
 	}
+	caret := d.editor.ByteOffset(d.editor.Caret())
 	d.blocks, d.lines = blocks, lines
-	d.editor = text.NewEditor(strings.Join(lines, "\n"))
-	d.starts = d.starts[:0]
+	d.rebuildEditor(min(caret, len(strings.Join(d.lines, "\n"))))
 }
 
-// applyText applies one text event and reconciles the blocks with the text it
-// replaced: the changed span names the old blocks it covered and the newlines it
-// now holds, so a multi-line paste across blocks adds exactly the blocks its
-// own lines need.
+// applyText applies one text event and reconciles the block list with the text
+// it replaced. A code block keeps every newline the edit puts inside it; a text
+// or heading block splits at each newline, and an edit across blocks merges them
+// at the block where it began.
 func (d *document) applyText(event window.TextEvent) {
 	before := d.editor.String()
+	beforeSelection := d.editor.Selection()
+	d.rebuildStarts()
+	oldBlocks, oldLines, oldStarts := d.blocks, d.lines, append([]int(nil), d.starts...)
 	event.Apply(d.editor)
 	after := d.editor.String()
 	if before == after {
 		d.sync()
 		return
 	}
-	start, oldEnd, newEnd := changedSpan(before, after)
-	startBlock := strings.Count(before[:start], "\n")
-	endBlock := strings.Count(before[:oldEnd], "\n")
-	d.sync()
-	replacement := after[start:newEnd]
-	for index := endBlock; index > startBlock; index-- {
-		d.remove(index)
+	start, oldEnd, newEnd := eventSpan(before, after, beforeSelection, event)
+	startBlock := blockAt(oldStarts, start)
+	endBlock := blockAt(oldStarts, oldEnd)
+	prefix := oldLines[startBlock][:min(max(start-oldStarts[startBlock], 0), len(oldLines[startBlock]))]
+	suffixAt := min(max(oldEnd-oldStarts[endBlock], 0), len(oldLines[endBlock]))
+	combined := prefix + after[start:newEnd] + oldLines[endBlock][suffixAt:]
+
+	blocks := append([]domain.NoteBlock(nil), oldBlocks[:startBlock]...)
+	base := oldBlocks[startBlock]
+	if base.Kind == domain.NoteBlockCode {
+		base.Text = combined
+		blocks = append(blocks, base)
+	} else {
+		if base.Kind != domain.NoteBlockText && base.Kind != domain.NoteBlockHeading {
+			base = domain.NoteBlock{Kind: domain.NoteBlockText}
+		}
+		for index, line := range strings.Split(combined, "\n") {
+			block := base
+			block.Text = line
+			if index > 0 {
+				block = domain.NoteBlock{Kind: domain.NoteBlockText, Text: line}
+			}
+			blocks = append(blocks, block)
+		}
 	}
-	for count := 0; count < strings.Count(replacement, "\n"); count++ {
-		d.insert(startBlock+1+count, domain.NoteBlock{Kind: domain.NoteBlockText})
+	blocks = append(blocks, oldBlocks[endBlock+1:]...)
+	lines := make([]string, len(blocks))
+	for index := range blocks {
+		blocks[index] = normalizeBlock(blocks[index])
+		lines[index] = blocks[index].Text
 	}
+	d.blocks, d.lines = blocks, lines
+	d.rebuildStarts()
+	// The editor already holds the event's text. Rebuilding it only happens if
+	// the block walk could not account for the same value, which a bug in that
+	// walk would cause; keeping the guard makes such a bug a no-op instead of a
+	// corrupt save.
+	if d.editor.String() != strings.Join(d.lines, "\n") {
+		caret := d.editor.ByteOffset(d.editor.Caret())
+		d.rebuildEditor(min(caret, newEnd))
+	}
+}
+
+// eventSpan is the byte range one event replaced. The event's selection names
+// the insertion point or the replaced selection; the diff is only the fallback
+// for composition events, where a repeated character (a newline, say) would make
+// a pure prefix/suffix match point at the wrong block boundary.
+func eventSpan(before, after string, selection text.Range, event window.TextEvent) (start, oldEnd, newEnd int) {
+	start = byteAtRune(before, selection.Start)
+	oldEnd = byteAtRune(before, selection.End)
+	switch event.Kind {
+	case window.TextInsert, window.TextPaste:
+		newEnd = start + len(event.Text)
+	case window.TextCommandEvent:
+		switch event.Command {
+		case window.TextInsertNewline, window.TextInsertLineBreak:
+			newEnd = start + 1
+		case window.TextDeleteBackward:
+			if start == oldEnd {
+				start = prevRuneStart(before, start)
+				oldEnd = start + runeLenAt(before, start)
+			}
+			newEnd = start
+		case window.TextDeleteForward:
+			if start == oldEnd {
+				oldEnd = start + runeLenAt(before, start)
+			}
+			newEnd = start
+		default:
+			return changedSpan(before, after)
+		}
+	default:
+		return changedSpan(before, after)
+	}
+	return start, oldEnd, newEnd
+}
+
+// byteAtRune is the byte offset of a rune offset in value.
+func byteAtRune(value string, offset int) int {
+	if offset <= 0 {
+		return 0
+	}
+	seen := 0
+	for index := range value {
+		if seen == offset {
+			return index
+		}
+		seen++
+	}
+	return len(value)
+}
+
+// prevRuneStart is the byte offset of the rune before offset.
+func prevRuneStart(value string, offset int) int {
+	if offset <= 0 {
+		return 0
+	}
+	_, size := utf8.DecodeLastRuneInString(value[:offset])
+	return offset - size
+}
+
+// runeLenAt is the byte length of the rune at offset.
+func runeLenAt(value string, offset int) int {
+	if offset < 0 || offset >= len(value) {
+		return 0
+	}
+	_, size := utf8.DecodeRuneInString(value[offset:])
+	return size
 }
 
 // changedSpan is the byte range an edit replaced: the common prefix and suffix
@@ -239,102 +374,136 @@ func changedSpan(before, after string) (start, oldEnd, newEnd int) {
 	return start, len(before) - suffix, len(after) - suffix
 }
 
-// deleteDivider removes the rule at index and the line it owns.
+// deleteDivider removes the rule at index and its separator, putting the caret
+// at the start of the line that was under it.
 func (d *document) deleteDivider(index int) bool {
-	if index < 0 || index+1 >= len(d.blocks) ||
-		d.blocks[index].Kind != domain.NoteBlockDivider {
+	if index < 0 || index >= len(d.blocks) || d.blocks[index].Kind != domain.NoteBlockDivider {
 		return false
 	}
-	start := d.blockStart(index)
-	d.replaceRange(start, d.blockStart(index+1), "")
-	d.sync()
-	d.remove(index)
-	d.moveTo(start, false)
+	caret := d.blockStart(index)
+	d.blocks = append(d.blocks[:index], d.blocks[index+1:]...)
+	d.lines = append(d.lines[:index], d.lines[index+1:]...)
+	if len(d.blocks) == 0 {
+		d.blocks = []domain.NoteBlock{{Kind: domain.NoteBlockText}}
+		d.lines = []string{""}
+	}
+	d.rebuildEditor(min(caret, len(strings.Join(d.lines, "\n"))))
 	return true
 }
 
-// insertCold puts a block that holds no words — a picture or a rule — at the
-// caret: it takes the empty block's place, or gets a line of its own under the
-// text. trail opens a fresh text line right under it; a rule leaves the line the
-// note already has under it.
+// insertCold puts a picture or a rule at the caret: it takes an empty text
+// block's place, or goes after the block the caret is in. A picture always gets
+// a text line under it; a rule uses the text line already under it, or opens one
+// when it ends the note.
 func (d *document) insertCold(block domain.NoteBlock, trail bool) {
-	d.sync()
-	current, inLine := d.position(d.editor.ByteOffset(d.editor.Caret()))
+	d.rebuildStarts()
+	current, inBlock := d.position(d.editor.ByteOffset(d.editor.Caret()))
 	if current < 0 || current >= len(d.blocks) {
 		return
 	}
-	line := ""
-	if current < len(d.lines) {
-		line = d.lines[current]
-	}
-	empty := inLine == 0 && strings.TrimSpace(line) == "" && takesText(d.blocks[current].Kind)
-	end := d.blockStart(current) + len(line)
+	block = normalizeBlock(block)
+	empty := inBlock == 0 && strings.TrimSpace(d.lines[current]) == "" && takesText(d.blocks[current].Kind)
+	blocks := append([]domain.NoteBlock(nil), d.blocks...)
+	lines := append([]string(nil), d.lines...)
 	at := current
 	if empty {
-		d.replace(current, block)
+		blocks[current] = block
+		lines[current] = ""
 	} else {
-		d.moveTo(end, false)
-		d.insertText("\n")
-		d.sync()
-		d.insert(current+1, block)
 		at = current + 1
+		blocks = append(blocks, domain.NoteBlock{})
+		copy(blocks[at+1:], blocks[at:])
+		blocks[at] = block
+		lines = append(lines, "")
+		copy(lines[at+1:], lines[at:])
+		lines[at] = ""
 	}
+	follow := at + 1
 	if trail {
-		d.openLine(at)
+		// A picture always gets its own empty text line under it.
+		blocks = append(blocks, domain.NoteBlock{})
+		copy(blocks[follow+1:], blocks[follow:])
+		blocks[follow] = domain.NoteBlock{Kind: domain.NoteBlockText}
+		lines = append(lines, "")
+		copy(lines[follow+1:], lines[follow:])
+		lines[follow] = ""
+	} else if follow >= len(blocks) {
+		// A rule at the end of the note opens the line the caret goes to.
+		blocks = append(blocks, domain.NoteBlock{Kind: domain.NoteBlockText})
+		lines = append(lines, "")
+	}
+	d.blocks, d.lines = blocks, lines
+	d.rebuildEditor(blockOffset(lines, follow))
+}
+
+// insertCode puts a code block at the caret. An empty text block is replaced;
+// otherwise the code block goes after the block the caret is in. When the code
+// block ends the note, an empty text block follows it so writing can continue.
+func (d *document) insertCode(language string) int {
+	d.rebuildStarts()
+	current, inBlock := d.position(d.editor.ByteOffset(d.editor.Caret()))
+	if current < 0 || current >= len(d.blocks) {
+		return -1
+	}
+	block := domain.NoteBlock{Kind: domain.NoteBlockCode, Language: domain.NoteLanguage(language)}
+	empty := inBlock == 0 && strings.TrimSpace(d.lines[current]) == "" && d.blocks[current].Kind == domain.NoteBlockText
+	at := current
+	if empty {
+		d.blocks[current] = block
+		d.lines[current] = ""
 	} else {
-		d.caretUnderCold(at)
+		at = current + 1
+		d.blocks = append(d.blocks, domain.NoteBlock{})
+		copy(d.blocks[at+1:], d.blocks[at:])
+		d.blocks[at] = block
+		d.lines = append(d.lines, "")
+		copy(d.lines[at+1:], d.lines[at:])
+		d.lines[at] = ""
 	}
-	d.sync()
-}
-
-// caretUnderCold puts the caret on the nearest text line under the cold block at
-// index at, opening a text block when the note ends in cold blocks.
-func (d *document) caretUnderCold(at int) {
-	index := at + 1
-	for index < len(d.blocks) && !takesText(d.blocks[index].Kind) {
-		index++
-	}
-	if index < len(d.blocks) {
-		d.moveTo(d.blockStart(index), false)
-		return
-	}
-	d.appendText()
-}
-
-// openLine opens an empty text block under the cold block at index at.
-func (d *document) openLine(at int) {
 	if at+1 >= len(d.blocks) {
-		d.appendText()
+		d.blocks = append(d.blocks, domain.NoteBlock{Kind: domain.NoteBlockText})
+		d.lines = append(d.lines, "")
+	}
+	d.rebuildEditor(blockOffset(d.lines, at))
+	return at
+}
+
+// setBlockLanguage changes a code block's language without touching its text.
+func (d *document) setBlockLanguage(index int, language string) {
+	if index < 0 || index >= len(d.blocks) || d.blocks[index].Kind != domain.NoteBlockCode {
 		return
 	}
-	d.moveTo(d.blockStart(at+1), false)
-	d.insertText("\n")
-	d.sync()
-	d.insert(at+1, domain.NoteBlock{Kind: domain.NoteBlockText})
-	d.moveTo(d.blockStart(at+1), false)
+	d.blocks[index].Language = domain.NoteLanguage(language)
 }
 
 // appendBlockAtEnd adds or focuses the empty text block under the last block.
 func (d *document) appendBlockAtEnd() {
 	last := len(d.blocks) - 1
-	if last >= 0 && last < len(d.lines) && d.blocks[last].Kind == domain.NoteBlockText &&
-		strings.TrimSpace(d.lines[last]) == "" {
-		d.moveTo(d.blockStart(last)+len(d.lines[last]), false)
+	if last >= 0 && d.blocks[last].Kind == domain.NoteBlockText && strings.TrimSpace(d.lines[last]) == "" {
+		d.editor.MoveTo(d.bytesToRune(d.blockStart(last)), false)
 		return
 	}
-	d.moveTo(len(d.editor.String()), false)
-	d.insertText("\n")
-	d.insert(len(d.blocks), domain.NoteBlock{Kind: domain.NoteBlockText})
+	d.appendText()
 }
 
 // appendText adds an empty text block under the last one and puts the caret in
 // it.
 func (d *document) appendText() {
-	d.moveTo(len(d.editor.String()), false)
-	d.insertText("\n")
-	d.sync()
-	d.insert(len(d.blocks), domain.NoteBlock{Kind: domain.NoteBlockText})
-	d.moveTo(d.blockStart(len(d.blocks)-1), false)
+	d.blocks = append(d.blocks, domain.NoteBlock{Kind: domain.NoteBlockText})
+	d.lines = append(d.lines, "")
+	d.rebuildEditor(blockOffset(d.lines, len(d.blocks)-1))
+}
+
+// openLine opens an empty text block under the cold block at index at.
+func (d *document) openLine(at int) {
+	follow := at + 1
+	d.blocks = append(d.blocks, domain.NoteBlock{})
+	copy(d.blocks[follow+1:], d.blocks[follow:])
+	d.blocks[follow] = domain.NoteBlock{Kind: domain.NoteBlockText}
+	d.lines = append(d.lines, "")
+	copy(d.lines[follow+1:], d.lines[follow:])
+	d.lines[follow] = ""
+	d.rebuildEditor(blockOffset(d.lines, follow))
 }
 
 // moveTo places the caret at a byte offset.
@@ -348,51 +517,78 @@ func (d *document) replaceRange(start, end int, value string) {
 	d.editor.ReplaceRange(text.Range{Start: d.bytesToRune(start), End: d.bytesToRune(end)}, value)
 }
 
-// lineStarts returns every line's byte offset, cached until the next sync.
-func (d *document) lineStarts() []int {
-	starts := d.starts[:0]
-	offset := 0
-	for index, line := range d.lines {
-		starts = append(starts, offset)
-		offset += len(line)
-		if index < len(d.lines)-1 {
-			offset++
-		}
+// setBlockText replaces one block's text and keeps the editor, the block and its
+// range in step. It is for a structural gesture that rewrites a block in place,
+// such as the dashes that become a rule.
+func (d *document) setBlockText(index int, value string) {
+	if index < 0 || index >= len(d.blocks) {
+		return
 	}
-	d.starts = starts
-	return starts
+	start := d.blockStart(index)
+	d.replaceRange(start, start+len(d.lines[index]), value)
+	d.blocks[index].Text = value
+	d.lines[index] = value
+	d.rebuildStarts()
+	d.moveTo(start, false)
 }
 
-// position turns a byte offset into a block and an offset inside its line.
+// position turns a byte offset into a block and an offset inside its text.
 func (d *document) position(offset int) (int, int) {
-	lineStarts := d.lineStarts()
+	if len(d.blocks) == 0 {
+		return 0, 0
+	}
+	block := blockAt(d.starts, offset)
+	inBlock := offset - d.starts[block]
+	return block, max(0, min(inBlock, len(d.lines[block])))
+}
+
+// blockAt finds the block whose range contains offset. A separator belongs to
+// the block above it; the next block starts after the separator.
+func blockAt(starts []int, offset int) int {
 	block := 0
-	for index := range lineStarts {
-		if offset >= lineStarts[index] {
+	for index := range starts {
+		if offset >= starts[index] {
 			block = index
 		}
 	}
-	inLine := offset
-	if block < len(lineStarts) {
-		inLine = offset - lineStarts[block]
-	}
-	line := ""
-	if block < len(d.lines) {
-		line = d.lines[block]
-	}
-	return block, max(0, min(inLine, len(line)))
+	return block
 }
 
 // blockStart is the byte offset of a block's first character.
 func (d *document) blockStart(block int) int {
-	if block <= 0 {
+	if block <= 0 || len(d.starts) == 0 {
 		return 0
 	}
-	starts := d.lineStarts()
-	if block < len(starts) {
-		return starts[block]
+	if block < len(d.starts) {
+		return d.starts[block]
 	}
 	return len(d.editor.String())
+}
+
+// blockOffset is the byte offset where a block begins in lines.
+func blockOffset(lines []string, block int) int {
+	offset := 0
+	for index := 0; index < block && index < len(lines); index++ {
+		offset += len(lines[index]) + 1
+	}
+	return offset
+}
+
+// blockText is one block's source text, without the separator after it.
+func (d *document) blockText(block int) string {
+	if block < 0 || block >= len(d.lines) {
+		return ""
+	}
+	return d.lines[block]
+}
+
+// rebuildEditor replaces the editor from the block texts and puts the caret at
+// byte offset caret.
+func (d *document) rebuildEditor(caret int) {
+	value := strings.Join(d.lines, "\n")
+	d.editor = text.NewEditor(value)
+	d.editor.MoveTo(utf8.RuneCountInString(value[:max(0, min(caret, len(value)))]), false)
+	d.rebuildStarts()
 }
 
 // bytesToRune converts a byte offset to the editor's rune offset.

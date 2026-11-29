@@ -2,6 +2,7 @@ package notes
 
 import (
 	"strconv"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/vivaui/viva/ui"
@@ -37,10 +38,18 @@ func (m *Model) footer(c ui.C) {
 // countNote reads the note's size from the lines the editor holds and the blocks
 // beside them, and marks the reading clean. It runs when a paint sees a change, not
 // on every paint: a note is walked once per write, not once per frame.
+//
+// A code block contributes its characters but not its words: 字符数 is the
+// document's length, while 字数 is how much prose there is to read. Code's own
+// newlines are line breaks, not characters, just as the separators between
+// blocks are left out.
 func (m *Model) countNote() {
 	m.chars, m.words, m.images = 0, 0, 0
-	for _, line := range m.draft.document.lines {
-		m.chars += utf8.RuneCountInString(line)
+	for index, line := range m.draft.document.lines {
+		m.chars += utf8.RuneCountInString(strings.ReplaceAll(line, "\n", ""))
+		if index < len(m.draft.document.blocks) && m.draft.document.blocks[index].Kind == domain.NoteBlockCode {
+			continue
+		}
 		m.words += domain.NoteWordCount(line)
 	}
 	for _, block := range m.draft.document.blocks {

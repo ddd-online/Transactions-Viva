@@ -71,6 +71,32 @@ func FolderInk(theme gfx.Theme) gfx.Color {
 // on the rows that hold other rows, and the leaves read as paper.
 func LeafInk(theme gfx.Theme) gfx.Color { return theme.MutedForeground }
 
+// The code block's syntax inks. They are content colours: they never paint
+// chrome, and the low-saturation set keeps a code block from turning into a
+// second accent. Each is measured on the Muted surface a code block uses.
+func CodeKeyword(theme gfx.Theme) gfx.Color {
+	if isDark(theme) {
+		return gfx.RGB24(0xc4b5fd)
+	}
+	return gfx.RGB24(0x5b4b8a)
+}
+
+func CodeString(theme gfx.Theme) gfx.Color {
+	if isDark(theme) {
+		return gfx.RGB24(0xa7d48a)
+	}
+	return gfx.RGB24(0x3f6b3a)
+}
+
+func CodeNumber(theme gfx.Theme) gfx.Color {
+	if isDark(theme) {
+		return gfx.RGB24(0xe2b86b)
+	}
+	return gfx.RGB24(0x8a5a06)
+}
+
+func CodeComment(theme gfx.Theme) gfx.Color { return theme.MutedForeground }
+
 // isDark reports whether the theme is the dark appearance. The paper colour is the
 // figure the rest of the application compares to.
 func isDark(theme gfx.Theme) bool {

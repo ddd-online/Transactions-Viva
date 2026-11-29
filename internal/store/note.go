@@ -16,7 +16,7 @@ import (
 
 const noteNodeColumns = "id, parent_id, kind, title, sort_order, expanded, created_at, updated_at"
 
-const noteBlockColumns = "id, note_id, kind, level, text, image_path, image_width, image_height, image_scale, sort_order, created_at, updated_at"
+const noteBlockColumns = "id, note_id, kind, level, text, image_path, image_width, image_height, image_scale, language, sort_order, created_at, updated_at"
 
 // NoteTree returns every node of the notes tree. The page assembles the tree from
 // ParentID and SortOrder, so one query is enough for a whole workspace.
@@ -105,7 +105,7 @@ func scanNoteBlock(rows interface{ Scan(...any) error }) (domain.NoteBlock, erro
 	var block domain.NoteBlock
 	if err := rows.Scan(&block.ID, &block.NoteID, &block.Kind, &block.Level, &block.Text,
 		&block.ImagePath, &block.ImageWidth, &block.ImageHeight, &block.ImageScale,
-		&block.SortOrder, &block.CreatedAt, &block.UpdatedAt); err != nil {
+		&block.Language, &block.SortOrder, &block.CreatedAt, &block.UpdatedAt); err != nil {
 		return domain.NoteBlock{}, err
 	}
 	return block, nil
@@ -619,8 +619,14 @@ func normalizeNoteBlock(block domain.NoteBlock) (domain.NoteBlock, error) {
 	case domain.NoteBlockDivider:
 		// A rule carries nothing but its place: no level, no words, no picture.
 		block.Level = 0
+	case domain.NoteBlockCode:
+		block.Level = 0
+		block.Language = domain.NoteLanguage(block.Language)
 	default:
 		return domain.NoteBlock{}, invalidf("未知的块类型：%s", block.Kind)
+	}
+	if block.Kind != domain.NoteBlockCode {
+		block.Language = ""
 	}
 	block.ImageWidth = maxInt(block.ImageWidth, 0)
 	block.ImageHeight = maxInt(block.ImageHeight, 0)
@@ -637,10 +643,10 @@ func maxInt(left, right int) int {
 // insertNoteBlock writes a new block row.
 func insertNoteBlock(ctx context.Context, tx *sql.Tx, block domain.NoteBlock) error {
 	if _, err := tx.ExecContext(ctx,
-		"INSERT INTO note_block ("+noteBlockColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		"INSERT INTO note_block ("+noteBlockColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		block.ID, block.NoteID, block.Kind, block.Level, block.Text, block.ImagePath,
-		block.ImageWidth, block.ImageHeight, block.ImageScale, block.SortOrder,
-		block.CreatedAt, block.UpdatedAt); err != nil {
+		block.ImageWidth, block.ImageHeight, block.ImageScale, block.Language,
+		block.SortOrder, block.CreatedAt, block.UpdatedAt); err != nil {
 		return fmt.Errorf("保存笔记块失败：%w", err)
 	}
 	return nil
@@ -650,9 +656,9 @@ func insertNoteBlock(ctx context.Context, tx *sql.Tx, block domain.NoteBlock) er
 func updateNoteBlock(ctx context.Context, tx *sql.Tx, block domain.NoteBlock) error {
 	if _, err := tx.ExecContext(ctx,
 		"UPDATE note_block SET kind = ?, level = ?, text = ?, image_path = ?, image_width = ?, "+
-			"image_height = ?, image_scale = ?, sort_order = ?, updated_at = ? WHERE id = ?",
+			"image_height = ?, image_scale = ?, language = ?, sort_order = ?, updated_at = ? WHERE id = ?",
 		block.Kind, block.Level, block.Text, block.ImagePath, block.ImageWidth,
-		block.ImageHeight, block.ImageScale, block.SortOrder, block.UpdatedAt, block.ID); err != nil {
+		block.ImageHeight, block.ImageScale, block.Language, block.SortOrder, block.UpdatedAt, block.ID); err != nil {
 		return fmt.Errorf("保存笔记块失败：%w", err)
 	}
 	return nil
@@ -662,7 +668,7 @@ func sameNoteBlock(left, right domain.NoteBlock) bool {
 	return left.Kind == right.Kind && left.Level == right.Level && left.Text == right.Text &&
 		left.ImagePath == right.ImagePath && left.ImageWidth == right.ImageWidth &&
 		left.ImageHeight == right.ImageHeight && left.ImageScale == right.ImageScale &&
-		left.SortOrder == right.SortOrder
+		left.Language == right.Language && left.SortOrder == right.SortOrder
 }
 
 // readNoteBlocks reads one note's block rows keyed by id.

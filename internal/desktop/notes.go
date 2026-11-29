@@ -26,6 +26,7 @@ func (m *Model) notesCommands() notespage.Commands {
 		CopyImage:   m.copyNoteImage,
 		LoadImage:   m.loadNoteImage,
 		LoadView:    m.loadNoteView,
+		CopyText:    app.SetClipboardText,
 	}
 }
 

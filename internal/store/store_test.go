@@ -546,3 +546,54 @@ func TestRecordsSortInSQL(t *testing.T) {
 		t.Fatalf("unknown sort error = %v", err)
 	}
 }
+
+// TestCodeLanguageMigratesAnOlderWorkspace: a version-2 note database gains the
+// language column without losing its blocks.
+func TestCodeLanguageMigratesAnOlderWorkspace(t *testing.T) {
+	directory := t.TempDir()
+	path := filepath.Join(directory, "transactions.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := applyPragmas(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := applyMigrations(db, path, migrations[:2], 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	workspace, err := Open(directory)
+	if err != nil {
+		t.Fatalf("Open after v2: %v", err)
+	}
+	defer workspace.Close()
+	version, _, err := schemaVersion(workspace.db)
+	if err != nil || version != targetVersion() {
+		t.Fatalf("version = %d, want %d, err=%v", version, targetVersion(), err)
+	}
+	rows, err := workspace.db.Query("PRAGMA table_info(note_block)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	found := false
+	for rows.Next() {
+		var cid int
+		var name, kind string
+		var notNull, pk int
+		var dflt any
+		if err := rows.Scan(&cid, &name, &kind, &notNull, &dflt, &pk); err != nil {
+			t.Fatal(err)
+		}
+		if name == "language" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("note_block has no language column after migration")
+	}
+}

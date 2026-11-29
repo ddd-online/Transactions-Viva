@@ -284,6 +284,47 @@ var Clock = gfx.Icon{
 	},
 }
 
+// code is a compiled vector icon.
+var Code = gfx.Icon{
+	ViewBox: 24.0,
+	Stroke:  2.0,
+	Cap:     gfx.CapRound,
+	Join:    gfx.JoinRound,
+	Commands: []gfx.PathCommand{
+		gfx.MoveTo(16.0, 18.0),
+		gfx.LineTo(22.0, 12.0),
+		gfx.LineTo(16.0, 6.0),
+		gfx.MoveTo(8.0, 6.0),
+		gfx.LineTo(2.0, 12.0),
+		gfx.LineTo(8.0, 18.0),
+	},
+}
+
+// copy is a compiled vector icon.
+var Copy = gfx.Icon{
+	ViewBox: 24.0,
+	Stroke:  2.0,
+	Cap:     gfx.CapRound,
+	Join:    gfx.JoinRound,
+	Commands: []gfx.PathCommand{
+		gfx.MoveTo(20.0, 8.0),
+		gfx.CubicTo(21.1046, 8.0, 22.0, 8.89543, 22.0, 10.0),
+		gfx.LineTo(22.0, 20.0),
+		gfx.CubicTo(22.0, 21.1046, 21.1046, 22.0, 20.0, 22.0),
+		gfx.LineTo(10.0, 22.0),
+		gfx.CubicTo(8.89543, 22.0, 8.0, 21.1046, 8.0, 20.0),
+		gfx.LineTo(8.0, 10.0),
+		gfx.CubicTo(8.0, 8.89543, 8.89543, 8.0, 10.0, 8.0),
+		gfx.ClosePath(),
+		gfx.MoveTo(4.0, 16.0),
+		gfx.CubicTo(2.9, 16.0, 2.0, 15.1, 2.0, 14.0),
+		gfx.LineTo(2.0, 4.0),
+		gfx.CubicTo(2.0, 2.9, 2.9, 2.0, 4.0, 2.0),
+		gfx.LineTo(14.0, 2.0),
+		gfx.CubicTo(15.1, 2.0, 16.0, 2.9, 16.0, 4.0),
+	},
+}
+
 // diary is a compiled vector icon.
 var Diary = gfx.Icon{
 	ViewBox: 24.0,

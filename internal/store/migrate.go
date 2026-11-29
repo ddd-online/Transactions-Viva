@@ -15,6 +15,7 @@ var schemaFiles embed.FS
 
 var initSchema = mustReadSchema("schema/0001_init.sql")
 var notesSchema = mustReadSchema("schema/0002_notes.sql")
+var noteCodeSchema = mustReadSchema("schema/0003_note_code.sql")
 
 func mustReadSchema(name string) string {
 	data, err := schemaFiles.ReadFile(name)
@@ -35,6 +36,7 @@ type migration struct {
 var migrations = []migration{
 	{version: 1, name: "init", sql: initSchema},
 	{version: 2, name: "notes", sql: notesSchema},
+	{version: 3, name: "note code", sql: noteCodeSchema},
 }
 
 func targetVersion() int { return migrations[len(migrations)-1].version }

@@ -508,52 +508,31 @@ func TestNotesBandInsertsADivider(t *testing.T) {
 	}
 }
 
-// TestNotesBandKeepsThePathInANarrowWindow: the band's path keeps its column when the
-// window narrows — the block commands give up the centre line instead — so a narrow
-// editor still has room for the folders the note lives in.
-func TestNotesBandKeepsThePathInANarrowWindow(t *testing.T) {
+// TestNotesBandKeepsInsertCommandsAtNarrowWidth: the band no longer carries
+// the path or the block-kind keys; its three insert commands stay available when
+// the window narrows.
+func TestNotesBandKeepsInsertCommandsAtNarrowWidth(t *testing.T) {
 	driver, _, _ := newNotesPage(t)
 	createNote(t, driver)
 	if err := driver.Type("窄窗"); err != nil {
 		t.Fatal(err)
 	}
 	advance(t, driver)
-	// The page-level driver is the shell's content column, 204px narrower than
-	// the window it drove before: 696 is the window's 900.
 	if err := driver.Resize(689, 720); err != nil {
 		t.Fatal(err)
 	}
 	if err := driver.Paint(); err != nil {
 		t.Fatal(err)
 	}
-	button := noteControlBounds(t, driver, "标题 1")
-	bodyX := float32(0)
-	for _, hit := range driver.Snapshot().Hits {
-		if hit.Label == "笔记正文" {
-			bodyX = hit.Bounds.X
+	for _, name := range []string{"插入代码块", "插入图片", "插入分隔线"} {
+		if !hasControl(driver, name) {
+			t.Fatalf("the narrow band lost %q", name)
 		}
 	}
-	left := float32(-1)
-	for _, label := range driver.Snapshot().Labels {
-		// The band is the strip the block commands sit in, and it starts where the
-		// note's own pane does: the tree's rows paint the same names beside it.
-		if label.Bounds.Y < button.Y || label.Bounds.Y > button.Y+button.Height {
-			continue
+	for _, name := range []string{"正文", "标题 1", "标题 2", "标题 3"} {
+		if hasControl(driver, name) {
+			t.Fatalf("the band still shows the old block key %q", name)
 		}
-		if label.Bounds.X < bodyX {
-			continue
-		}
-		if left < 0 || label.Bounds.X < left {
-			left = label.Bounds.X
-		}
-	}
-	if left < 0 {
-		t.Fatal("the band painted no path")
-	}
-	// 200 points is the band's floor for the path's column (band.go): the commands
-	// stand after three short names instead of cutting them in half.
-	if width := button.X - left; width < 200 {
-		t.Fatalf("the path's column is %.0f wide, want at least 200", width)
 	}
 }
 
@@ -987,9 +966,9 @@ func TestNotesPastesMultipleLinesAtABlockBoundary(t *testing.T) {
 	}
 }
 
-// menuEntry is one of the three places a block kind can be chosen: the title
-// band, the grip's menu and the "/" menu. Each keeps its own commands; the
-// menuEntry is one of the three entries of TestNotesBlockMenusAgree.
+// menuEntry is one of the two places a block kind can still be chosen: the
+// grip's menu and the "/" menu. Each keeps its own commands; the menuEntry is one
+// of the entries of TestNotesBlockMenusAgree.
 type menuEntry struct {
 	name string
 	// run performs the conversion and returns the note's title.
@@ -999,63 +978,11 @@ type menuEntry struct {
 	extra func(t *testing.T, driver *app.Driver, fake *fakeRepository)
 }
 
-// TestNotesBlockMenusAgree drives the band, the grip's menu and the "/" menu
-// through the same kind change; one shared check is the behavior assertion all
-// three entries have to satisfy.
+// TestNotesBlockMenusAgree drives the grip's menu and the "/" menu through the
+// same kind change; one shared check is the behavior assertion both entries have
+// to satisfy.
 func TestNotesBlockMenusAgree(t *testing.T) {
 	entries := []menuEntry{
-		{
-			name: "band",
-			run: func(t *testing.T, driver *app.Driver, fake *fakeRepository) string {
-				createNote(t, driver)
-				if err := driver.Type("带子"); err != nil {
-					t.Fatal(err)
-				}
-				click(t, driver, "笔记正文")
-				if err := driver.Type("小节"); err != nil {
-					t.Fatal(err)
-				}
-				advance(t, driver)
-				if !painted(driver, "我的笔记") {
-					t.Fatal("the band should name the folder the note lives in")
-				}
-				click(t, driver, "标题 2")
-				advance(t, driver)
-				return "带子"
-			},
-			extra: func(t *testing.T, driver *app.Driver, fake *fakeRepository) {
-				if _, ok := buttonFill(t, driver, "标题 2"); !ok {
-					t.Fatal("the band should mark 标题 2 as the block's kind")
-				}
-				if _, ok := buttonFill(t, driver, "正文"); ok {
-					t.Fatal("正文 should not wear the selected fill while the line is a heading")
-				}
-				if err := driver.Type("续"); err != nil {
-					t.Fatal(err)
-				}
-				advance(t, driver)
-				blocks := noteByTitle(t, fake, "带子").Blocks
-				if len(blocks) != 1 || blocks[0].Text != "小节续" {
-					t.Fatalf("typing after the band landed in %+v", blocks)
-				}
-				click(t, driver, "正文")
-				advance(t, driver)
-				blocks = noteByTitle(t, fake, "带子").Blocks
-				if len(blocks) != 1 || blocks[0].Kind != domain.NoteBlockText || blocks[0].Level != 0 {
-					t.Fatalf("blocks after the band's 正文 = %+v", blocks)
-				}
-				// Pressing the key the line already is gives the keyboard back too.
-				click(t, driver, "正文")
-				if err := driver.Type("！"); err != nil {
-					t.Fatalf("typing after the lit key: %v", err)
-				}
-				advance(t, driver)
-				blocks = noteByTitle(t, fake, "带子").Blocks
-				if len(blocks) != 1 || blocks[0].Text != "小节续！" {
-					t.Fatalf("typing after the lit key landed in %+v", blocks)
-				}
-			},
-		},
 		{
 			name: "grip",
 			run: func(t *testing.T, driver *app.Driver, fake *fakeRepository) string {

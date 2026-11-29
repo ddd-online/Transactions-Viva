@@ -83,6 +83,8 @@ var gripCommands = []bodyCommand{
 		modifiers: ui.Primary | ui.Alt, key: "4"},
 	{label: "转为标题 5", kind: domain.NoteBlockHeading, level: 5, icon: icons.Heading5,
 		modifiers: ui.Primary | ui.Alt, key: "5"},
+	{label: "转为代码块", kind: domain.NoteBlockCode, icon: icons.Code,
+		modifiers: ui.Primary | ui.Shift, key: "c"},
 	{label: "插入图片", kind: domain.NoteBlockImage, icon: icons.Image,
 		modifiers: ui.Primary | ui.Shift, key: "i"},
 	{label: "插入分隔线", kind: domain.NoteBlockDivider, icon: icons.Minus, hint: "---"},
@@ -179,10 +181,14 @@ func (m *Model) blockGrip(c ui.C, block int) {
 		Pressed(ui.Look{}.Background(state.Pressed(*theme))).
 		Focus(ui.Look{}.Ring(2, theme.Ring))
 	grip.Children(func() {
-		// The mark is the paragraph sign, the same one both block menus print for
-		// 正文: a block's handle says what a block is, and the ¶ is the one glyph
-		// this application already uses for a run of prose.
-		ui.Icon(c, icons.Pilcrow).Size(gripMarkSize, gripMarkSize).
+		// The mark says what the block is: the paragraph sign for prose, and the
+		// same code glyph both menus print for a code block.
+		mark := icons.Pilcrow
+		if block >= 0 && block < len(m.draft.document.blocks) &&
+			m.draft.document.blocks[block].Kind == domain.NoteBlockCode {
+			mark = icons.Code
+		}
+		ui.Icon(c, mark).Size(gripMarkSize, gripMarkSize).
 			Color(theme.MutedForeground)
 	})
 	grip.DragSource(&m.blockDrag)
@@ -303,6 +309,11 @@ func (m *Model) paintBlockWash(canvas *gfx.Canvas, theme *ui.Theme, column, offs
 // grouped the way the tree's row menu is: what the block becomes, what is put at
 // it, then what is taken away — and the last one is the only destructive row.
 func (m *Model) blockMenuItems(c ui.C, items *ui.MenuItems, block int) {
+	if block >= 0 && block < len(m.draft.document.blocks) &&
+		m.draft.document.blocks[block].Kind == domain.NoteBlockCode {
+		m.codeBlockMenu(items, block)
+		return
+	}
 	group := gripCommands[0].group()
 	for _, command := range gripCommands {
 		if command.group() != group {
@@ -546,6 +557,14 @@ func (m *Model) paintImageGrip(canvas *gfx.Canvas, theme *ui.Theme, offsetY floa
 func (m *Model) blockAtPoint(y float32) int {
 	offsetY := bodyOffset(m.bodyPane)
 	local := y - offsetY
+	for index, extent := range m.bodyLayout.extent {
+		if index >= len(m.draft.document.blocks) || m.draft.document.blocks[index].Kind != domain.NoteBlockCode {
+			continue
+		}
+		if local >= extent.top && local <= extent.top+extent.height {
+			return index
+		}
+	}
 	block := -1
 	for _, row := range m.bodyLayout.rows {
 		if local >= row.y && local <= row.y+row.height {

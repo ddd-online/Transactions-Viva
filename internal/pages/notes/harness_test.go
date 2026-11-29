@@ -28,11 +28,12 @@ import (
 // first Reload creates 我的笔记 through CreateNoteNode, as it does in a new
 // workspace.
 type fakeRepository struct {
-	nodes    map[string]domain.NoteNode
-	children map[string][]string
-	notes    map[string]domain.Note
-	images   *fakeImages
-	next     int
+	nodes     map[string]domain.NoteNode
+	children  map[string][]string
+	notes     map[string]domain.Note
+	images    *fakeImages
+	clipboard string
+	next      int
 }
 
 // fakeImages is the picture side of the fake workspace: the bytes of every
@@ -278,7 +279,13 @@ func (r *fakeRepository) commands() Commands {
 		CopyImage:   r.CopyImage,
 		LoadImage:   r.LoadImage,
 		LoadView:    r.LoadView,
+		CopyText:    r.CopyText,
 	}
+}
+
+func (r *fakeRepository) CopyText(value string) error {
+	r.clipboard = value
+	return nil
 }
 
 func (r *fakeRepository) PickImage() (string, error) { return r.images.pick, nil }

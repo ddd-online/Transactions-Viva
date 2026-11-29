@@ -26,6 +26,17 @@ const (
 	// NoteBlockDivider 是一条通栏的横线。它不装文字：行还留着（块和行一一
 	// 对应），但正文不长字，光标也从不落在它上面。
 	NoteBlockDivider = "divider"
+	// NoteBlockCode 是一段可以跨多行的代码，保留原始换行与空白。
+	NoteBlockCode = "code"
+)
+
+// NoteLanguage 是代码块声明的语言；它决定语法高亮与是否可格式化。
+const (
+	NoteLanguagePlain = ""
+	NoteLanguageGo    = "go"
+	NoteLanguageJSON  = "json"
+	NoteLanguageYAML  = "yaml"
+	NoteLanguageShell = "shell"
 )
 
 const (
@@ -69,9 +80,11 @@ type NoteBlock struct {
 	ImageWidth  int     // 原图像素宽
 	ImageHeight int     // 原图像素高
 	ImageScale  float64 // 显示比例，1 = 原始大小
-	SortOrder   int
-	CreatedAt   int64
-	UpdatedAt   int64
+	// Language 是代码块的语言；其它块的 Language 始终为空。
+	Language  string
+	SortOrder int
+	CreatedAt int64
+	UpdatedAt int64
 }
 
 // Note 是一篇笔记连同它的块，块按 SortOrder 从小到大。
@@ -111,6 +124,21 @@ func NoteDisplayTitle(title string) string {
 
 // NoteHeadingLevel 把级别收进 1..5；0 或越界时按 1 处理，以便一块标题块永远
 // 有可画的字号。
+// NoteLanguage 把存储里的语言收进首版支持的四档；未知值按纯文本处理。
+func NoteLanguage(language string) string {
+	switch strings.ToLower(strings.TrimSpace(language)) {
+	case NoteLanguageGo, NoteLanguageJSON, NoteLanguageYAML, NoteLanguageShell:
+		return strings.ToLower(strings.TrimSpace(language))
+	}
+	return NoteLanguagePlain
+}
+
+// NoteLanguageFormattable 报告一种代码块语言是否有格式化能力。
+func NoteLanguageFormattable(language string) bool {
+	language = NoteLanguage(language)
+	return language == NoteLanguageGo || language == NoteLanguageJSON
+}
+
 func NoteHeadingLevel(level int) int {
 	if level < NoteHeadingMinLevel {
 		return NoteHeadingMinLevel

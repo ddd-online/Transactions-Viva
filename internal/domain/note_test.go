@@ -95,3 +95,23 @@ func TestNoteImageScale(t *testing.T) {
 		t.Fatal("a normal scale should be kept")
 	}
 }
+
+func TestNoteLanguageNormalization(t *testing.T) {
+	for value, want := range map[string]string{
+		" GO ": "go",
+		"Json": "json",
+		"yml":  "",
+		"rust": "",
+		"":     "",
+	} {
+		if got := NoteLanguage(value); got != want {
+			t.Fatalf("NoteLanguage(%q) = %q, want %q", value, got, want)
+		}
+	}
+	if !NoteLanguageFormattable(NoteLanguageGo) || !NoteLanguageFormattable(NoteLanguageJSON) {
+		t.Fatal("Go and JSON should be formattable")
+	}
+	if NoteLanguageFormattable(NoteLanguageYAML) || NoteLanguageFormattable(NoteLanguageShell) {
+		t.Fatal("YAML and Shell should not be formattable")
+	}
+}
