@@ -33,6 +33,7 @@ type fakeRepository struct {
 	notes     map[string]domain.Note
 	images    *fakeImages
 	clipboard string
+	openedURL string
 	next      int
 }
 
@@ -280,11 +281,18 @@ func (r *fakeRepository) commands() Commands {
 		LoadImage:   r.LoadImage,
 		LoadView:    r.LoadView,
 		CopyText:    r.CopyText,
+		OpenURL:     r.OpenURL,
 	}
 }
 
 func (r *fakeRepository) CopyText(value string) error {
 	r.clipboard = value
+	return nil
+}
+
+// OpenURL records the address a click on a link handed to the browser.
+func (r *fakeRepository) OpenURL(target string) error {
+	r.openedURL = target
 	return nil
 }
 

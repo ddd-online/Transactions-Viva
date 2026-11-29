@@ -87,7 +87,7 @@ config 不依赖 UI；domain 不依赖 UI、数据库或操作系统；repositor
 - 待办属于工作空间，不属于账本。
 - 事件属于工作空间，不属于账本：`key_event.date` 唯一，图片在 `data/assets/key_events/<date>/`。
 - 笔记属于工作空间，不属于账本：一棵树（`note_node`）加每篇的块（`note_block`），笔记永远是叶子、
-  根级只放文件夹，图片在 `data/assets/notes/<note_id>/`。代码块是跨多行的块，语言（纯文本 / Go / JSON / YAML / Shell）随块保存；Go / JSON 可显式格式化，YAML / Shell 只高亮。列表块分无序与有序，一项一块、层级 0–2；有序编号按位置现算，不落库。
+  根级只放文件夹，图片在 `data/assets/notes/<note_id>/`。代码块是跨多行的块，语言（纯文本 / Go / JSON / YAML / Shell）随块保存；Go / JSON 可显式格式化，YAML / Shell 只高亮。列表块分无序与有序，一项一块、层级 0–2；有序编号按位置现算，不落库。文本链接是块上的一组区间（锚文本 + 地址），地址可为空，随块保存；代码块、图片、分隔线没有链接。
 - 新库 schema 版本在 `app_meta.schema_version`；打开时检查版本与 `quick_check`，拒绝损坏、陌生或
   更高版本的库。恢复前先把当前数据另存为 `pre-restore-*`。
 - 图表预设（月度 / 年度）只可删除，不可改名 / 改粒度；自建图表整行回写。

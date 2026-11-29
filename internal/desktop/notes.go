@@ -27,6 +27,7 @@ func (m *Model) notesCommands() notespage.Commands {
 		LoadImage:   m.loadNoteImage,
 		LoadView:    m.loadNoteView,
 		CopyText:    app.SetClipboardText,
+		OpenURL:     app.OpenURL,
 	}
 }
 

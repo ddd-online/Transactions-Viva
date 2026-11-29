@@ -77,7 +77,22 @@ func normalizeBlock(block domain.NoteBlock) domain.NoteBlock {
 	default:
 		block.Language = ""
 	}
+	// Links live on a block's words: code, pictures and rules hold none, and on
+	// the others the ranges are fitted back to the text they point at.
+	if takesLinks(block.Kind) {
+		block.Links = domain.NoteLinks(block.Text, block.Links)
+	} else {
+		block.Links = nil
+	}
 	return block
+}
+
+// takesLinks reports whether a block kind can carry text links: prose, a heading
+// and a list item. A code block's words are code, and pictures and rules have no
+// words at all.
+func takesLinks(kind string) bool {
+	return kind == domain.NoteBlockText || kind == domain.NoteBlockHeading ||
+		kind == domain.NoteBlockBullet || kind == domain.NoteBlockOrdered
 }
 
 // restore replaces the whole document, as undo does.
@@ -194,6 +209,10 @@ func (d *document) setKind(index int, kind string, level int) {
 	d.blocks[index].Language = ""
 	if kind == domain.NoteBlockCode {
 		d.blocks[index].Language = domain.NoteLanguage(current.Language)
+	}
+	if !takesLinks(kind) {
+		// Code keeps no links, and a picture or a rule has no words to hold them.
+		d.blocks[index].Links = nil
 	}
 	d.ensureTrailingCodeText()
 }
@@ -346,11 +365,21 @@ func (d *document) applyText(event window.TextEvent) {
 			blocks = append(blocks, block)
 		}
 	}
+	rangeEnd := len(blocks)
 	blocks = append(blocks, oldBlocks[endBlock+1:]...)
 	lines := make([]string, len(blocks))
 	for index := range blocks {
 		blocks[index] = normalizeBlock(blocks[index])
 		lines[index] = blocks[index].Text
+	}
+	// The blocks the edit replaced give their links to the blocks that took
+	// their place: an edit before or after a link moves it, and one through it
+	// keeps whatever text survived.
+	remapLinks(oldBlocks[startBlock:endBlock+1], lineOffsets(oldLines[startBlock:endBlock+1]),
+		blocks[startBlock:rangeEnd], lineOffsets(lines[startBlock:rangeEnd]),
+		start-oldStarts[startBlock], oldEnd-oldStarts[startBlock])
+	for index := startBlock; index < rangeEnd; index++ {
+		blocks[index].Links = domain.NoteLinks(lines[index], blocks[index].Links)
 	}
 	d.blocks, d.lines = blocks, lines
 	d.rebuildStarts()
@@ -635,6 +664,9 @@ func (d *document) setBlockText(index int, value string) {
 	start := d.blockStart(index)
 	d.replaceRange(start, start+len(d.lines[index]), value)
 	d.blocks[index].Text = value
+	if takesLinks(d.blocks[index].Kind) {
+		d.blocks[index].Links = domain.NoteLinks(value, d.blocks[index].Links)
+	}
 	d.lines[index] = value
 	d.rebuildStarts()
 	d.moveTo(start, false)
@@ -715,4 +747,232 @@ func (d *document) rebuildEditor(caret int) {
 func (d *document) bytesToRune(offset int) int {
 	value := d.editor.String()
 	return utf8.RuneCountInString(value[:max(0, min(offset, len(value)))])
+}
+
+// lineOffsets gives each block's byte offset inside a group of block texts
+// joined by the newlines between them, which is how they sit in the editor.
+func lineOffsets(lines []string) []int {
+	offsets := make([]int, len(lines))
+	offset := 0
+	for index, line := range lines {
+		offsets[index] = offset
+		offset += len(line)
+		if index < len(lines)-1 {
+			offset++
+		}
+	}
+	return offsets
+}
+
+// groupLength is the byte length of a group of blocks joined by newlines.
+func groupLength(blocks []domain.NoteBlock, offsets []int) int {
+	if len(blocks) == 0 {
+		return 0
+	}
+	return offsets[len(blocks)-1] + len(blocks[len(blocks)-1].Text)
+}
+
+// remapLinks moves the links of the blocks an edit replaced onto the blocks that
+// replaced them. oldStarts and newStarts are each group's byte offsets inside the
+// replaced region, and start / oldEnd are the edit's span inside the old region.
+// A link the edit did not touch keeps its text; one the edit cut keeps what
+// survived on either side; one the edit took whole goes away with its text; a
+// survivor that lands in another block becomes a link there.
+func remapLinks(oldBlocks []domain.NoteBlock, oldStarts []int, newBlocks []domain.NoteBlock, newStarts []int, start, oldEnd int) {
+	if len(newBlocks) == 0 {
+		return
+	}
+	delta := groupLength(newBlocks, newStarts) - groupLength(oldBlocks, oldStarts)
+	newEnd := oldEnd + delta
+	for index := range newBlocks {
+		newBlocks[index].Links = nil
+	}
+	for index, block := range oldBlocks {
+		for _, link := range block.Links {
+			a, b := oldStarts[index]+link.Start, oldStarts[index]+link.End
+			switch {
+			case a >= start && b <= oldEnd:
+				// The edit took the anchor text itself.
+				continue
+			case b <= start:
+			case a >= oldEnd:
+				a, b = a+delta, b+delta
+			default:
+				a = max(0, min(a, start))
+				b = max(newEnd, b+delta)
+			}
+			if b <= a {
+				continue
+			}
+			for target := range newBlocks {
+				from := newStarts[target]
+				to := from + len(newBlocks[target].Text)
+				left, right := max(a, from), min(b, to)
+				if right <= left {
+					continue
+				}
+				newBlocks[target].Links = append(newBlocks[target].Links,
+					domain.NoteLink{Start: left - from, End: right - from, Target: link.Target})
+			}
+		}
+	}
+}
+
+// linkAt locates the link whose text contains the character at a document byte
+// offset.
+func (d *document) linkAt(offset int) (int, int, bool) {
+	block, inBlock := d.position(offset)
+	if block < 0 || block >= len(d.blocks) {
+		return 0, 0, false
+	}
+	for index, link := range d.blocks[block].Links {
+		if link.Start <= inBlock && inBlock < link.End {
+			return block, index, true
+		}
+	}
+	return 0, 0, false
+}
+
+// linkBetween locates the link that holds a selection whole, if there is one.
+func (d *document) linkBetween(start, end int) (int, int, bool) {
+	first, inStart := d.position(start)
+	last, inEnd := d.position(end)
+	if first < 0 || first != last || first >= len(d.blocks) {
+		return 0, 0, false
+	}
+	for index, link := range d.blocks[first].Links {
+		if link.Start <= inStart && inEnd <= link.End {
+			return first, index, true
+		}
+	}
+	return 0, 0, false
+}
+
+// setLink makes one block's [start, end) a link to target. A link the new text
+// runs into gives up all of its text: the new link replaces it whole, and links
+// that only touch it stay separate unless they name the same address, in which
+// case the model joins them.
+func (d *document) setLink(block, start, end int, target string) bool {
+	if block < 0 || block >= len(d.blocks) || !takesLinks(d.blocks[block].Kind) {
+		return false
+	}
+	one := d.blocks[block]
+	start = max(0, min(start, len(one.Text)))
+	end = max(start, min(end, len(one.Text)))
+	if end <= start || strings.TrimSpace(one.Text[start:end]) == "" {
+		return false
+	}
+	links := make([]domain.NoteLink, 0, len(one.Links)+1)
+	for _, link := range one.Links {
+		if link.End <= start || link.Start >= end {
+			links = append(links, link)
+		}
+	}
+	links = append(links, domain.NoteLink{Start: start, End: end, Target: target})
+	one.Links = domain.NoteLinks(one.Text, links)
+	d.blocks[block] = one
+	return true
+}
+
+// setLinkTarget changes one link's address and leaves its text alone.
+func (d *document) setLinkTarget(block, link int, target string) bool {
+	if block < 0 || block >= len(d.blocks) || link < 0 || link >= len(d.blocks[block].Links) {
+		return false
+	}
+	one := d.blocks[block]
+	one.Links[link].Target = target
+	one.Links = domain.NoteLinks(one.Text, one.Links)
+	d.blocks[block] = one
+	return true
+}
+
+// setLinkAnchor replaces one link's anchor text, keeping its address. A new
+// anchor lets the links after it shift, and the selection lands on the whole
+// link afterwards so the popup can show it again. An empty value removes the
+// link with its text.
+func (d *document) setLinkAnchor(block, link int, value string) bool {
+	if block < 0 || block >= len(d.blocks) || link < 0 || link >= len(d.blocks[block].Links) {
+		return false
+	}
+	one := d.blocks[block]
+	old := one.Links[link]
+	delta := len(value) - (old.End - old.Start)
+	next := one.Text[:old.Start] + value + one.Text[old.End:]
+	links := make([]domain.NoteLink, 0, len(one.Links))
+	for index, current := range one.Links {
+		switch {
+		case index == link:
+			if len(value) > 0 {
+				current.Start, current.End = old.Start, old.Start+len(value)
+				links = append(links, current)
+			}
+		case current.End <= old.Start:
+			links = append(links, current)
+		case current.Start >= old.End:
+			current.Start += delta
+			current.End += delta
+			links = append(links, current)
+		}
+	}
+	one.Text = next
+	one.Links = domain.NoteLinks(next, links)
+	d.blocks[block] = one
+	d.lines[block] = next
+	d.rebuildStarts()
+	linkStart := d.blockStart(block) + old.Start
+	d.rebuildEditor(linkStart)
+	if len(value) > 0 {
+		d.editor.SetSelection(text.Range{
+			Start: d.bytesToRune(linkStart),
+			End:   d.bytesToRune(linkStart + len(value)),
+		})
+	}
+	return true
+}
+
+// deleteLink removes one link and the anchor text it held (剪切 and 删除).
+func (d *document) deleteLink(block, link int) bool {
+	return d.setLinkAnchor(block, link, "")
+}
+
+// removeLink removes one link and keeps its text (转换为文本).
+func (d *document) removeLink(block, link int) bool {
+	if block < 0 || block >= len(d.blocks) || link < 0 || link >= len(d.blocks[block].Links) {
+		return false
+	}
+	one := d.blocks[block]
+	links := make([]domain.NoteLink, 0, len(one.Links)-1)
+	links = append(links, one.Links[:link]...)
+	links = append(links, one.Links[link+1:]...)
+	one.Links = links
+	d.blocks[block] = one
+	return true
+}
+
+// snapOutOfLinks moves a document byte offset out of a link's interior, to the
+// end of the link it is nearer to: a link is one object to the caret, so the
+// caret never rests inside one.
+func (d *document) snapOutOfLinks(offset int) int {
+	block, inBlock := d.position(offset)
+	if block < 0 || block >= len(d.blocks) {
+		return offset
+	}
+	for _, link := range d.blocks[block].Links {
+		if link.Start < inBlock && inBlock < link.End {
+			if inBlock-link.Start > link.End-inBlock {
+				return d.blockStart(block) + link.End
+			}
+			return d.blockStart(block) + link.Start
+		}
+	}
+	return offset
+}
+
+// selectRange selects a byte range of the document, as a link does after it is
+// made or edited.
+func (d *document) selectRange(start, end int) {
+	if start > end {
+		start, end = end, start
+	}
+	d.editor.SetSelection(text.Range{Start: d.bytesToRune(start), End: d.bytesToRune(end)})
 }

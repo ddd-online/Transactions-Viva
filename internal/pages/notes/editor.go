@@ -220,6 +220,8 @@ func (m *Model) bodyView(c ui.C) {
 	m.slashMenu(c, body)
 	m.imageContextMenu(c, body)
 	m.codeLanguageMenu(c, body)
+	m.linkBar(c)
+	m.linkPopup(c)
 }
 
 // headingStep is the type of one heading level: its size and weight, and the
@@ -435,6 +437,8 @@ func (m *Model) drawBody(d *ui.DrawContext) {
 	}
 	m.canvas = d.Canvas
 	m.theme = d.Theme
+	m.snapCaretOutOfLinks()
+	m.linkHits = m.linkHits[:0]
 	canvas, theme, rect := d.Canvas, d.Theme, d.Rect
 	// The body's column is the page's column: the right column already carries
 	// the page inset, so the text starts on the title's left edge.
@@ -515,7 +519,7 @@ func (m *Model) paintText(canvas *gfx.Canvas, theme *ui.Theme, rect gfx.Rect,
 			}
 		}
 		if rowText != "" {
-			canvas.Label(rowText, gfx.Rect{X: column + indent, Y: y, Width: width - indent, Height: row.height}, style)
+			m.paintTextRow(canvas, theme, block, row, rowText, column+indent, y, width-indent, style)
 		}
 		if compositionEnd > compositionStart && compositionEnd > global && compositionStart < rowEnd {
 			start := max(compositionStart, global) - global
@@ -711,6 +715,7 @@ func (m *Model) bodyEvent(event window.TextEvent) (window.TextState, error) {
 	if m.selected == "" {
 		return window.TextState{}, nil
 	}
+	m.snapCaretOutOfLinks()
 	if m.draft.document.editor.CompositionActive() {
 		// The input method owns the text until it commits.
 		m.draft.document.applyText(event)
@@ -1105,6 +1110,9 @@ func (m *Model) bodyPointer(event gfx.PointerEvent) gfx.EventResult {
 	if result := m.blockMouse(event); result.Handled {
 		return result
 	}
+	if result, taken := m.linkPressEvent(event); taken {
+		return result
+	}
 	if event.Kind == gfx.PointerMove {
 		// The grip of the block under the pointer shows and hides with it, so a
 		// move that changes the block is a reason to paint.
@@ -1211,6 +1219,7 @@ func (m *Model) bodyKeyEvent(event gfx.KeyEvent) gfx.EventResult {
 	if m.selected == "" || event.Target != m.bodyKey {
 		return gfx.EventResult{}
 	}
+	m.snapCaretOutOfLinks()
 	if m.slash.open {
 		if event.Key == gfx.KeyEscape {
 			m.closeSlash()
@@ -1387,7 +1396,9 @@ func (m *Model) OffsetAt(point gfx.Point) (int, bool) {
 		inRow := m.canvas.TextOffsetAtStyle(rowText, style, point.X-x)
 		inLine = row.start + inRow
 	}
-	return m.draft.document.blockStart(row.block) + inLine, true
+	// A link is one object to the caret: a press inside one lands at its nearer
+	// end, never in its middle.
+	return m.draft.document.snapOutOfLinks(m.draft.document.blockStart(row.block) + inLine), true
 }
 
 // CaretBounds places the input method's window under the caret.
@@ -1418,4 +1429,49 @@ func (m *Model) CaretBounds() (gfx.Rect, bool) {
 	x += m.canvas.TextCaretStyle(rowText, style, inLine-row.start)
 	y := bodyOffset(m.bodyPane) + row.y
 	return gfx.Rect{X: x, Y: y + 2, Width: 2, Height: row.height - 4}, true
+}
+
+// paintTextRow paints one painted row of a block: the plain words in the block's
+// own style, and each link fragment in the accent colour, underlined, with a hit
+// that shows the pointer and its address. The fragments split the row, so a link
+// that wraps carries its underline to the next line too.
+func (m *Model) paintTextRow(canvas *gfx.Canvas, theme *ui.Theme, block domain.NoteBlock, row bodyRow,
+	rowText string, x, y, available float32, style gfx.TextStyle) {
+	linkStyle := style
+	linkStyle.Color = theme.Primary
+	cursor := 0
+	drawPlain := func(from, to int) {
+		if to <= from {
+			return
+		}
+		piece := rowText[from:to]
+		canvas.Label(piece, gfx.Rect{X: x, Y: y, Width: available - float32(from), Height: row.height}, style)
+		x += canvas.TextWidthStyle(piece, style)
+	}
+	for index, link := range block.Links {
+		from := max(link.Start, row.start) - row.start
+		to := min(link.End, row.end) - row.start
+		from = max(0, min(from, len(rowText)))
+		to = max(0, min(to, len(rowText)))
+		if to <= from {
+			continue
+		}
+		if from > cursor {
+			drawPlain(cursor, from)
+			cursor = from
+		}
+		piece := rowText[from:to]
+		pieceWidth := canvas.TextWidthStyle(piece, linkStyle)
+		rect := gfx.Rect{X: x, Y: y, Width: pieceWidth, Height: row.height}
+		canvas.Label(piece, rect, linkStyle)
+		baseline := canvas.LabelBaseline(rect, linkStyle)
+		canvas.Fill(gfx.Rect{X: x, Y: baseline + 1, Width: pieceWidth, Height: 1}, theme.Primary)
+		part := partLinkBase + len(m.linkHits)
+		m.linkHits = append(m.linkHits, linkHit{part: part, block: row.block, link: index, rect: rect})
+		canvas.HitWithOptions(m.bodyInput.Parts().At(part), rect, "链接："+piece,
+			gfx.HitOptions{Role: gfx.RoleLink, Cursor: gfx.PointerCursorHand, Hint: link.Target, SkipFocus: true})
+		x += pieceWidth
+		cursor = to
+	}
+	drawPlain(cursor, len(rowText))
 }

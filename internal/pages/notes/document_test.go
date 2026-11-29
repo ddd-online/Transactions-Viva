@@ -348,3 +348,118 @@ func TestDocumentRelabelKeepsTheSelection(t *testing.T) {
 		t.Fatalf("the save moved the selection to %+v", got)
 	}
 }
+
+// newLinkedDocument loads one prose block with two links on it.
+func newLinkedDocument(t *testing.T) *document {
+	t.Helper()
+	d := &document{}
+	d.load([]domain.NoteBlock{{
+		Kind: domain.NoteBlockText,
+		Text: "看这一段文字",
+		Links: []domain.NoteLink{
+			{Start: 3, End: 6, Target: "https://a"},
+			{Start: 6, End: 9, Target: "https://b"},
+		},
+	}})
+	return d
+}
+
+// TestDocumentSetLinkReplacesOverlap: a new link over part of an old one takes
+// the old link's whole text, and two neighbours with one address become one link.
+func TestDocumentSetLinkReplacesOverlap(t *testing.T) {
+	d := newLinkedDocument(t)
+	if !d.setLink(0, 3, 9, "https://c") {
+		t.Fatal("setLink refused a real range")
+	}
+	want := []domain.NoteLink{{Start: 3, End: 9, Target: "https://c"}}
+	if links := d.blocks[0].Links; len(links) != 1 || links[0] != want[0] {
+		t.Fatalf("links = %+v, want %+v", links, want)
+	}
+	if !d.setLink(0, 9, 12, "https://c") {
+		t.Fatal("setLink refused the second range")
+	}
+	links := d.blocks[0].Links
+	if len(links) != 1 || links[0].Start != 3 || links[0].End != 12 {
+		t.Fatalf("touching links with one address did not join: %+v", links)
+	}
+}
+
+// TestDocumentSetLinkRefuses: empty, blank and code ranges are not links.
+func TestDocumentSetLinkRefuses(t *testing.T) {
+	d := newLinkedDocument(t)
+	if d.setLink(0, 3, 3, "https://a") {
+		t.Fatal("an empty range became a link")
+	}
+	spaced := &document{}
+	spaced.load([]domain.NoteBlock{{Kind: domain.NoteBlockText, Text: "ab cd"}})
+	if spaced.setLink(0, 2, 3, "https://a") {
+		t.Fatal("a range of blanks became a link")
+	}
+	d.setKind(0, domain.NoteBlockCode, 0)
+	if d.setLink(0, 0, 3, "https://a") {
+		t.Fatal("a code block took a link")
+	}
+}
+
+// TestDocumentSetLinkAnchor: a new anchor rewrites the text, keeps the address,
+// shifts the links after it, and leaves the selection on the new anchor.
+func TestDocumentSetLinkAnchor(t *testing.T) {
+	d := newLinkedDocument(t)
+	if !d.setLinkAnchor(0, 0, "东西") {
+		t.Fatal("setLinkAnchor refused a real link")
+	}
+	if got := d.blocks[0].Text; got != "看东西一段文字" {
+		t.Fatalf("text = %q", got)
+	}
+	links := d.blocks[0].Links
+	if len(links) != 2 || links[0] != (domain.NoteLink{Start: 3, End: 9, Target: "https://a"}) ||
+		links[1] != (domain.NoteLink{Start: 9, End: 12, Target: "https://b"}) {
+		t.Fatalf("links = %+v", links)
+	}
+	selection := d.editor.Selection()
+	if selection.Start != 1 || selection.End != 3 {
+		t.Fatalf("selection = %+v, want the new anchor selected", selection)
+	}
+}
+
+// TestDocumentRemoveAndDeleteLink: 转换为文本 keeps the words, 删除 takes them.
+func TestDocumentRemoveAndDeleteLink(t *testing.T) {
+	d := newLinkedDocument(t)
+	if !d.removeLink(0, 0) {
+		t.Fatal("removeLink refused a real link")
+	}
+	if got := d.blocks[0].Text; got != "看这一段文字" {
+		t.Fatalf("removeLink changed the text: %q", got)
+	}
+	if links := d.blocks[0].Links; len(links) != 1 || links[0].Start != 6 {
+		t.Fatalf("links after removeLink = %+v", links)
+	}
+	if !d.deleteLink(0, 0) {
+		t.Fatal("deleteLink refused a real link")
+	}
+	// The remaining link is the one at 6..9, now deleted together with 一.
+	if got, want := d.blocks[0].Text, "看这段文字"; got != want {
+		t.Fatalf("text after deleteLink = %q, want %q", got, want)
+	}
+	if links := d.blocks[0].Links; len(links) != 0 {
+		t.Fatalf("links after deleteLink = %+v", links)
+	}
+}
+
+// TestDocumentSnapOutOfLinks: a caret inside a link goes to the nearer end.
+func TestDocumentSnapOutOfLinks(t *testing.T) {
+	d := newLinkedDocument(t)
+	// The link covers bytes 3..6; offsets 4 and 5 are inside it.
+	if got := d.snapOutOfLinks(4); got != 3 {
+		t.Fatalf("offset 4 snapped to %d, want 3", got)
+	}
+	if got := d.snapOutOfLinks(5); got != 6 {
+		t.Fatalf("offset 5 snapped to %d, want 6", got)
+	}
+	if got := d.snapOutOfLinks(3); got != 3 {
+		t.Fatalf("offset 3 sits at the link's start and must stay: %d", got)
+	}
+	if got := d.snapOutOfLinks(6); got != 6 {
+		t.Fatalf("offset 6 sits at the link's end and must stay: %d", got)
+	}
+}

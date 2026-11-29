@@ -84,6 +84,8 @@ type Commands struct {
 	LoadView func(relative string, maxEdge int) (gfx.Bitmap, error)
 	// CopyText puts a block's source text on the system clipboard.
 	CopyText func(string) error
+	// OpenURL opens a text link's address in the user's browser.
+	OpenURL func(string) error
 }
 
 // treeRow is one visible row of the tree: the node it shows and how deep the
@@ -162,6 +164,15 @@ type Model struct {
 	rowsDirty bool
 	expanded  map[string]bool
 	tree      ui.TreeState
+	// linkEditor is the 链接 popup, linkPress a press on a link's words that may
+	// become a drag or a click, and linkHits the fragments the body painted last.
+	linkEditor linkEditorState
+	linkPress  linkPress
+	linkHits   []linkHit
+	// linkCaretStart and linkCaretEnd are the selection the last snap saw, so a
+	// caret stepping through a link knows which way it was going.
+	linkCaretStart int
+	linkCaretEnd   int
 	// rowKeys name a node's row for the tree, so a row keeps its focus and its
 	// identity while rows open and close above it. nextRowKey hands them out.
 	rowKeys    map[string]int

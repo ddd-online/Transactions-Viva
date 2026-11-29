@@ -53,7 +53,9 @@ func (m *Model) editorBand(c ui.C) {
 			})
 			ui.Spacer(c).Width(16).Shrink(0)
 		}
+		m.linkButton(c)
 		if m.showBlockCommands() {
+			ui.Divider(c).Height(bandRuleHeight).MarginX(4)
 			m.blockCommands(c)
 			ui.Divider(c).Height(bandRuleHeight).MarginX(4)
 		}

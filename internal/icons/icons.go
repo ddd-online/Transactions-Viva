@@ -730,6 +730,30 @@ var Image = gfx.Icon{
 	},
 }
 
+// link is a compiled vector icon.
+var Link = gfx.Icon{
+	ViewBox: 24.0,
+	Stroke:  2.0,
+	Cap:     gfx.CapRound,
+	Join:    gfx.JoinRound,
+	Commands: []gfx.PathCommand{
+		gfx.MoveTo(10.0, 13.0),
+		gfx.CubicTo(10.869, 14.1617, 12.1996, 14.8887, 13.6467, 14.9923),
+		gfx.CubicTo(15.0937, 15.096, 16.5144, 14.566, 17.54, 13.54),
+		gfx.LineTo(20.54, 10.54),
+		gfx.CubicTo(22.4349, 8.57811, 22.4078, 5.45958, 20.4791, 3.53091),
+		gfx.CubicTo(18.5504, 1.60224, 15.4319, 1.57514, 13.47, 3.47),
+		gfx.LineTo(11.75, 5.18),
+		gfx.MoveTo(14.0, 11.0),
+		gfx.CubicTo(13.131, 9.83831, 11.8004, 9.1113, 10.3533, 9.00767),
+		gfx.CubicTo(8.90633, 8.90403, 7.48563, 9.43399, 6.46, 10.46),
+		gfx.LineTo(3.46, 13.46),
+		gfx.CubicTo(1.56514, 15.4219, 1.59224, 18.5404, 3.52091, 20.4691),
+		gfx.CubicTo(5.44958, 22.3978, 8.56811, 22.4249, 10.53, 20.53),
+		gfx.LineTo(12.24, 18.82),
+	},
+}
+
 // list is a compiled vector icon.
 var List = gfx.Icon{
 	ViewBox: 24.0,
