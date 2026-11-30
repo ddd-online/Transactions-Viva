@@ -2,6 +2,7 @@ package stock
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/vivaui/viva/app"
@@ -74,6 +75,40 @@ func TestAccountScreenSwitchesAssetsAndPositions(t *testing.T) {
 	}
 	if positionsTestShows(driver, "建仓") {
 		t.Fatal("switching back left the positions action on screen")
+	}
+}
+
+// TestAccountScreenWrapsALongAccountName: the account picker takes the width
+// its name needs, so the pane's actions move to a second line instead of being
+// pushed off the band.
+func TestAccountScreenWrapsALongAccountName(t *testing.T) {
+	fixture := storetest.Open(t)
+	account, err := fixture.Workspace.CreateStockAccount(context.Background(),
+		strings.Repeat("长期价值投资账户", 8), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	accounts := newAccountStore()
+	accounts.reset([]domain.StockAccount{account})
+	feed := newQuoteFeed(nil)
+	overview := newAccountPanel(accounts, feed)
+	positions := newPositionsPanel(accounts, feed)
+	overview.setRepository(fixture.Workspace)
+	positions.setRepository(fixture.Workspace)
+	screen := newAccountScreen(overview, positions)
+	driver := accountScreenTestDriver(t, screen)
+
+	hits := positionsTestHitNames(driver)
+	for _, want := range []string{"资产", "持仓", "支取", "利息归本", "追加本金"} {
+		found := false
+		for _, name := range hits {
+			if name == want {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("the toolbar of a long-named account lost %q; hits=%v", want, hits)
+		}
 	}
 }
 

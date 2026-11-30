@@ -73,9 +73,10 @@ func (s *accountScreen) View(c ui.C) {
 
 // toolbar is the shared band: the account stays at the leading edge, the
 // 资产 / 持仓 switch follows it, and the trailing edge carries the action of
-// the pane on screen.
+// the pane on screen. A long account name wraps the band instead of pushing the
+// actions off it.
 func (s *accountScreen) toolbar(c ui.C) {
-	layout.Toolbar(c, func() {
+	layout.FlowToolbar(c, func() {
 		if s.accounts.picker(c) {
 			s.CloseOverlays()
 			if s.onChange != nil {
