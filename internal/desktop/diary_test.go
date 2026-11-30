@@ -118,6 +118,18 @@ func containsLabel(driver *app.Driver, want string) bool {
 	return false
 }
 
+// labelBelow reports whether a text exactly value is painted below y. The rail
+// header paints the diary's entry count as a bare number too, so a day number
+// such as 1 has to be looked for in the tree, under the year row.
+func labelBelow(driver *app.Driver, value string, y float32) bool {
+	for _, label := range driver.Snapshot().Labels {
+		if label.Value == value && label.Bounds.Y > y {
+			return true
+		}
+	}
+	return false
+}
+
 // TestDiaryTreeExpandsAndCollapsesAll: the one command in the tree's header opens
 // every year and month, or closes them back to the years, like the notes tree's; a
 // diary with no entries keeps no key, because it has nothing to open.
@@ -139,12 +151,16 @@ func TestDiaryTreeExpandsAndCollapsesAll(t *testing.T) {
 		t.Fatalf("bad today %q", today)
 	}
 	day, month, year := fmt.Sprintf("%d", parsed.Day()), fmt.Sprintf("%d月", parsed.Month()), fmt.Sprintf("%d年", parsed.Year())
-	if !containsLabel(driver, day) {
+	yearRow, ok := labelBounds(driver, year)
+	if !ok {
+		t.Fatalf("the year %s is not in the tree", year)
+	}
+	if !labelBelow(driver, day, yearRow.Y) {
 		t.Fatal("the written day should be in the tree")
 	}
 
 	click(t, driver, "收起全部")
-	if containsLabel(driver, day) || containsLabel(driver, month) {
+	if labelBelow(driver, day, yearRow.Y) || containsLabel(driver, month) {
 		t.Fatal("收起全部 should leave the months and days closed")
 	}
 	if !containsLabel(driver, year) {
@@ -152,7 +168,7 @@ func TestDiaryTreeExpandsAndCollapsesAll(t *testing.T) {
 	}
 
 	click(t, driver, "展开全部")
-	if !containsLabel(driver, day) || !containsLabel(driver, month) {
+	if !labelBelow(driver, day, yearRow.Y) || !containsLabel(driver, month) {
 		t.Fatal("展开全部 should open the month and the written day again")
 	}
 }

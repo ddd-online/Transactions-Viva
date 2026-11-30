@@ -704,7 +704,9 @@ func TestTimeRangePicker(t *testing.T) {
 		t.Fatal("上一周期 did not move the range")
 	}
 
-	clickContains(t, driver, " ~ ")
+	// Back on today's day range, the 月 grain switches to its month; the
+	// previous range would otherwise decide the month it shows.
+	click(t, driver, "今天")
 	click(t, driver, "月")
 	if !shows(driver, time.Now().Format("2006-01")) {
 		t.Fatal("the 月 grain did not show the month in the field")
