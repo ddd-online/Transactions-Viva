@@ -34,7 +34,7 @@ const (
 	tradePriceMin    = float32(56)
 	tradeAmountMin   = float32(64)
 	tradeFeeMin      = float32(56)
-	tradeActionWidth = float32(56)
+	tradeActionWidth = float32(72)
 
 	// Below this window width the round header gives up its single line: the
 	// round, its stats, the P&L and the two controls no longer fit together.
@@ -891,6 +891,11 @@ func (p *recordsPanel) tradeRow(c ui.C, trade domain.StockTrade) {
 					if edit.Clicked() {
 						p.openTradeEdit(trade)
 					}
+				} else {
+					// A close fill cannot be edited, but its row keeps the empty
+					// 编辑 slot, one icon button wide, so this row's 删除 button
+					// sits under the one in the row above.
+					ui.Row(c).Width(c.Theme().Metrics.ControlHeight)
 				}
 				remove := ui.Button(c, "删除整笔委托").
 					Ghost().Icon(icons.Trash2).XSmall().IconOnly().Tooltip("删除")

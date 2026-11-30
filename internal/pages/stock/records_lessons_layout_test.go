@@ -586,3 +586,38 @@ func TestRecordsPanelReviewComposer(t *testing.T) {
 		t.Fatal("the review composer has no 保存复盘 button")
 	}
 }
+
+// TestRecordsTradeActionsLineUp: a 清仓 trade cannot be edited, but its row
+// keeps the empty 编辑 slot, so the two rows' 删除 buttons sit on the same
+// edges instead of the lone one drifting to the middle of 操作.
+func TestRecordsTradeActionsLineUp(t *testing.T) {
+	repo, accounts := recordLayoutFixture()
+	store := newAccountStore()
+	store.reset(accounts)
+	panel := newRecordsPanel(store, newQuoteFeed(nil))
+	panel.setRepository(repo)
+	panel.openRound = func(string, string) {}
+
+	theme := ui.LightTheme()
+	page := ui.NewPage(ui.PageConfig{View: recordsTestView(panel), Theme: &theme})
+	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1200, Height: 1320}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(driver.Close)
+
+	var removes []gfx.Rect
+	for _, hit := range driver.Snapshot().Hits {
+		if hit.Label == "删除整笔委托" {
+			removes = append(removes, hit.Bounds)
+		}
+	}
+	if len(removes) < 2 {
+		t.Fatalf("the round painted %d delete buttons, want one per trade", len(removes))
+	}
+	for _, bounds := range removes[1:] {
+		if bounds.X != removes[0].X || bounds.Width != removes[0].Width {
+			t.Fatalf("the delete buttons are at %v; the empty 编辑 slot does not line them up", removes)
+		}
+	}
+}
