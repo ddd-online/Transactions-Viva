@@ -13,6 +13,7 @@ import (
 	"transactions/internal/components/emptystate"
 	"transactions/internal/components/layout"
 	"transactions/internal/components/semantic"
+	tagchip "transactions/internal/components/tag"
 	"transactions/internal/components/typography"
 	"transactions/internal/domain"
 	"transactions/internal/icons"
@@ -337,11 +338,10 @@ func (p *ladderPanel) boards(c ui.C) {
 		typography.Caption(c, "板块")
 		for _, board := range boards {
 			board := board
+			// The tag takes its whole label: a board's name is never shortened
+			// to fit, and the flow wraps whole tags when the line runs out.
 			c.Key("board-" + board.Name)
-			ui.Row(c).Gap(4).Items(ui.Baseline).Children(func() {
-				typography.Caption(c, board.Name).Ellipsis().MaxWidth(120)
-				typography.Caption(c, strconv.Itoa(board.Count)).Mono()
-			})
+			tagchip.Chip(c, board.Name+" "+strconv.Itoa(board.Count))
 		}
 	})
 }

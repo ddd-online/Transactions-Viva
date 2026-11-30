@@ -88,6 +88,34 @@ func TestLadderFirstFetchPaint(t *testing.T) {
 	}
 }
 
+// TestLadderBoardsKeepTheirFullNames: the 板块 row is a flow of Viva tags, each
+// carrying its whole name and count. A name longer than the old 120px cap must
+// be painted in full, and the flow wraps whole tags instead of clipping one.
+func TestLadderBoardsKeepTheirFullNames(t *testing.T) {
+	panel := &ladderPanel{}
+	panel.ladder = domain.StockLimitLadder{
+		Rungs: []domain.StockLimitRung{{Level: 1, Entries: []domain.StockLimitEntry{
+			{Industry: "通用设备"},
+			{Industry: "通用设备"},
+			{Industry: "计算机设备与通信终端"},
+		}}},
+	}
+	theme := ui.LightTheme()
+	page := ui.NewPage(ui.PageConfig{Theme: &theme, View: func(c ui.C) {
+		ui.Column(c).Fill().Children(func() { panel.boards(c) })
+	}})
+	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1200, Height: 200}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(driver.Close)
+	for _, want := range []string{"通用设备 2", "计算机设备与通信终端 1"} {
+		if !hasSnapshotText(driver, want) {
+			t.Fatalf("the 板块 row did not paint the whole tag %q", want)
+		}
+	}
+}
+
 // TestLadderCardsFillTheirRowAndScrollTheirStocks: the rung cards share the
 // window's height, and the stocks inside a card scroll while its own header and
 // the card beside it stay put.
