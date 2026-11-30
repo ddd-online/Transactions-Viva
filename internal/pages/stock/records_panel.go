@@ -38,6 +38,11 @@ const (
 	// Below this window width the round header gives up its single line: the
 	// round, its stats, the P&L and the two controls no longer fit together.
 	recordsRoundHeaderSingleRowWidth float32 = 1200
+
+	// recordRoundRangeSlack is the room the round's date range keeps at the end
+	// of its title cluster, so a paint whose glyphs run a pixel or two wider
+	// than the measure does not clip the last character.
+	recordRoundRangeSlack float32 = 8
 )
 
 // recordsRepository is the 记录 screen's data seam: the account's histories,
@@ -657,6 +662,7 @@ func (p *recordsPanel) roundHeader(c ui.C, round domain.StockRoundDetail) {
 
 // recordRoundTitle is the round's name and date range, with the disclosure mark.
 func recordRoundTitle(c ui.C, round domain.StockRoundDetail, expanded bool, theme gfx.Theme) {
+	rangeText := recordRoundRange(round.Round)
 	ui.Row(c).Gap(6).Items(ui.Center).Children(func() {
 		glyph := icons.ChevronRight
 		if expanded {
@@ -664,7 +670,12 @@ func recordRoundTitle(c ui.C, round domain.StockRoundDetail, expanded bool, them
 		}
 		ui.Icon(c, glyph).Size(13, 13).Color(theme.MutedForeground)
 		typography.BodyStrong(c, "第 "+strconv.Itoa(round.Round.RoundNo)+" 轮")
-		typography.Caption(c, recordRoundRange(round.Round))
+		// The date range ends the title cluster, so it takes the cluster's own
+		// edge. Leave it room to spare: the development reload host measures
+		// text and paints glyphs with different engines, and a range measured to
+		// the pixel then loses its last glyph.
+		typography.Caption(c, rangeText).Ellipsis().
+			MinWidth(c.Canvas().TextWidthWeight(rangeText, typography.SizeCaption, gfx.WeightRegular) + recordRoundRangeSlack)
 	})
 }
 
