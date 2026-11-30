@@ -266,7 +266,7 @@ func Run(dev bool) error {
 		// The development host draws its own window, so the tray and the native
 		// close prompt stay a release-build feature; closing in dev uses the
 		// same configured behavior, with "tray" falling back to quit.
-		return app.RunCanvas(ui.Configure(page, newConfig(model)), new(gfx.Canvas))
+		return app.RunCanvas(model.pageConfig(page, newConfig(model)), new(gfx.Canvas))
 	}
 	invalidator := &app.Invalidator{}
 	model.invalidator = invalidator
@@ -274,7 +274,7 @@ func Run(dev bool) error {
 		windowConfig := newConfig(model)
 		windowConfig.Invalidator = invalidator
 		windowConfig.OnClosed = application.Quit
-		window, err := application.OpenWindow(ui.Configure(page, windowConfig), new(gfx.Canvas))
+		window, err := application.OpenWindow(model.pageConfig(page, windowConfig), new(gfx.Canvas))
 		if err != nil {
 			return err
 		}
@@ -343,6 +343,29 @@ func newConfig(m *Model) app.Config {
 		config.Origin = &gfx.Point{X: float32(*m.config.X), Y: float32(*m.config.Y)}
 	}
 	return config
+}
+
+// pageConfig wires page into the window. It goes through ui.Configure for
+// everything, then puts the section's own wheel routing in front of the
+// framework's: an open dialog is a wheel panel, and the page stops a wheel over
+// it before its OnScroll fallback, so a popup inside a dialog — the record
+// form's 标签 list — would never scroll. A dialog is modal, so with one open
+// the wheel can only be for that dialog.
+func (m *Model) pageConfig(page *ui.Page, config app.Config) app.Config {
+	configured := ui.Configure(page, config)
+	pageWheel := configured.OnScroll
+	configured.OnScroll = func(event gfx.ScrollEvent) gfx.EventResult {
+		if !page.Overlay() {
+			return pageWheel(event)
+		}
+		if result := m.scroll(event); result.Handled || result.Repaint {
+			return result
+		}
+		// RouteWheel, not pageWheel: the page has now had the wheel and must
+		// not hand the same event back to the shell's handler.
+		return page.RouteWheel(event)
+	}
+	return configured
 }
 
 // key gives the visible section the keys the page itself did not take.
