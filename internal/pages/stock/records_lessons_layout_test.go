@@ -132,6 +132,14 @@ func recordLayoutFixture() (layoutRepo, []domain.StockAccount) {
 	return repo, []domain.StockAccount{{ID: "a1", Name: "默认股票账户"}}
 }
 
+// recordsTestView paints the merged 记录 screen on its 记录 pane, the way the
+// section does: these tests drive the pane, not the tab.
+func recordsTestView(panel *recordsPanel) func(ui.C) {
+	screen := newRecordsScreen(panel, newStatisticsPanel(panel.accounts))
+	screen.view = recordsHistory
+	return screen.View
+}
+
 // TestRecordsPanelFitsMinimumWindow paints 记录 at the smallest allowed content
 // area: nothing may poke out of the page horizontally, and the largest round
 // must start expanded.
@@ -144,7 +152,7 @@ func TestRecordsPanelFitsMinimumWindow(t *testing.T) {
 	panel.openRound = func(string, string) {}
 
 	theme := ui.LightTheme()
-	page := ui.NewPage(ui.PageConfig{View: panel.View, Theme: &theme})
+	page := ui.NewPage(ui.PageConfig{View: recordsTestView(panel), Theme: &theme})
 	driver, err := app.NewDriver(ui.Configure(page, app.Config{
 		Width: layoutPageWidth, Height: layoutPageHeight,
 	}), nil)
@@ -231,7 +239,7 @@ func TestRecordsRoundSections(t *testing.T) {
 	panel.openRound = func(string, string) {}
 
 	theme := ui.LightTheme()
-	page := ui.NewPage(ui.PageConfig{View: panel.View, Theme: &theme})
+	page := ui.NewPage(ui.PageConfig{View: recordsTestView(panel), Theme: &theme})
 	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 960, Height: 1100}), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -427,7 +435,7 @@ func TestRecordsPanelFocusRound(t *testing.T) {
 	panel.FocusRound("600000", "r3")
 
 	theme := ui.LightTheme()
-	page := ui.NewPage(ui.PageConfig{View: panel.View, Theme: &theme})
+	page := ui.NewPage(ui.PageConfig{View: recordsTestView(panel), Theme: &theme})
 	driver, err := app.NewDriver(ui.Configure(page, app.Config{
 		Width: layoutPageWidth, Height: layoutPageHeight,
 	}), nil)
@@ -460,7 +468,7 @@ func TestRecordsPanelReviewComposer(t *testing.T) {
 	panel.openReviewEditor(repo.rounds[0])
 
 	theme := ui.LightTheme()
-	page := ui.NewPage(ui.PageConfig{View: panel.View, Theme: &theme})
+	page := ui.NewPage(ui.PageConfig{View: recordsTestView(panel), Theme: &theme})
 	driver, err := app.NewDriver(ui.Configure(page, app.Config{
 		Width: layoutPageWidth, Height: layoutPageHeight,
 	}), nil)

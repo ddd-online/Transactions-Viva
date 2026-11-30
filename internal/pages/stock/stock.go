@@ -22,17 +22,16 @@ const (
 	tabAccount tab = iota
 	tabRecords
 	tabLessons
-	tabStatistics
 	tabLadder
 )
 
 var tabs = [...]tab{
-	tabAccount, tabRecords, tabLessons, tabStatistics, tabLadder,
+	tabAccount, tabRecords, tabLessons, tabLadder,
 }
 
-// tabLabels are the section's second-level entries. 账户 carries the merged
-// asset / positions screen: one sub-function, switched inside its toolbar.
-var tabLabels = [...]string{"账户", "记录", "心得", "统计", "天梯"}
+// tabLabels are the section's second-level entries. 账户 and 记录 each carry a
+// merged screen: one sub-function, switched inside its toolbar.
+var tabLabels = [...]string{"账户", "记录", "心得", "天梯"}
 
 // panel is one screen of the section: what it declares, how it rereads the
 // workspace, and the floating panels the navigation closes when it leaves.
@@ -94,6 +93,7 @@ type Model struct {
 	accountScreen *accountScreen
 	accountPanel  *accountPanel
 	positions     *positionsPanel
+	recordsScreen *recordsScreen
 	records       *recordsPanel
 	lessons       *lessonsPanel
 	statistics    *statisticsPanel
@@ -129,9 +129,10 @@ func New(quotes stockquote.Fetcher) *Model {
 	m.lessons.onChange = m.dataChanged
 	m.lessons.toaster = &m.toaster
 	m.lessons.onOpenRound = m.openRound
-	m.statistics.onChange = m.dataChanged
 	m.statistics.toaster = &m.toaster
 	m.statistics.onOpenRound = m.openRound
+	m.recordsScreen = newRecordsScreen(m.records, m.statistics)
+	m.recordsScreen.onChange = m.dataChanged
 	return m
 }
 
@@ -279,6 +280,7 @@ func (m *Model) dataChanged() {
 // openRound selects a round on the records screen.
 func (m *Model) openRound(code, roundID string) {
 	m.tab = tabRecords
+	m.recordsScreen.showHistory()
 	m.records.FocusRound(code, roundID)
 }
 
@@ -418,11 +420,9 @@ func (m *Model) SelectTab(index int) {
 	case tabAccount:
 		m.accountScreen.Reload()
 	case tabRecords:
-		m.records.Reload()
+		m.recordsScreen.Reload()
 	case tabLessons:
 		m.lessons.Reload()
-	case tabStatistics:
-		m.statistics.Reload()
 	case tabLadder:
 		m.ladder.Reload()
 	}
@@ -431,9 +431,8 @@ func (m *Model) SelectTab(index int) {
 // CloseOverlays closes the floating panels of the chosen screen.
 func (m *Model) CloseOverlays() {
 	m.accountScreen.CloseOverlays()
-	m.records.CloseOverlays()
+	m.recordsScreen.CloseOverlays()
 	m.lessons.CloseOverlays()
-	m.statistics.CloseOverlays()
 	m.ladder.CloseOverlays()
 }
 
@@ -447,10 +446,10 @@ func (m *Model) Key(event gfx.KeyEvent) gfx.EventResult {
 	switch m.tab {
 	case tabAccount:
 		return m.accountScreen.Key(event)
+	case tabRecords:
+		return m.recordsScreen.Key(event)
 	case tabLessons:
 		return m.lessons.Key(event)
-	case tabStatistics:
-		return m.statistics.Key(event)
 	case tabLadder:
 		return m.ladder.Key(event)
 	}
@@ -473,11 +472,9 @@ func (m *Model) View(c ui.C) {
 	case tabAccount:
 		m.accountScreen.View(c)
 	case tabRecords:
-		m.records.View(c)
+		m.recordsScreen.View(c)
 	case tabLessons:
 		m.lessons.View(c)
-	case tabStatistics:
-		m.statistics.View(c)
 	case tabLadder:
 		m.ladder.View(c)
 	}

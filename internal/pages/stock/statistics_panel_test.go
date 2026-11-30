@@ -99,7 +99,11 @@ func newStatisticsDriver(t *testing.T, p *statisticsPanel) *app.Driver {
 
 func newStatisticsDriverSize(t *testing.T, p *statisticsPanel, width, height int) *app.Driver {
 	t.Helper()
-	page := ui.NewPage(ui.PageConfig{View: p.View})
+	// The 统计 pane sits in the merged 记录 screen now, so the driver paints the
+	// screen's toolbar (账户 / 记录 / 统计 / 汇总 / 明细) with the statistics body.
+	screen := newRecordsScreen(newRecordsPanel(p.accounts, newQuoteFeed(nil)), p)
+	screen.view = recordsStatistics
+	page := ui.NewPage(ui.PageConfig{View: screen.View})
 	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: width, Height: height}), nil)
 	if err != nil {
 		t.Fatal(err)

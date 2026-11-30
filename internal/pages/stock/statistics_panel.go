@@ -23,8 +23,8 @@ import (
 	"transactions/internal/icons"
 )
 
-// statisticsView is the two panes of the 统计 screen: the cards and curve, or
-// the per-settlement table.
+// statisticsView is the two views of the 统计 pane: the summary cards and the
+// curve, or the per-settlement table.
 type statisticsView uint8
 
 const (
@@ -42,7 +42,7 @@ const (
 )
 
 var (
-	statisticsViewLabels     = [...]string{"统计", "明细"}
+	statisticsViewLabels     = [...]string{"汇总", "明细"}
 	statisticsViewValues     = [...]statisticsView{statisticsSummary, statisticsDetail}
 	statisticsRangeLabels    = [...]string{"全部", "按时间", "最近 N 笔"}
 	statisticsRangeValues    = [...]statisticsRange{statisticsRangeAll, statisticsRangeTime, statisticsRangeRecent}
@@ -77,8 +77,9 @@ type statisticsRepository interface {
 	StockStatistics(ctx context.Context, query domain.StockStatisticsQuery) (domain.StockStatistics, error)
 }
 
-// statisticsPanel is the 统计 screen: eight settlement cards over a switchable
-// seven-metric curve, and the newest-first table of every settlement.
+// statisticsPanel is the 统计 pane of the merged 记录 screen: eight settlement
+// cards over a switchable seven-metric curve, and the newest-first table of
+// every settlement.
 type statisticsPanel struct {
 
 	// pageScroll is the keyboard's handle on this tab's scroller: PageUp and
@@ -87,9 +88,8 @@ type statisticsPanel struct {
 	accounts   *accountStore
 	repo       statisticsRepository
 
-	// The section wires these: an account switch asks every tab to reload, and
-	// a stock name in the detail table opens its round on the 记录 screen.
-	onChange    func()
+	// The section wires the jump: a stock name in the detail table opens its
+	// round on the 记录 pane.
 	toaster     *ui.Toaster
 	onOpenRound func(code, roundID string)
 
@@ -136,8 +136,6 @@ type statisticsPanel struct {
 	chartVersion uint32
 	chartAnim    chartanim.State
 }
-
-var _ panel = (*statisticsPanel)(nil)
 
 // newStatisticsPanel returns the screen before it has a workspace. The account
 // store is shared with every other stock tab.
@@ -257,117 +255,100 @@ func (p *statisticsPanel) filterChanged() {
 // CloseOverlays closes the month range's floating panel.
 func (p *statisticsPanel) CloseOverlays() { p.rangePick.Open = false }
 
-// View declares the screen: the shared account picker and filters in the
-// toolbar, then the summary or the detail table.
-// Key gives this tab's scroller PageUp and PageDown.
+// Key gives this pane's scroller PageUp and PageDown.
 func (p *statisticsPanel) Key(event gfx.KeyEvent) gfx.EventResult {
 	return p.pageScroll.Key(event)
 }
 
-func (p *statisticsPanel) View(c ui.C) {
-	p.bounds = c.Bounds()
+// body declares the 统计 pane under the merged 记录 screen's toolbar: the eight
+// settlement cards over the curve, or the detail table.
+func (p *statisticsPanel) body(c ui.C) {
 	if p.repo == nil || p.active() == "" {
 		emptyAccountPage(c)
 		return
 	}
-	layout.Page(c, p.toolbar, func(c ui.C) {
-		if p.errorMessage != "" {
-			layout.ErrorBanner(c, p.errorMessage)
-		}
-		if len(p.stats.Points) == 0 {
-			p.empty(c)
-			return
-		}
-		if p.view == statisticsDetail {
-			p.detail(c)
-			return
-		}
-		p.summary(c)
-	})
-}
-
-func (p *statisticsPanel) toolbar(c ui.C) {
-	contents := func() {
-		// The account and the 统计 / 明细 pane stay together: a wrapped toolbar
-		// must not leave the divider alone at the end of a line.
-		ui.Row(c).Gap(layout.Gap).Items(ui.Center).Children(func() {
-			if p.accounts != nil && p.accounts.picker(c) {
-				if p.onChange != nil {
-					p.onChange()
-				} else {
-					p.filterChanged()
-				}
-			}
-			ui.Divider(c).Height(24)
-			if ui.Choice(c, &p.view, statisticsViewValues[:], func(value statisticsView) string {
-				return statisticsViewLabels[value]
-			}).Changed() {
-				p.chartState.Clear()
-				p.chartAt = gfx.Point{}
-			}
-		})
-		// The account and pane stay left; the settlement filters sit at the
-		// right edge of the toolbar.
-		ui.Spacer(c)
-		if ui.Choice(c, &p.rangeMode, statisticsRangeValues[:], func(value statisticsRange) string {
-			return statisticsRangeLabels[value]
-		}).Changed() {
-			p.filterChanged()
-		}
-		switch p.rangeMode {
-		case statisticsRangeTime:
-			datepicker.Picker(c, &p.rangePick, datepicker.Spec{
-				Label: "统计月份范围", Start: p.startDate, End: p.endDate,
-				Grain: datepicker.ByMonth, Periods: true, Width: 210,
-				Placeholder: "全部月份", Viewport: p.bounds,
-				OnRange: func(start, end string) {
-					p.startDate, p.endDate = start, end
-					p.filterChanged()
-				},
-			})
-		case statisticsRangeRecent:
-			if ui.TextField(c, &p.recentText, "最近 N 笔", "N").
-				Width(statisticsRecentWidth).Mono().Submitted() {
-				p.applyRecent()
-			}
-		}
-		// The two selects wrap together: a narrow toolbar should leave a
-		// balanced second row, not one orphaned control at its left edge.
-		ui.Row(c).Gap(layout.Gap).Items(ui.Center).Children(func() {
-			// The detail table is always per settlement: the grouping only changes
-			// the curve, so the control is only shown where it does something.
-			if p.view == statisticsSummary {
-				p.strategyPick = p.strategy
-				if selectbox.Select(c, &p.strategyPick, statisticsStrategyValues[:], func(value domain.StockStatisticsStrategy) string {
-					if value == domain.StockStatisticsGrouped {
-						return "分组统计"
-					}
-					return "逐笔累计"
-				}).Label("统计口径").Width(statisticsStrategyWidth).Changed() {
-					p.strategy = p.strategyPick
-					p.filterChanged()
-				}
-			}
-			p.tagPick = p.tag
-			choices := append([]string{""}, p.tagOptions...)
-			if selectbox.Select(c, &p.tagPick, choices, func(value string) string {
-				if value == "" {
-					return "全部标签"
-				}
-				return value
-			}).Label("标签").Width(statisticsTagWidth).Changed() {
-				p.tag = p.tagPick
-				p.filterChanged()
-			}
-		})
+	if p.errorMessage != "" {
+		layout.ErrorBanner(c, p.errorMessage)
 	}
-	if c.Bounds().Width >= 1100 {
-		// One line: a Row centers the select boxes and the segmented choices
-		// on the toolbar's mid-line instead of leaving them at the Flow's top.
-		layout.Toolbar(c, contents)
+	if len(p.stats.Points) == 0 {
+		p.empty(c)
 		return
 	}
-	layout.FlowToolbar(c, contents)
+	if p.view == statisticsDetail {
+		p.detail(c)
+		return
+	}
+	p.summary(c)
+}
+
+// viewChoice is the 汇总 / 明细 switch. The merged screen declares it next to
+// the 记录 / 统计 switch only while this pane is on screen.
+func (p *statisticsPanel) viewChoice(c ui.C) {
+	if ui.Choice(c, &p.view, statisticsViewValues[:], func(value statisticsView) string {
+		return statisticsViewLabels[value]
+	}).Changed() {
+		p.chartState.Clear()
+		p.chartAt = gfx.Point{}
+	}
+}
+
+// filters are the pane's own controls on the toolbar's trailing edge: how the
+// settlements are narrowed and grouped.
+func (p *statisticsPanel) filters(c ui.C) {
+	// The account and the switches stay left; the settlement filters sit at the
+	// right edge of the toolbar.
+	ui.Spacer(c)
+	if ui.Choice(c, &p.rangeMode, statisticsRangeValues[:], func(value statisticsRange) string {
+		return statisticsRangeLabels[value]
+	}).Changed() {
+		p.filterChanged()
+	}
+	switch p.rangeMode {
+	case statisticsRangeTime:
+		datepicker.Picker(c, &p.rangePick, datepicker.Spec{
+			Label: "统计月份范围", Start: p.startDate, End: p.endDate,
+			Grain: datepicker.ByMonth, Periods: true, Width: 210,
+			Placeholder: "全部月份", Viewport: p.bounds,
+			OnRange: func(start, end string) {
+				p.startDate, p.endDate = start, end
+				p.filterChanged()
+			},
+		})
+	case statisticsRangeRecent:
+		if ui.TextField(c, &p.recentText, "最近 N 笔", "N").
+			Width(statisticsRecentWidth).Mono().Submitted() {
+			p.applyRecent()
+		}
+	}
+	// The two selects wrap together: a narrow toolbar should leave a
+	// balanced second row, not one orphaned control at its left edge.
+	ui.Row(c).Gap(layout.Gap).Items(ui.Center).Children(func() {
+		// The detail table is always per settlement: the grouping only changes
+		// the curve, so the control is only shown where it does something.
+		if p.view == statisticsSummary {
+			p.strategyPick = p.strategy
+			if selectbox.Select(c, &p.strategyPick, statisticsStrategyValues[:], func(value domain.StockStatisticsStrategy) string {
+				if value == domain.StockStatisticsGrouped {
+					return "分组统计"
+				}
+				return "逐笔累计"
+			}).Label("统计口径").Width(statisticsStrategyWidth).Changed() {
+				p.strategy = p.strategyPick
+				p.filterChanged()
+			}
+		}
+		p.tagPick = p.tag
+		choices := append([]string{""}, p.tagOptions...)
+		if selectbox.Select(c, &p.tagPick, choices, func(value string) string {
+			if value == "" {
+				return "全部标签"
+			}
+			return value
+		}).Label("标签").Width(statisticsTagWidth).Changed() {
+			p.tag = p.tagPick
+			p.filterChanged()
+		}
+	})
 }
 
 // applyRecent is the field's Enter: only a positive whole number becomes the

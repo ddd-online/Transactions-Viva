@@ -58,9 +58,9 @@ type recordsRepository interface {
 	UpdateStockTrade(ctx context.Context, request repository.StockTradeUpdate) error
 }
 
-// recordsPanel is 股票 · 记录: the closed stocks on the left and the chosen
-// stock's rounds on the right. It reads the active account from the shared
-// accountStore and never changes it itself.
+// recordsPanel is the 记录 pane of the merged 记录 screen: the closed stocks on
+// the left and the chosen stock's rounds on the right. It reads the active
+// account from the shared accountStore and never changes it itself.
 type recordsPanel struct {
 	accounts *accountStore
 	repo     recordsRepository
@@ -128,11 +128,8 @@ type recordsPanel struct {
 	focusRound string
 }
 
-// recordsPanel is one of the section's screens.
-var _ panel = (*recordsPanel)(nil)
-
-// newRecordsPanel returns the 记录 screen over the section's shared accounts.
-// stock.Model fills onChange, feed, toaster and openRound once the screen is
+// newRecordsPanel returns the 记录 pane over the section's shared accounts.
+// stock.Model fills onChange, feed, toaster and openRound once the section is
 // wired.
 func newRecordsPanel(accounts *accountStore, feed *quoteFeed) *recordsPanel {
 	p := &recordsPanel{
@@ -395,25 +392,28 @@ func (p *recordsPanel) CloseOverlays() {
 	p.deleteOpen = false
 }
 
-// View declares the screen: toolbar, the 280 px rail, the round column and
-// the 40 px summary band.
-func (p *recordsPanel) View(c ui.C) {
+// body declares the 记录 pane under the merged 记录 screen's toolbar: the 280 px
+// rail, the round column and the 40 px summary band.
+func (p *recordsPanel) body(c ui.C) {
 	if p.repo == nil || p.active() == "" {
 		emptyAccountPage(c)
 		return
 	}
-	layout.Page(c, p.toolbar, func(c ui.C) {
-		if p.errorMessage != "" {
-			layout.ErrorBanner(c, p.errorMessage)
-		}
-		ui.Row(c).Grow(1).FillWidth().Children(func() {
-			p.historyRail(c)
-			ui.Divider(c)
-			p.detailColumn(c)
-		})
+	if p.errorMessage != "" {
+		layout.ErrorBanner(c, p.errorMessage)
+	}
+	ui.Row(c).Grow(1).FillWidth().Children(func() {
+		p.historyRail(c)
 		ui.Divider(c)
-		p.footer(c)
+		p.detailColumn(c)
 	})
+	ui.Divider(c)
+	p.footer(c)
+}
+
+// dialogs declares the pane's dialogs. The merged screen paints them only while
+// this pane is on screen.
+func (p *recordsPanel) dialogs(c ui.C) {
 	p.ledgerEdit.dialog(c, p.repo, p.active())
 	p.reviewModal(c)
 	p.readModal(c)
@@ -421,20 +421,12 @@ func (p *recordsPanel) View(c ui.C) {
 	p.deleteModal(c)
 }
 
-func (p *recordsPanel) toolbar(c ui.C) {
-	layout.Toolbar(c, func() {
-		if p.accounts.picker(c) {
-			p.CloseOverlays()
-			p.selected, p.defaultedFor, p.arrivedRound = "", "", ""
-			p.expanded = map[string]bool{}
-			if p.onChange != nil {
-				p.onChange()
-			} else {
-				p.Reload()
-			}
-		}
-		ui.Spacer(c)
-	})
+// resetForAccount forgets the pane's selection and overlays when the account
+// changes, so a stock from the last account cannot stay chosen.
+func (p *recordsPanel) resetForAccount() {
+	p.CloseOverlays()
+	p.selected, p.defaultedFor, p.arrivedRound = "", "", ""
+	p.expanded = map[string]bool{}
 }
 
 // historyRail is the 280 px list of closed stocks. Its cards carry the current
