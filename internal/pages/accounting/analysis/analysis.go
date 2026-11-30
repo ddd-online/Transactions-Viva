@@ -486,7 +486,7 @@ func (m *Model) header(c ui.C, chart *domain.Chart) {
 			m.groupControls(c, chart)
 		}
 		if !chart.IsPreset {
-			if ui.Button(c, "重命名").Small().Clicked() {
+			if ui.Button(c, "重命名").Small().Secondary().Clicked() {
 				m.openRename(chart)
 			}
 		}

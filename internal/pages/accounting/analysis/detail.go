@@ -98,7 +98,7 @@ func (m *Model) chartTableHead(c ui.C, chart *domain.Chart) {
 		layout.SectionCount(c, strconv.Itoa(count))
 		ui.Spacer(c)
 		if chart.ChartType == chartLine && !chart.IsPreset {
-			if ui.Button(c, "添加曲线").Small().Ghost().Icon(icons.Plus).Clicked() {
+			if ui.Button(c, "添加曲线").Small().Secondary().Icon(icons.Plus).Clicked() {
 				m.openLine(chart, -1)
 			}
 		}
