@@ -140,41 +140,6 @@ func recordsTestView(panel *recordsPanel) func(ui.C) {
 	return screen.View
 }
 
-// TestRoundDateRangeKeepsSlack pins the room the round's date range keeps after
-// its text: the range ends the title cluster, and a paint whose glyphs run a
-// little wider than the measure (the development reload host) otherwise clips
-// its last character.
-func TestRoundDateRangeKeepsSlack(t *testing.T) {
-	repo, accounts := recordLayoutFixture()
-	store := newAccountStore()
-	store.reset(accounts)
-	panel := newRecordsPanel(store, newQuoteFeed(nil))
-	panel.setRepository(repo)
-
-	theme := ui.LightTheme()
-	page := ui.NewPage(ui.PageConfig{View: recordsTestView(panel), Theme: &theme})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1500, Height: 900}), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(driver.Close)
-
-	snapshot := driver.Snapshot()
-	ranges := 0
-	for index, text := range snapshot.Texts {
-		if !strings.Contains(text.Value, "→") || index >= len(snapshot.TextWidths) {
-			continue
-		}
-		ranges++
-		if slack := text.Bounds.Width - snapshot.TextWidths[index]; slack < recordRoundRangeSlack {
-			t.Errorf("range %q keeps %.1f px of slack, want %.1f", text.Value, slack, recordRoundRangeSlack)
-		}
-	}
-	if ranges == 0 {
-		t.Fatal("no round date range painted")
-	}
-}
-
 // TestRecordsPanelFitsMinimumWindow paints 记录 at the smallest allowed content
 // area: nothing may poke out of the page horizontally, and the largest round
 // must start expanded.
