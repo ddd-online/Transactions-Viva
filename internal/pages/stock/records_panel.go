@@ -847,7 +847,7 @@ func (p *recordsPanel) tradeTable(c ui.C, round domain.StockRoundDetail) {
 			typography.Caption(c, "费用").Grow(1).Basis(tradeFeeMin).
 				MinWidth(tradeFeeMin).TextEnd()
 			ui.Spacer(c)
-			typography.Caption(c, "操作").Width(tradeActionWidth).TextEnd()
+			typography.Caption(c, "操作").Width(tradeActionWidth).TextCenter()
 		})
 		for _, trade := range round.Trades {
 			p.tradeRow(c, trade)
@@ -884,7 +884,7 @@ func (p *recordsPanel) tradeRow(c ui.C, trade domain.StockTrade) {
 				Grow(1).Basis(tradeFeeMin).MinWidth(tradeFeeMin).TextEnd()
 			ui.Spacer(c)
 			ui.Row(c).Width(tradeActionWidth).Gap(2).Items(ui.Center).
-				Justify(ui.End).Children(func() {
+				Justify(ui.Center).Children(func() {
 				if trade.TradeType != domain.TradeClose {
 					edit := ui.Button(c, "编辑成交").
 						Ghost().Icon(icons.Pencil).XSmall().IconOnly().Tooltip("编辑")
