@@ -23,8 +23,9 @@ import (
 	"transactions/internal/icons"
 )
 
-// statisticsView is the two views of the 统计 pane: the summary cards and the
-// curve, or the per-settlement table.
+// statisticsView is the statistics pane's data view: the summary cards and the
+// curve, or the per-settlement table. The merged 记录 screen's 统计 and 明细
+// panes choose one of them.
 type statisticsView uint8
 
 const (
@@ -42,8 +43,6 @@ const (
 )
 
 var (
-	statisticsViewLabels     = [...]string{"汇总", "明细"}
-	statisticsViewValues     = [...]statisticsView{statisticsSummary, statisticsDetail}
 	statisticsRangeLabels    = [...]string{"全部", "按时间", "最近 N 笔"}
 	statisticsRangeValues    = [...]statisticsRange{statisticsRangeAll, statisticsRangeTime, statisticsRangeRecent}
 	statisticsStrategyValues = [...]domain.StockStatisticsStrategy{
@@ -77,9 +76,10 @@ type statisticsRepository interface {
 	StockStatistics(ctx context.Context, query domain.StockStatisticsQuery) (domain.StockStatistics, error)
 }
 
-// statisticsPanel is the 统计 pane of the merged 记录 screen: eight settlement
-// cards over a switchable seven-metric curve, and the newest-first table of
-// every settlement.
+// statisticsPanel is the statistics side of the merged 记录 screen: eight
+// settlement cards over a switchable seven-metric curve, and the newest-first
+// table of every settlement. The screen's 统计 pane shows the summaries, its
+// 明细 pane the table.
 type statisticsPanel struct {
 
 	// pageScroll is the keyboard's handle on this tab's scroller: PageUp and
@@ -260,8 +260,9 @@ func (p *statisticsPanel) Key(event gfx.KeyEvent) gfx.EventResult {
 	return p.pageScroll.Key(event)
 }
 
-// body declares the 统计 pane under the merged 记录 screen's toolbar: the eight
-// settlement cards over the curve, or the detail table.
+// body declares the statistics pane under the merged 记录 screen's toolbar: the
+// eight settlement cards over the curve, or the detail table, as the screen's
+// 统计 / 明细 switch chose.
 func (p *statisticsPanel) body(c ui.C) {
 	if p.repo == nil || p.active() == "" {
 		emptyAccountPage(c)
@@ -281,15 +282,10 @@ func (p *statisticsPanel) body(c ui.C) {
 	p.summary(c)
 }
 
-// viewChoice is the 汇总 / 明细 switch. The merged screen declares it next to
-// the 记录 / 统计 switch only while this pane is on screen.
-func (p *statisticsPanel) viewChoice(c ui.C) {
-	if ui.Choice(c, &p.view, statisticsViewValues[:], func(value statisticsView) string {
-		return statisticsViewLabels[value]
-	}).Changed() {
-		p.chartState.Clear()
-		p.chartAt = gfx.Point{}
-	}
+// clearHover drops the curve's hovered point, as leaving the 统计 pane does.
+func (p *statisticsPanel) clearHover() {
+	p.chartState.Clear()
+	p.chartAt = gfx.Point{}
 }
 
 // filters are the pane's own controls on the toolbar's trailing edge: how the
