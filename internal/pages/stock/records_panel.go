@@ -448,15 +448,19 @@ func (p *recordsPanel) historyRail(c ui.C) {
 			typography.Section(c, "已清仓")
 			layout.SectionCount(c, strconv.Itoa(len(p.histories))+" 只")
 			ui.Spacer(c)
-			search := components.IconKey(c, "搜索股票", icons.Search, p.toggleHistorySearch)
-			if p.historyFindOpen {
-				// The command holds the field open, so it reads as on.
-				search.Background(state.Selected(*c.Theme()))
+			// A rail with nothing in it has nothing to search; the command
+			// appears with the list it filters.
+			if len(p.histories) > 0 {
+				search := components.IconKey(c, "搜索股票", icons.Search, p.toggleHistorySearch)
+				if p.historyFindOpen {
+					// The command holds the field open, so it reads as on.
+					search.Background(state.Selected(*c.Theme()))
+				}
 			}
 		})
 		if len(p.histories) == 0 {
 			if p.errorMessage == "" {
-				emptystate.Notice(c, "暂无已清仓的交易历史")
+				emptystate.Notice(c, "暂无已清仓的股票")
 			} else {
 				ui.Spacer(c).Grow(1)
 			}
@@ -589,11 +593,7 @@ func (p *recordsPanel) detailColumn(c ui.C) {
 	detail := p.detail()
 	ui.Column(c).Grow(1).FillHeight().MinWidth(0).Children(func() {
 		if detail == nil {
-			if p.errorMessage == "" {
-				emptystate.Notice(c, "选择一只股票查看交易记录")
-			} else {
-				ui.Spacer(c).Grow(1)
-			}
+			p.detailEmpty(c)
 			return
 		}
 		p.detailHead(c, detail)
@@ -612,6 +612,24 @@ func (p *recordsPanel) detailColumn(c ui.C) {
 	})
 }
 
+// detailEmpty is the right column when no stock is open. With no closed stock
+// there is nothing to choose, so it gives the next step instead of asking for a
+// pick that cannot be made; a read failure stays quiet under the error banner.
+func (p *recordsPanel) detailEmpty(c ui.C) {
+	switch {
+	case p.errorMessage != "":
+		ui.Spacer(c).Grow(1)
+	case len(p.histories) == 0:
+		ui.Column(c).Pad(layout.Inset).Gap(layout.BlockGap).Children(func() {
+			typography.Section(c, "暂无已清仓的股票")
+			typography.Body(c, "先在「账户 › 持仓」里建仓并清仓，这里会按股票列出每一轮。").Muted()
+		})
+	default:
+		emptystate.Notice(c, "选择一只股票查看交易记录")
+	}
+}
+
+// detailHead is the chosen stock's header: its name and code, then the totals.
 func (p *recordsPanel) detailHead(c ui.C, detail *domain.StockHistoryDetail) {
 	theme := c.Theme()
 	name := detail.History.StockName

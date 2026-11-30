@@ -253,6 +253,41 @@ func TestRecordsSearchCommandTogglesTheField(t *testing.T) {
 	}
 }
 
+// TestRecordsEmptyPaneOffersTheNextStep: with no closed stock the rail and the
+// detail column say so, the detail gives the next step instead of asking for a
+// pick that cannot be made, and the search command (nothing to search) is gone.
+func TestRecordsEmptyPaneOffersTheNextStep(t *testing.T) {
+	store := newAccountStore()
+	store.reset([]domain.StockAccount{{ID: "a1", Name: "主账户"}})
+	panel := newRecordsPanel(store, newQuoteFeed(nil))
+	panel.setRepository(layoutRepo{})
+
+	theme := ui.LightTheme()
+	page := ui.NewPage(ui.PageConfig{View: recordsTestView(panel), Theme: &theme})
+	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 960, Height: 620}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(driver.Close)
+
+	for _, want := range []string{
+		"暂无已清仓的股票",
+		"先在「账户 › 持仓」里建仓并清仓，这里会按股票列出每一轮。",
+	} {
+		if !positionsTestShows(driver, want) {
+			t.Fatalf("the empty 记录 pane did not paint %q", want)
+		}
+	}
+	if positionsTestShows(driver, "选择一只股票查看交易记录") {
+		t.Fatal("the empty pane asks for a stock there is none of")
+	}
+	for _, hit := range driver.Snapshot().Hits {
+		if hit.Label == "搜索股票" {
+			t.Fatal("the empty rail still offers a search with nothing to search")
+		}
+	}
+}
+
 // TestRecordsHistorySearchFilters checks the substring filter used by the
 // history rail: empty shows all, a name or a code fragment narrows it, and
 // surrounding spaces are ignored.
