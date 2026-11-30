@@ -207,8 +207,12 @@ func positionsTestDriver(t *testing.T, panel *positionsPanel) *app.Driver {
 
 func positionsTestDriverSize(t *testing.T, panel *positionsPanel, width, height int) *app.Driver {
 	t.Helper()
+	// The 持仓 pane sits in the merged 账户 screen now, so the driver paints the
+	// screen's toolbar (账户 / 资产 / 持仓 / 建仓) with the positions body.
+	screen := newAccountScreen(newAccountPanel(panel.accounts, panel.feed), panel)
+	screen.view = accountPositions
 	page := ui.NewPage(ui.PageConfig{View: func(c ui.C) {
-		panel.View(c)
+		screen.View(c)
 		ui.Toasts(c, panel.toaster)
 	}})
 	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: width, Height: height}), nil)

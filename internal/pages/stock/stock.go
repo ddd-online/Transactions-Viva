@@ -20,7 +20,6 @@ type tab uint8
 
 const (
 	tabAccount tab = iota
-	tabPositions
 	tabRecords
 	tabLessons
 	tabStatistics
@@ -28,13 +27,16 @@ const (
 )
 
 var tabs = [...]tab{
-	tabAccount, tabPositions, tabRecords, tabLessons, tabStatistics, tabLadder,
+	tabAccount, tabRecords, tabLessons, tabStatistics, tabLadder,
 }
 
-var tabLabels = [...]string{"账户", "持仓", "记录", "心得", "统计", "天梯"}
+// tabLabels are the section's second-level entries. 账户 carries the merged
+// asset / positions screen: one sub-function, switched inside its toolbar.
+var tabLabels = [...]string{"账户", "记录", "心得", "统计", "天梯"}
 
-// panel is one screen of the section. Every account-aware panel shares the
-// account store.
+// panel is one screen of the section: what it declares, how it rereads the
+// workspace, and the floating panels the navigation closes when it leaves.
+// Every account-aware screen shares the account store.
 type panel interface {
 	View(c ui.C)
 	Reload()
@@ -89,12 +91,13 @@ type Model struct {
 	accounts *accountStore
 	feed     *quoteFeed
 
-	accountPanel *accountPanel
-	positions    *positionsPanel
-	records      *recordsPanel
-	lessons      *lessonsPanel
-	statistics   *statisticsPanel
-	ladder       *ladderPanel
+	accountScreen *accountScreen
+	accountPanel  *accountPanel
+	positions     *positionsPanel
+	records       *recordsPanel
+	lessons       *lessonsPanel
+	statistics    *statisticsPanel
+	ladder        *ladderPanel
 
 	toaster ui.Toaster
 }
@@ -118,6 +121,8 @@ func New(quotes stockquote.Fetcher) *Model {
 	m.accountPanel.toaster = &m.toaster
 	m.positions.onChange = m.dataChanged
 	m.positions.toaster = &m.toaster
+	m.accountScreen = newAccountScreen(m.accountPanel, m.positions)
+	m.accountScreen.onChange = m.dataChanged
 	m.records.onChange = m.dataChanged
 	m.records.toaster = &m.toaster
 	m.records.openRound = m.openLessonForRound
@@ -411,9 +416,7 @@ func (m *Model) SelectTab(index int) {
 	}
 	switch m.tab {
 	case tabAccount:
-		m.accountPanel.Reload()
-	case tabPositions:
-		m.positions.Reload()
+		m.accountScreen.Reload()
 	case tabRecords:
 		m.records.Reload()
 	case tabLessons:
@@ -427,8 +430,7 @@ func (m *Model) SelectTab(index int) {
 
 // CloseOverlays closes the floating panels of the chosen screen.
 func (m *Model) CloseOverlays() {
-	m.accountPanel.CloseOverlays()
-	m.positions.CloseOverlays()
+	m.accountScreen.CloseOverlays()
 	m.records.CloseOverlays()
 	m.lessons.CloseOverlays()
 	m.statistics.CloseOverlays()
@@ -444,9 +446,7 @@ func (m *Model) Pointer(event gfx.PointerEvent) gfx.EventResult {
 func (m *Model) Key(event gfx.KeyEvent) gfx.EventResult {
 	switch m.tab {
 	case tabAccount:
-		return m.accountPanel.Key(event)
-	case tabPositions:
-		return m.positions.Key(event)
+		return m.accountScreen.Key(event)
 	case tabLessons:
 		return m.lessons.Key(event)
 	case tabStatistics:
@@ -471,9 +471,7 @@ func (m *Model) View(c ui.C) {
 	m.feed.ensure(c, m.ActiveAccount(), m.quoteCodes())
 	switch m.tab {
 	case tabAccount:
-		m.accountPanel.View(c)
-	case tabPositions:
-		m.positions.View(c)
+		m.accountScreen.View(c)
 	case tabRecords:
 		m.records.View(c)
 	case tabLessons:

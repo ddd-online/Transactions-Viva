@@ -31,9 +31,14 @@ func TestStockAccountSwitchChangesEveryTab(t *testing.T) {
 	}
 
 	if err := model.stock.CreateAccount("短线", ""); err != nil {
-		t.Fatal(err)
+		t.Fatalf("create account: %v", err)
 	}
-	click(t, driver, "账户")
+	// The merged 账户 screen rereads both panes on the switch; 资产 is still the
+	// same account's summary, and 持仓 is now the new account's empty rail.
+	click(t, driver, "资产")
+	if !shows(driver, "资金变化记录") {
+		t.Fatal("资产 pane did not show after the account switch")
+	}
 	click(t, driver, "持仓")
 	if shows(driver, "浦发银行") {
 		t.Fatal("second account shows the first account's position")
@@ -43,7 +48,7 @@ func TestStockAccountSwitchChangesEveryTab(t *testing.T) {
 	}
 
 	model.stock.SetAccount(accountID)
-	click(t, driver, "账户")
+	click(t, driver, "资产")
 	click(t, driver, "持仓")
 	if !shows(driver, "浦发银行") {
 		t.Fatal("switching back lost the position")

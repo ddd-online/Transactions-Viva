@@ -858,7 +858,7 @@ func TestSidebarExpandsOneSectionAtATime(t *testing.T) {
 	}
 
 	click(t, driver, "股票")
-	if !hasControl(driver, "持仓") {
+	if !hasControl(driver, "天梯") {
 		t.Fatal("股票 did not expand its sub-functions")
 	}
 	if hasControl(driver, "分析") {
@@ -872,7 +872,7 @@ func TestSidebarExpandsOneSectionAtATime(t *testing.T) {
 	if !hasControl(driver, "历史") {
 		t.Fatal("待办 did not expand its sub-functions")
 	}
-	if hasControl(driver, "持仓") {
+	if hasControl(driver, "天梯") {
 		t.Fatal("待办 did not collapse 股票")
 	}
 

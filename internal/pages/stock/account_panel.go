@@ -119,50 +119,31 @@ func (p *accountPanel) Reload() {
 
 func (p *accountPanel) CloseOverlays() { p.amountOpen = false }
 
-// Key gives this tab's scroller PageUp and PageDown.
+// Key gives this pane's scroller PageUp and PageDown.
 func (p *accountPanel) Key(event gfx.KeyEvent) gfx.EventResult {
 	return p.pageScroll.Key(event)
 }
 
-func (p *accountPanel) View(c ui.C) {
+// body declares the 资产 pane under the merged 账户 screen's toolbar. The
+// toolbar's account picker and 资产 / 持仓 switch stay with the screen.
+func (p *accountPanel) body(c ui.C) {
 	if p.repo == nil || p.active() == "" {
 		emptyAccountPage(c)
 		return
 	}
 	overview := p.overview()
-	layout.Page(c, p.toolbar, func(c ui.C) {
-		if p.errorMessage != "" {
-			layout.ErrorBanner(c, p.errorMessage)
-		}
-		// The page fills its card: the summary keeps its height, the fund table
-		// takes the rest and its pager sits on the bottom edge, so a tall window
-		// grows the table instead of leaving a blank strip under the pager.
-		ui.Column(c).Grow(1).MinHeight(0).Children(func() {
-			p.hero(c, overview)
-			ui.Divider(c)
-			p.metrics(c, overview)
-			ui.Divider(c)
-			p.fundSection(c)
-		})
-	})
-	p.amountModal(c)
-}
-
-func (p *accountPanel) toolbar(c ui.C) {
-	layout.Toolbar(c, func() {
-		if p.accounts.picker(c) && p.onChange != nil {
-			p.onChange()
-		}
-		ui.Spacer(c)
-		if ui.Button(c, "支取").Outline().Clicked() {
-			p.openAmount(actionWithdraw)
-		}
-		if ui.Button(c, "利息归本").Outline().Clicked() {
-			p.openAmount(actionInterest)
-		}
-		if ui.Button(c, "追加本金").Clicked() {
-			p.openAmount(actionPrincipal)
-		}
+	if p.errorMessage != "" {
+		layout.ErrorBanner(c, p.errorMessage)
+	}
+	// The page fills its card: the summary keeps its height, the fund table
+	// takes the rest and its pager sits on the bottom edge, so a tall window
+	// grows the table instead of leaving a blank strip under the pager.
+	ui.Column(c).Grow(1).MinHeight(0).Children(func() {
+		p.hero(c, overview)
+		ui.Divider(c)
+		p.metrics(c, overview)
+		ui.Divider(c)
+		p.fundSection(c)
 	})
 }
 

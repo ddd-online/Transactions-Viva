@@ -329,45 +329,27 @@ func (p *positionsPanel) loadLedger() {
 	p.ledger = entry
 }
 
-// View declares the 持仓 screen.
-// Key gives this tab's scroller PageUp and PageDown.
+// Key gives this pane's scroller PageUp and PageDown.
 func (p *positionsPanel) Key(event gfx.KeyEvent) gfx.EventResult {
 	return p.pageScroll.Key(event)
 }
 
-func (p *positionsPanel) View(c ui.C) {
+// body declares the 持仓 pane under the merged 账户 screen's toolbar: the
+// positions rail and the chosen position's detail column. The toolbar's account
+// picker, 资产 / 持仓 switch and 建仓 action stay with the screen.
+func (p *positionsPanel) body(c ui.C) {
 	if p.repo == nil || p.active() == "" {
 		emptyAccountPage(c)
 		return
 	}
 	p.ensureRefreshName(c)
-
-	layout.Page(c, p.toolbar, func(c ui.C) {
-		if p.errorMessage != "" {
-			layout.ErrorBanner(c, p.errorMessage)
-		}
-		ui.Row(c).Grow(1).Children(func() {
-			p.rail(c)
-			ui.Divider(c)
-			p.detailColumn(c)
-		})
-	})
-	p.dialogs(c)
-}
-
-func (p *positionsPanel) toolbar(c ui.C) {
-	layout.Toolbar(c, func() {
-		if p.accounts != nil && p.accounts.picker(c) {
-			p.CloseOverlays()
-			p.Reload()
-			if p.onChange != nil {
-				p.onChange()
-			}
-		}
-		ui.Spacer(c)
-		if ui.Button(c, "建仓").Clicked() {
-			p.openTrade(domain.TradeOpen, nil)
-		}
+	if p.errorMessage != "" {
+		layout.ErrorBanner(c, p.errorMessage)
+	}
+	ui.Row(c).Grow(1).Children(func() {
+		p.rail(c)
+		ui.Divider(c)
+		p.detailColumn(c)
 	})
 }
 
