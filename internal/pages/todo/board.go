@@ -233,10 +233,10 @@ func (m *Model) progressSection(c ui.C, item *domain.TodoItem) {
 				m.progressDraft[item.ID] = draft
 				m.addProgress(item.ID)
 			}
-			if ui.Button(c, "添加").Small().Outline().Clicked() {
+			if ui.Button(c, "添加").Small().Secondary().Clicked() {
 				m.addProgress(item.ID)
 			}
-			if len(item.Progress) > 0 && ui.Button(c, "编辑记录").Small().Ghost().Clicked() {
+			if len(item.Progress) > 0 && ui.Button(c, "编辑记录").Small().Secondary().Clicked() {
 				m.openProgress(*item)
 			}
 		})
