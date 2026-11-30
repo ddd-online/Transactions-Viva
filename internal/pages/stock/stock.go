@@ -129,7 +129,6 @@ func New(quotes stockquote.Fetcher) *Model {
 	m.lessons.onChange = m.dataChanged
 	m.lessons.toaster = &m.toaster
 	m.lessons.onOpenRound = m.openRound
-	m.statistics.toaster = &m.toaster
 	m.statistics.onOpenRound = m.openRound
 	m.recordsScreen = newRecordsScreen(m.records, m.statistics)
 	m.recordsScreen.onChange = m.dataChanged

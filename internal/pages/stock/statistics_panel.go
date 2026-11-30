@@ -90,7 +90,6 @@ type statisticsPanel struct {
 
 	// The section wires the jump: a stock name in the detail table opens its
 	// round on the 记录 pane.
-	toaster     *ui.Toaster
 	onOpenRound func(code, roundID string)
 
 	view statisticsView
