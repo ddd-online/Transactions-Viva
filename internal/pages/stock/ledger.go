@@ -169,10 +169,10 @@ func ledgerSheetView(c ui.C, sheet ledgerSheet) {
 	theme := c.Theme()
 	levels := sheet.levels()
 	entry := sheet.Entry
-	ui.Column(c).Gap(layout.GroupGap).Children(func() {
+	ui.Column(c).Gap(layout.SheetGap).Children(func() {
 		ledgerGroup(c, "买入计划", func() {
 			ledgerProse(c, "为什么买", entry.WhyBuy)
-			ui.Flow(c).Gap(layout.GroupGap).LineGap(layout.BlockGap).Children(func() {
+			ui.Flow(c).Gap(layout.SheetGap).LineGap(layout.BlockGap).Children(func() {
 				ledgerValue(c, "买入价", ledgerOrDash(sheet.BuyPrice), true,
 					theme.Foreground, "", theme.MutedForeground)
 				ledgerValue(c, "买入成本", ledgerOrDash(sheet.BuyCost), true,
@@ -186,7 +186,7 @@ func ledgerSheetView(c ui.C, sheet ledgerSheet) {
 			})
 		})
 		ledgerGroup(c, "清仓结果", func() {
-			ui.Flow(c).Gap(layout.GroupGap).LineGap(layout.BlockGap).Children(func() {
+			ui.Flow(c).Gap(layout.SheetGap).LineGap(layout.BlockGap).Children(func() {
 				if !sheet.Closed {
 					ledgerValueInline(c, "卖出价", "清仓后回填", false, theme.MutedForeground)
 					ledgerValueInline(c, "卖出净额", "清仓后回填", false, theme.MutedForeground)
@@ -375,7 +375,7 @@ func (e *ledgerEditor) dialog(c ui.C, repo ledgerRepository, accountID string) {
 	}
 	levels := domain.PlanLevelsOf(e.sheet.BuyPrice, e.draft.stopLoss, e.draft.takeProfit)
 	ui.Modal(c, &e.open, title, ui.ModalSpec{Width: 680}, func() {
-		ui.Column(c).FillWidth().Gap(layout.GroupGap).Children(func() {
+		ui.Column(c).FillWidth().Gap(layout.SheetGap).Children(func() {
 			ledgerGroup(c, "买入计划", func() {
 				ledgerTextArea(c, "为什么买", &e.draft.whyBuy,
 					"当时为什么决定买这一轮")

@@ -71,6 +71,12 @@ const (
 	// GroupGap separates one group of content from the next.
 	GroupGap float32 = 24
 
+	// SheetGap separates the parts of one sheet: the ledger's groups (买入计划,
+	// 清仓结果, 执行复盘) and the value columns inside them. A sheet is read top
+	// to bottom as one section, so its parts sit closer than GroupGap separates
+	// two sections.
+	SheetGap float32 = 16
+
 	// TableHeaderInsetX and TableHeaderInsetY set the shared table header band
 	// inside the table edge, so the band never merges with the page's side rail.
 	TableHeaderInsetX float32 = 6
