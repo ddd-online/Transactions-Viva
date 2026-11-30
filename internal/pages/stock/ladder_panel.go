@@ -442,7 +442,7 @@ func (p *ladderPanel) row(c ui.C, row ladderdoc.Row) {
 					priceText.Muted()
 				}
 			}
-			ui.Text(c, row.Code).FontSize(typography.SizeCaption).Mono().Muted()
+			copyableCode(c, row.Code, p.toaster)
 			ui.Text(c, row.Seal).FontSize(typography.SizeCaption).Mono().Muted()
 		})
 		p.rowTags(c, row)

@@ -638,7 +638,7 @@ func (p *recordsPanel) detailHead(c ui.C, detail *domain.StockHistoryDetail) {
 	}
 	layout.SectionHeader(c, layout.Inset).Clip().Children(func() {
 		typography.Section(c, name).Ellipsis()
-		typography.Caption(c, detail.History.StockCode).Mono()
+		copyableCode(c, detail.History.StockCode, p.toaster)
 		ui.Spacer(c)
 		ui.Row(c).Shrink(0).Gap(8).Items(ui.Center).Children(func() {
 			typography.Caption(c, "累计盈亏")

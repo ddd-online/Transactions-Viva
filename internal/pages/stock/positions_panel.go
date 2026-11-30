@@ -523,15 +523,13 @@ func (p *positionsPanel) detailColumn(c ui.C) {
 }
 
 func (p *positionsPanel) detailHeader(c ui.C, position *domain.StockPosition) {
-	theme := c.Theme()
 	name := position.StockName
 	if strings.TrimSpace(name) == "" {
 		name = position.StockCode
 	}
 	layout.SectionHeader(c, layout.Inset).Children(func() {
 		typography.Section(c, name).Ellipsis()
-		ui.Text(c, position.StockCode).FontSize(typography.SizeCaption).
-			Mono().Color(theme.MutedForeground).Shrink(0)
+		copyableCode(c, position.StockCode, p.toaster)
 		if ui.Button(c, "刷新").Small().Ghost().Shrink(0).Disabled(!p.feed.available()).
 			Tooltip("按代码重新查询名称").Clicked() {
 			p.beginNameRefresh(position.StockCode)
