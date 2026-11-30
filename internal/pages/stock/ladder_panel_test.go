@@ -1,8 +1,10 @@
 package stock
 
 import (
+	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
@@ -219,5 +221,74 @@ func TestLadderFooterReadsTheDocument(t *testing.T) {
 		if !labels[want] {
 			t.Fatalf("the footer did not paint %q (labels: %v)", want, labels)
 		}
+	}
+}
+
+// TestLadderExportReportsInAToast: the outcome of 以网页打开 is announced in the
+// section's toast stack, success and failure with the kinds the rest of the app
+// uses, instead of a caption under the toolbar that sits there until the next
+// load. The path stays visible as the toast's description.
+func TestLadderExportReportsInAToast(t *testing.T) {
+	cases := []struct {
+		name   string
+		err    error
+		path   string
+		title  string
+		detail string
+		kind   ui.ToastKind
+	}{
+		{name: "success", path: `C:\Temp\ladder.html`, title: "已以网页打开", detail: `C:\Temp\ladder.html`, kind: ui.ToastSuccess},
+		{name: "failure", err: errors.New("浏览器打不开"), title: "以网页打开失败：浏览器打不开", kind: ui.ToastError},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			panel := newLadderPanel(nil)
+			panel.have = true
+			panel.toaster = &ui.Toaster{}
+			panel.date = todayYMD()
+			panel.ladder = domain.StockLimitLadder{Status: domain.StockLimitOK, Date: panel.date}
+			panel.setExporter(func(domain.StockLimitLadder) (string, error) { return tc.path, tc.err })
+
+			theme := ui.LightTheme()
+			page := ui.NewPage(ui.PageConfig{Theme: &theme, View: func(c ui.C) {
+				panel.ensureOpen(c)
+				ui.Toasts(c, panel.toaster)
+			}})
+			driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 960, Height: 620}), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(driver.Close)
+
+			panel.openPage()
+			for i := 0; i < 100 && panel.openKey != nil; i++ {
+				if err := driver.Paint(); err != nil {
+					t.Fatal(err)
+				}
+				if err := driver.Advance(10 * time.Millisecond); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if panel.openKey != nil {
+				t.Fatal("the browser export did not settle")
+			}
+			if err := driver.Paint(); err != nil {
+				t.Fatal(err)
+			}
+
+			toasts := panel.toaster.GetToasts()
+			if len(toasts) != 1 {
+				t.Fatalf("toasts = %d, want one for the export", len(toasts))
+			}
+			if got := toasts[0].Kind; got != tc.kind {
+				t.Fatalf("toast kind = %v, want %v", got, tc.kind)
+			}
+			if !hasSnapshotText(driver, tc.title) {
+				t.Fatalf("the toast did not paint %q (texts: %v)", tc.title, snapshotTexts(driver))
+			}
+			if tc.detail != "" && !hasSnapshotText(driver, tc.detail) {
+				t.Fatalf("the toast did not paint the path %q (texts: %v)", tc.detail, snapshotTexts(driver))
+			}
+		})
 	}
 }

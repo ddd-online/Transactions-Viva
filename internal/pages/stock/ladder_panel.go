@@ -68,8 +68,10 @@ type ladderPanel struct {
 	pending      bool
 	request      ladderRequest
 	errorMessage string
-	actionError  string
-	actionNote   string
+
+	// toaster is the section's toast stack: the export's outcome is a toast,
+	// like every other result the section reports.
+	toaster *ui.Toaster
 
 	effect *ui.EffectState[domain.StockLimitLadder, ladderRequest]
 
@@ -134,8 +136,6 @@ func (p *ladderPanel) Reload() {
 	p.docBuilt = false
 	p.pending = false
 	p.errorMessage = ""
-	p.actionError = ""
-	p.actionNote = ""
 }
 
 // CloseOverlays closes the date picker's panel.
@@ -152,14 +152,6 @@ func (p *ladderPanel) View(c ui.C) {
 	p.ensure(c)
 	p.ensureOpen(c)
 	layout.Page(c, p.toolbar, func(c ui.C) {
-		switch {
-		case p.actionError != "":
-			typography.Caption(c, p.actionError).Color(c.Theme().Danger).
-				PadX(layout.Inset).PadBottom(4).Ellipsis()
-		case p.actionNote != "":
-			typography.Caption(c, p.actionNote).
-				PadX(layout.Inset).PadBottom(4).Ellipsis()
-		}
 		p.body(c)
 		p.footer(c)
 	})
@@ -231,12 +223,18 @@ func (p *ladderPanel) ensureOpen(c ui.C) {
 	if path, err, ok := p.openEffect.Take(); ok {
 		p.openKey = nil
 		if err != nil {
-			p.actionError = "以网页打开失败：" + err.Error()
-			p.actionNote = ""
+			p.notify("以网页打开失败："+err.Error(), "", ui.ToastError)
 			return
 		}
-		p.actionError = ""
-		p.actionNote = "已以网页打开：" + path
+		p.notify("已以网页打开", path, ui.ToastSuccess)
+	}
+}
+
+// notify reports a result in the section's toast stack; a test that drives one
+// panel alone has no stack, and then nothing is announced.
+func (p *ladderPanel) notify(title, description string, kind ui.ToastKind) {
+	if p.toaster != nil {
+		p.toaster.Show(title, description, kind)
 	}
 }
 
@@ -246,16 +244,12 @@ func (p *ladderPanel) openPage() {
 	}
 	copied := p.ladder
 	p.openKey = &copied
-	p.actionError = ""
-	p.actionNote = ""
 }
 
 func (p *ladderPanel) refresh() {
 	p.force = true
 	p.serial++
 	p.errorMessage = ""
-	p.actionError = ""
-	p.actionNote = ""
 }
 
 func (p *ladderPanel) selectDate(date string) {
@@ -268,8 +262,6 @@ func (p *ladderPanel) selectDate(date string) {
 	p.have = false
 	p.ladder = domain.StockLimitLadder{}
 	p.errorMessage = ""
-	p.actionError = ""
-	p.actionNote = ""
 }
 
 func (p *ladderPanel) shiftDate(delta int) {
