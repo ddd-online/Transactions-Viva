@@ -165,7 +165,7 @@ const (
 	positionsTradeAmountWidth float32 = 120
 	positionsTradeFeeWidth    float32 = 96
 	positionsTradeCashWidth   float32 = 120
-	positionsTradeActionWidth float32 = 56
+	positionsTradeActionWidth float32 = 64
 	// The table carries one spacer before 操作, so it has eight gaps.
 	positionsTradeTableWidth = positionsTradeDateWidth + positionsTradeTypeWidth +
 		positionsTradePriceWidth + positionsTradeLotsWidth + positionsTradeAmountWidth +
@@ -764,7 +764,7 @@ func (p *positionsPanel) tradeHeader(c ui.C) {
 		positionsTradeHeaderCell(c, "费用", positionsTradeFeeWidth, tradeAlignEnd)
 		positionsTradeHeaderCell(c, "资金变动", positionsTradeCashWidth, tradeAlignEnd)
 		ui.Spacer(c)
-		positionsTradeHeaderCell(c, "操作", positionsTradeActionWidth, tradeAlignCenter)
+		positionsTradeHeaderCell(c, "操作", positionsTradeActionWidth, tradeAlignEnd)
 	})
 }
 
@@ -810,7 +810,8 @@ func (p *positionsPanel) tradeRow(c ui.C, trade domain.StockTrade) {
 		ui.Text(c, signedMoney(cash)).FontSize(typography.SizeBody).
 			Mono().Width(positionsTradeCashWidth).TextEnd().Color(pnlColor(*theme, cash))
 		ui.Spacer(c)
-		ui.Row(c).Width(positionsTradeActionWidth).Gap(2).Items(ui.Center).Children(func() {
+		ui.Row(c).Width(positionsTradeActionWidth).Gap(2).Items(ui.Center).
+			Justify(ui.End).Children(func() {
 			if ui.Button(c, "编辑").Ghost().Small().IconOnly().
 				Icon(icons.Pencil).Tooltip("编辑成交").Clicked() {
 				p.openTradeEdit(trade)

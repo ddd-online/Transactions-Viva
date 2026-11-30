@@ -586,3 +586,38 @@ func TestRecordsPanelReviewComposer(t *testing.T) {
 		t.Fatal("the review composer has no 保存复盘 button")
 	}
 }
+
+// TestRecordsTradeActionsStayRightAligned: a 清仓 trade has one action where a
+// 建仓 has two, but the 操作 column is right-aligned, so both rows' last button
+// ends on the same edge instead of a lone button drifting to the middle.
+func TestRecordsTradeActionsStayRightAligned(t *testing.T) {
+	repo, accounts := recordLayoutFixture()
+	store := newAccountStore()
+	store.reset(accounts)
+	panel := newRecordsPanel(store, newQuoteFeed(nil))
+	panel.setRepository(repo)
+	panel.openRound = func(string, string) {}
+
+	theme := ui.LightTheme()
+	page := ui.NewPage(ui.PageConfig{View: recordsTestView(panel), Theme: &theme})
+	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1200, Height: 1320}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(driver.Close)
+
+	var removes []float32
+	for _, hit := range driver.Snapshot().Hits {
+		if hit.Label == "删除整笔委托" {
+			removes = append(removes, hit.Bounds.X+hit.Bounds.Width)
+		}
+	}
+	if len(removes) < 2 {
+		t.Fatalf("the round painted %d delete buttons, want one per trade", len(removes))
+	}
+	for _, edge := range removes {
+		if edge != removes[0] {
+			t.Fatalf("the delete buttons end at %v; the 操作 column is not right-aligned", removes)
+		}
+	}
+}
