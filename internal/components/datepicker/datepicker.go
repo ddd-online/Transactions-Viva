@@ -838,8 +838,12 @@ func shiftPeriod(start, end string, grain Grain, direction int) (string, string)
 			return start, end
 		}
 		if grain == ByMonth {
-			movedFrom := from.AddDate(0, direction, 0)
-			movedTo := to.AddDate(0, direction, 0)
+			// Move the month, not the day: AddDate on a month's last day lands
+			// in the next month (31 Dec minus one month is 31 Nov, which Go
+			// normalizes to 1 Dec), which would turn one month's range into
+			// two.
+			movedFrom := time.Date(from.Year(), from.Month()+time.Month(direction), 1, 0, 0, 0, 0, time.UTC)
+			movedTo := time.Date(to.Year(), to.Month()+time.Month(direction), 1, 0, 0, 0, 0, time.UTC)
 			start, _ = monthSpan(movedFrom.Year(), movedFrom.Month())
 			_, end = monthSpan(movedTo.Year(), movedTo.Month())
 			return start, end

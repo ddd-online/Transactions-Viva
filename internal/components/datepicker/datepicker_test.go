@@ -157,3 +157,28 @@ func clickLabel(t *testing.T, driver *app.Driver, name string) {
 	}
 	t.Fatalf("no control named %q on screen", name)
 }
+
+// TestMonthPeriodShiftKeepsTheSpan: the 月 arrows move whole months. A range
+// ending on a 31st must keep its month: AddDate would normalize 31 Dec minus
+// one month into 1 Dec, turning one month's range into two.
+func TestMonthPeriodShiftKeepsTheSpan(t *testing.T) {
+	cases := []struct {
+		start, end         string
+		wantStart, wantEnd string
+	}{
+		{"2026-12-01", "2026-12-31", "2026-11-01", "2026-11-30"},
+		{"2026-03-01", "2026-03-31", "2026-02-01", "2026-02-28"},
+		{"2026-01-01", "2026-01-31", "2025-12-01", "2025-12-31"},
+		{"2026-11-01", "2027-02-28", "2026-10-01", "2027-01-31"},
+	}
+	for _, test := range cases {
+		start, end := shiftPeriod(test.start, test.end, ByMonth, -1)
+		if start != test.wantStart || end != test.wantEnd {
+			t.Errorf("shift %s..%s = %s..%s, want %s..%s",
+				test.start, test.end, start, end, test.wantStart, test.wantEnd)
+		}
+	}
+	if start, end := shiftPeriod("2026-01-01", "2026-01-31", ByMonth, 1); start != "2026-02-01" || end != "2026-02-28" {
+		t.Errorf("January forward = %s..%s, want February", start, end)
+	}
+}
