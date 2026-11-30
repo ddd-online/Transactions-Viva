@@ -158,7 +158,7 @@ type positionsFeeForm struct {
 }
 
 const (
-	positionsTradeTimeWidth   float32 = 168
+	positionsTradeDateWidth   float32 = 112
 	positionsTradeTypeWidth   float32 = 56
 	positionsTradePriceWidth  float32 = 96
 	positionsTradeLotsWidth   float32 = 64
@@ -167,7 +167,7 @@ const (
 	positionsTradeCashWidth   float32 = 120
 	positionsTradeActionWidth float32 = 56
 	// The table carries one spacer before 操作, so it has eight gaps.
-	positionsTradeTableWidth = positionsTradeTimeWidth + positionsTradeTypeWidth +
+	positionsTradeTableWidth = positionsTradeDateWidth + positionsTradeTypeWidth +
 		positionsTradePriceWidth + positionsTradeLotsWidth + positionsTradeAmountWidth +
 		positionsTradeFeeWidth + positionsTradeCashWidth + positionsTradeActionWidth +
 		8*layout.Gap + 2*layout.Gap
@@ -756,7 +756,7 @@ func (p *positionsPanel) tradesSection(c ui.C, position *domain.StockPosition) {
 
 func (p *positionsPanel) tradeHeader(c ui.C) {
 	layout.TableHeader(c, layout.TableHeaderSpec{PadX: layout.Gap, Gap: layout.Gap}, func(c ui.C) {
-		positionsTradeHeaderCell(c, "时间", positionsTradeTimeWidth, tradeAlignCenter)
+		positionsTradeHeaderCell(c, "日期", positionsTradeDateWidth, tradeAlignCenter)
 		positionsTradeHeaderCell(c, "类型", positionsTradeTypeWidth, tradeAlignCenter)
 		positionsTradeHeaderCell(c, "成交价", positionsTradePriceWidth, tradeAlignEnd)
 		positionsTradeHeaderCell(c, "手数", positionsTradeLotsWidth, tradeAlignEnd)
@@ -794,8 +794,8 @@ func (p *positionsPanel) tradeRow(c ui.C, trade domain.StockTrade) {
 	}
 	ui.Row(c.Key(trade.ID)).Height(layout.RowHeight).FillWidth().
 		PadX(layout.Gap).Gap(layout.Gap).Items(ui.Center).Children(func() {
-		ui.Text(c, positionsDateTime(trade.TradeTime)).FontSize(typography.SizeBody).
-			Mono().Width(positionsTradeTimeWidth).TextCenter()
+		ui.Text(c, positionsDateText(trade.TradeTime)).FontSize(typography.SizeBody).
+			Mono().Width(positionsTradeDateWidth).TextCenter()
 		ui.Text(c, domain.TradeTypeLabel(trade.TradeType)).FontSize(typography.SizeBody).
 			Color(positionsTradeTypeColor(*theme, trade.TradeType)).
 			Width(positionsTradeTypeWidth).TextCenter()
@@ -1732,8 +1732,8 @@ func positionsLotsText(shares int) string {
 	return text + " 手"
 }
 
-func positionsDateTime(at int64) string {
-	return time.Unix(at, 0).Format("2006-01-02 15:04")
+func positionsDateText(at int64) string {
+	return time.Unix(at, 0).Format(domain.DiaryDateLayout)
 }
 
 func positionsTradeTime(date string) int64 {

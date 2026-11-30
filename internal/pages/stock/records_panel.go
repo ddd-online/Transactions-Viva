@@ -28,7 +28,7 @@ import (
 // amount and fee columns share what is left, so the table widens with the
 // detail instead of leaving a blank strip before 操作.
 const (
-	tradeTimeWidth   = float32(96)
+	tradeDateWidth   = float32(64)
 	tradeTypeWidth   = float32(56)
 	tradeLotsWidth   = float32(48)
 	tradePriceMin    = float32(56)
@@ -837,7 +837,7 @@ func (p *recordsPanel) recordSection(c ui.C, name string, action func(), body fu
 func (p *recordsPanel) tradeTable(c ui.C, round domain.StockRoundDetail) {
 	ui.Column(c).FillWidth().Children(func() {
 		layout.TableHeader(c, layout.TableHeaderSpec{PadX: layout.Gap, Gap: layout.Gap}, func(c ui.C) {
-			typography.Caption(c, "时间").Width(tradeTimeWidth).TextCenter()
+			typography.Caption(c, "日期").Width(tradeDateWidth).TextCenter()
 			typography.Caption(c, "类型").Width(tradeTypeWidth).TextCenter()
 			typography.Caption(c, "成交价").Grow(1).Basis(tradePriceMin).
 				MinWidth(tradePriceMin).TextEnd()
@@ -863,9 +863,9 @@ func (p *recordsPanel) tradeRow(c ui.C, trade domain.StockTrade) {
 	c.Key(trade.ID)
 	ui.Row(c).Height(layout.RowHeight).FillWidth().PadX(layout.Gap).Gap(layout.Gap).Items(ui.Center).
 		Children(func() {
-			ui.Text(c, historyShortDateTime(trade.TradeTime)).
+			ui.Text(c, historyShortDate(trade.TradeTime)).
 				FontSize(typography.SizeBody).Mono().
-				Width(tradeTimeWidth).TextCenter().Ellipsis()
+				Width(tradeDateWidth).TextCenter().Ellipsis()
 			ui.Text(c, domain.TradeTypeLabel(trade.TradeType)).
 				FontSize(typography.SizeBody).Mono().
 				Color(positionsTradeTypeColor(*theme, trade.TradeType)).
@@ -1323,8 +1323,8 @@ func assembleRecordHistory(
 	return items, details, summary
 }
 
-// historyDate / historyShortDateTime render Unix seconds in the local zone,
-// matching the project's day / minute formats.
+// historyDate / historyShortDate render Unix seconds in the local zone: the
+// long date of a round's ends, the short one of a trade's day.
 func historyDate(at int64) string {
 	if at <= 0 {
 		return "—"
@@ -1332,11 +1332,11 @@ func historyDate(at int64) string {
 	return time.Unix(at, 0).Format("2006-01-02")
 }
 
-func historyShortDateTime(at int64) string {
+func historyShortDate(at int64) string {
 	if at <= 0 {
 		return "—"
 	}
-	return time.Unix(at, 0).Format("01-02 15:04")
+	return time.Unix(at, 0).Format("01-02")
 }
 
 func recordRoundRange(round domain.StockTradeRound) string {
