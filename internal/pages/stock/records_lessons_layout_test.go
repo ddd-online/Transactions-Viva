@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 
 	"transactions/internal/components/layout"
@@ -164,7 +165,7 @@ func TestRecordsPanelFitsMinimumWindow(t *testing.T) {
 	snapshot := driver.Snapshot()
 	assertFitsWidth(t, snapshot)
 	if _, ok := snapshotHit(driver, "搜索股票"); !ok {
-		t.Fatal("the history rail has no search field")
+		t.Fatal("the history rail has no search command")
 	}
 	round, ok := snapshotHit(driver, "收起第 6 轮")
 	if !ok {
@@ -188,6 +189,67 @@ func TestRecordsPanelFitsMinimumWindow(t *testing.T) {
 	}
 	if !opened {
 		t.Fatal("clicking a round header did not expand it")
+	}
+}
+
+// TestRecordsSearchCommandTogglesTheField pins 已清仓's search command the way
+// 笔记's 搜索笔记 works: the field stays hidden until the command opens it with
+// the keyboard in it, a query narrows the rail, and Escape closes it and clears
+// the query.
+func TestRecordsSearchCommandTogglesTheField(t *testing.T) {
+	repo, accounts := recordLayoutFixture()
+	store := newAccountStore()
+	store.reset(accounts)
+	panel := newRecordsPanel(store, newQuoteFeed(nil))
+	panel.setRepository(repo)
+	panel.openRound = func(string, string) {}
+
+	theme := ui.LightTheme()
+	page := ui.NewPage(ui.PageConfig{View: recordsTestView(panel), Theme: &theme})
+	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1500, Height: 900}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(driver.Close)
+
+	if _, ok := snapshotHit(driver, "过滤股票"); ok {
+		t.Fatal("the search field is on screen before 搜索股票 opens it")
+	}
+	if !clickLabel(driver, "搜索股票") {
+		t.Fatal("no 搜索股票 command")
+	}
+	field, ok := snapshotHit(driver, "过滤股票")
+	if !ok {
+		t.Fatal("搜索股票 did not open the search field")
+	}
+	if driver.Snapshot().Focused != field.ID {
+		t.Fatal("the opened field does not hold the keyboard")
+	}
+	if err := driver.Type("不存在"); err != nil {
+		t.Fatalf("typing after 搜索股票: %v", err)
+	}
+	if !hasSnapshotText(driver, "没有匹配的股票") {
+		t.Fatal("the query did not narrow the rail")
+	}
+	if err := driver.Key(gfx.KeyEscape, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := snapshotHit(driver, "过滤股票"); ok {
+		t.Fatal("Escape left the search field on screen")
+	}
+	if hasSnapshotText(driver, "没有匹配的股票") {
+		t.Fatal("Escape kept the closed field's query")
+	}
+	if panel.historyFind.Text() != "" {
+		t.Fatalf("the closed field kept %q", panel.historyFind.Text())
+	}
+
+	// The command opens it again, empty: the query died with the field.
+	if !clickLabel(driver, "搜索股票") {
+		t.Fatal("搜索股票 did not open the field again")
+	}
+	if _, ok := snapshotHit(driver, "过滤股票"); !ok {
+		t.Fatal("the reopened field is not painted")
 	}
 }
 

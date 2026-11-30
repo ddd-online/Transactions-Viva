@@ -11,6 +11,7 @@ import (
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 
+	"transactions/internal/components"
 	"transactions/internal/components/emptystate"
 	"transactions/internal/components/layout"
 	"transactions/internal/components/selectbox"
@@ -75,6 +76,12 @@ type recordsPanel struct {
 	histories   []domain.StockHistoryItem
 	historyView []int
 	historyFind ui.Field
+	// historyFindOpen says the header's 搜索股票 shows the field under it.
+	// historyFindFocus asks the next paint to put the keyboard in that field,
+	// and historyFindID is its identity for the request.
+	historyFindOpen  bool
+	historyFindFocus bool
+	historyFindID    gfx.ID
 	// historyRev changes when histories do; the rail's search keys off it, so
 	// the visible rows are not rebuilt on every paint.
 	historyRev      int
@@ -174,6 +181,7 @@ func (p *recordsPanel) Reload() {
 		p.expanded = map[string]bool{}
 		p.roundTagValues = map[string]*string{}
 		p.historyFind.SetText("")
+		p.historyFindOpen, p.historyFindFocus = false, false
 		p.historyView = nil
 		p.tags = nil
 		p.reviewTemplate = ""
@@ -430,8 +438,8 @@ func (p *recordsPanel) resetForAccount() {
 }
 
 // historyRail is the 280 px list of closed stocks. Its cards carry the current
-// price and accumulated profit, then the round count, last close and rate.
-// The search sits under the header, above the list it filters.
+// price and accumulated profit, then the round count, last close and rate. The
+// header's 搜索股票 opens the search field under it, above the list it filters.
 func (p *recordsPanel) historyRail(c ui.C) {
 	p.rebuildHistoryView(p.historyFind.Text())
 	p.syncHistorySelection()
@@ -440,6 +448,11 @@ func (p *recordsPanel) historyRail(c ui.C) {
 			typography.Section(c, "已清仓")
 			layout.SectionCount(c, strconv.Itoa(len(p.histories))+" 只")
 			ui.Spacer(c)
+			search := components.IconKey(c, "搜索股票", icons.Search, p.toggleHistorySearch)
+			if p.historyFindOpen {
+				// The command holds the field open, so it reads as on.
+				search.Background(state.Selected(*c.Theme()))
+			}
 		})
 		if len(p.histories) == 0 {
 			if p.errorMessage == "" {
@@ -449,10 +462,27 @@ func (p *recordsPanel) historyRail(c ui.C) {
 			}
 			return
 		}
-		ui.Column(c).FillWidth().PadX(layout.Inset).PadY(8).Children(func() {
-			ui.TextField(c, &p.historyFind, "搜索股票", "股票名称或代码", ui.WithID(ui.ID(c))).
-				FillWidth()
-		})
+		if p.historyFindOpen {
+			ui.Column(c).FillWidth().PadX(layout.Inset).PadBottom(8).Children(func() {
+				c.Key("history-search")
+				p.historyFindID = ui.ID(c)
+				// The button that opened it painted before this field in the
+				// same pass, so the request lands on the field the pass declares.
+				if p.historyFindFocus {
+					c.Canvas().RequestFocus(p.historyFindID)
+					p.historyFindFocus = false
+				}
+				field := ui.TextField(c, &p.historyFind, "过滤股票", "股票名称或代码",
+					ui.WithID(p.historyFindID)).FillWidth()
+				field.OnKey(func(event gfx.KeyEvent) gfx.EventResult {
+					if event.Key != gfx.KeyEscape {
+						return gfx.EventResult{}
+					}
+					p.closeHistorySearch()
+					return gfx.EventResult{Handled: true, Repaint: true}
+				})
+			})
+		}
 		if len(p.historyView) == 0 {
 			typography.Body(c, "没有匹配的股票").Muted().PadX(layout.Inset).PadY(8)
 			return
@@ -463,6 +493,26 @@ func (p *recordsPanel) historyRail(c ui.C) {
 			p.chooseHistory(p.historyList.Selected())
 		}
 	})
+}
+
+// toggleHistorySearch shows or hides the 已清仓 search field.
+func (p *recordsPanel) toggleHistorySearch() {
+	if p.historyFindOpen {
+		p.closeHistorySearch()
+		return
+	}
+	p.historyFindOpen = true
+	p.historyFindFocus = true
+}
+
+// closeHistorySearch hides the field and drops the query it held, so the rail
+// lists every closed stock again.
+func (p *recordsPanel) closeHistorySearch() {
+	p.historyFindOpen = false
+	p.historyFindFocus = false
+	p.historyFind.SetText("")
+	p.rebuildHistoryView("")
+	p.syncHistorySelection()
 }
 
 func (p *recordsPanel) historyRow(row ui.ListRow) {
