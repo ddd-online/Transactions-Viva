@@ -60,6 +60,34 @@ func ladderTestLabelY(t *testing.T, driver *app.Driver, value string) (float32, 
 	return 0, false
 }
 
+// TestLadderFirstFetchPaint: while the first fetch runs and there is nothing to
+// show, the page paints a spinner and its sentence. A dev build checks every
+// attribute a page declares, so the Spinner may take only what it supports: it
+// paints its own colors.
+func TestLadderFirstFetchPaint(t *testing.T) {
+	panel := &ladderPanel{pending: true}
+	theme := ui.LightTheme()
+	page := ui.NewPage(ui.PageConfig{View: func(c ui.C) {
+		ui.Column(c).Fill().Children(func() {
+			panel.noticeState(c, "正在抓取涨停池…")
+		})
+	}, Theme: &theme})
+	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 960, Height: 620}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(driver.Close)
+	found := false
+	for _, label := range driver.Snapshot().Labels {
+		if label.Value == "正在抓取涨停池…" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("the first-fetch notice did not paint")
+	}
+}
+
 // TestLadderCardsFillTheirRowAndScrollTheirStocks: the rung cards share the
 // window's height, and the stocks inside a card scroll while its own header and
 // the card beside it stay put.

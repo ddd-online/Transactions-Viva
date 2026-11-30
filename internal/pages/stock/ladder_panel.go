@@ -562,7 +562,8 @@ func (p *ladderPanel) noticeState(c ui.C, text string) {
 		// The first fetch has nothing to show yet; a spinner says the page is
 		// working instead of leaving a sentence in the middle of a blank area.
 		ui.Column(c).Grow(1).FillWidth().Center().Gap(12).Children(func() {
-			ui.Spinner(c).Size(20, 20).Color(c.Theme().Primary)
+			// A Spinner paints its own colors: it takes a size, not a color.
+			ui.Spinner(c).Size(20, 20)
 			typography.Body(c, text).Muted().TextCenter()
 		})
 		return
