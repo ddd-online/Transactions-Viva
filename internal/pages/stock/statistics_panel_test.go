@@ -3,6 +3,7 @@ package stock
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -291,6 +292,77 @@ func TestStatisticsSingleTieCurve(t *testing.T) {
 	}
 	if !hasSnapshotText(driver, "凯利值") || !hasSnapshotText(driver, "样本不足") {
 		t.Fatal("the tie's cards did not paint")
+	}
+}
+
+// statisticsAxisLabels reads the chart's value axis off the painted frame: the
+// labels that sit in the gutter left of the plot and inside its rows. A label's
+// bounds keep the whole gutter's width, so its left edge is what places it.
+func statisticsAxisLabels(driver *app.Driver, p *statisticsPanel) []string {
+	plot := p.chartPlot.Plot
+	var labels []string
+	for _, text := range driver.Snapshot().Texts {
+		bounds := text.Bounds
+		if bounds.X >= plot.X {
+			continue
+		}
+		if bounds.Y+bounds.Height < plot.Y || bounds.Y > plot.Y+plot.Height {
+			continue
+		}
+		labels = append(labels, text.Value)
+	}
+	return labels
+}
+
+// TestStatisticsAxisKeepsItsDecimals: a 盈亏比 curve ticks by fractions of one,
+// so rounding every axis label to a whole number painted "1, 1, 0, 0, 0" —
+// five ticks that read as two. The axis writes two decimals and trims them, so
+// each tick still reads as itself while a win rate's round ticks stay round.
+func TestStatisticsAxisKeepsItsDecimals(t *testing.T) {
+	points := statisticsTestPoints(12)
+	for index := range points {
+		ratio := 0.4 + float64(index%6)*0.22
+		points[index].PnlRatio = &ratio
+	}
+	p := newStatisticsTestPanel(t, &statisticsTestRepo{
+		stats: domain.StockStatistics{Points: points},
+	})
+	p.metric = domain.MetricPnlRatio
+	driver := newStatisticsDriver(t, p)
+	if err := driver.Advance(500 * time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	labels := statisticsAxisLabels(driver, p)
+	if len(labels) < 3 {
+		t.Fatalf("value axis labels = %v, want at least three", labels)
+	}
+	seen := make(map[string]bool, len(labels))
+	for _, label := range labels {
+		if seen[label] {
+			t.Fatalf("axis labels = %v: %q repeats, so two ticks read the same", labels, label)
+		}
+		seen[label] = true
+		if _, err := strconv.ParseFloat(label, 64); err != nil {
+			t.Fatalf("axis label %q is not a number: %v", label, err)
+		}
+	}
+
+	p.metric = domain.MetricWinRate
+	p.chartVersion++
+	driver.Paint()
+	labels = statisticsAxisLabels(driver, p)
+	if len(labels) < 3 {
+		t.Fatalf("win rate axis labels = %v", labels)
+	}
+	seen = make(map[string]bool, len(labels))
+	for _, label := range labels {
+		if seen[label] {
+			t.Fatalf("win rate axis labels = %v: %q repeats", labels, label)
+		}
+		seen[label] = true
+		if !strings.HasSuffix(label, "%") {
+			t.Fatalf("win rate axis label %q lost its percent", label)
+		}
 	}
 }
 

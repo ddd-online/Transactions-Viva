@@ -1033,33 +1033,24 @@ func statPointValue(metric domain.StockMetric, point domain.StockStatisticsPoint
 	return "¥" + domain.CentsToYuan(cents)
 }
 
-// statAppendYAxis writes the value axis without a currency sign or grouping, as
-// the chart did: whole numbers, percent as a percent, and a drawdown with
-// its meaningful two decimals.
+// statAppendYAxis writes the value axis without a currency sign or grouping: at
+// most two decimals, trailing zeros trimmed, percent as a percent, and no "-0".
+// The ticks come from the chart's own nice domain, so the labels must keep
+// whatever decimals that step needs: rounding every label to a whole number
+// turned a 盈亏比 axis of 0.2 steps into "1, 1, 0, 0, 0" — five ticks that read
+// as two. Two decimals then trimmed give "0.2" on that axis, "20%" on a win
+// rate axis of 20-point ticks and "500" on a money axis of round numbers.
 func statAppendYAxis(dst []byte, metric domain.StockMetric, value float32) []byte {
-	switch domain.MetricKind(metric) {
-	case domain.ChartValuePercent:
-		if metric == domain.MetricMaxDrawdown {
-			text := strconv.FormatFloat(float64(value), 'f', 2, 64)
-			text = strings.TrimRight(strings.TrimRight(text, "0"), ".")
-			if text == "-0" {
-				text = "0"
-			}
-			dst = append(dst, text...)
-			return append(dst, '%')
-		}
-		rounded := math.Round(float64(value))
-		if rounded == 0 {
-			rounded = 0
-		}
-		dst = strconv.AppendFloat(dst, rounded, 'f', 0, 64)
-		return append(dst, '%')
+	text := strconv.FormatFloat(float64(value), 'f', 2, 64)
+	text = strings.TrimRight(strings.TrimRight(text, "0"), ".")
+	if text == "-0" {
+		text = "0"
 	}
-	rounded := math.Round(float64(value))
-	if rounded == 0 {
-		rounded = 0
+	dst = append(dst, text...)
+	if domain.MetricKind(metric) == domain.ChartValuePercent {
+		dst = append(dst, '%')
 	}
-	return strconv.AppendFloat(dst, rounded, 'f', 0, 64)
+	return dst
 }
 
 // statInset trims a rectangle on every side, the same small inset the analysis
