@@ -155,6 +155,8 @@ var stockAccountChildTables = [...]string{
 	"stock_trade",
 	"stock_trade_round",
 	"stock_day_review",
+	"stock_watch",
+	"stock_watch_note",
 	"stock_trade_history",
 	"stock_position",
 	"stock_operation",

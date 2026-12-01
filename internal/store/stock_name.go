@@ -43,6 +43,11 @@ func (w *Workspace) RefreshStockName(ctx context.Context, accountID, stockCode, 
 			stockName, nowUnix(), accountID, stockCode); err != nil {
 			return fmt.Errorf("刷新股票名称失败：%w", err)
 		}
+		if _, err := tx.ExecContext(ctx,
+			"UPDATE stock_watch SET stock_name = ? WHERE account_id = ? AND stock_code = ?",
+			stockName, accountID, stockCode); err != nil {
+			return fmt.Errorf("刷新股票名称失败：%w", err)
+		}
 		return nil
 	})
 }

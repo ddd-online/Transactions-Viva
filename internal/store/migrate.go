@@ -18,6 +18,7 @@ var notesSchema = mustReadSchema("schema/0002_notes.sql")
 var noteCodeSchema = mustReadSchema("schema/0003_note_code.sql")
 var noteListSchema = mustReadSchema("schema/0004_note_lists.sql")
 var noteLinkSchema = mustReadSchema("schema/0005_note_links.sql")
+var stockWatchSchema = mustReadSchema("schema/0006_stock_watch.sql")
 
 func mustReadSchema(name string) string {
 	data, err := schemaFiles.ReadFile(name)
@@ -41,6 +42,7 @@ var migrations = []migration{
 	{version: 3, name: "note code", sql: noteCodeSchema},
 	{version: 4, name: "note lists", sql: noteListSchema},
 	{version: 5, name: "note links", sql: noteLinkSchema},
+	{version: 6, name: "stock watch", sql: stockWatchSchema},
 }
 
 func targetVersion() int { return migrations[len(migrations)-1].version }
