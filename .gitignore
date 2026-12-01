@@ -15,9 +15,11 @@ coverage.out
 /transactions.db-*
 /transactions.db.bak
 
-# Local design tooling: the skill's local config and its render mocks.
+# Local design tooling: the skill's local config, its render mocks and the
+# per-surface briefs it keeps while a page is being built.
 /.impeccable/config.local.json
 /.impeccable/mocks/
+/.impeccable/surfaces/
 
 # A local code index cache, not project source.
 /.codegraph/
