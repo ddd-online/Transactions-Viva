@@ -242,6 +242,17 @@ func Run(dev bool) error {
 	}
 	reloadHost := devMode()
 	development := usesDevelopmentConfig(dev, reloadHost)
+	// A second launch must not open a second window onto the same workspace:
+	// it asks the running instance to come forward and leaves without touching
+	// the database. The reload host draws its own window and restarts this
+	// process on every change, and a headless build is a test instrument, so
+	// neither takes part.
+	if !reloadHost && !headlessConfig {
+		if !claimInstance(instanceName(development)) {
+			return nil
+		}
+		defer releaseInstance()
+	}
 	store := config.Load(config.Path(home, development))
 	cfg := store.Config()
 	if headlessConfig {
@@ -280,6 +291,8 @@ func Run(dev bool) error {
 		}
 		model.window = window
 		model.quit = application.Quit
+		// A later launch of the same configuration brings this window forward.
+		listenForLaunch(func() { window.Show() })
 		model.trayOK = model.addTray(application)
 		app.WatchSystemAppearance(func() {
 			model.refreshTheme()

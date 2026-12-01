@@ -22,7 +22,8 @@ Transactions 是一款本地优先的个人财务桌面应用：一个工作空�
 
 ```text
 main.go                  入口：解析 -dev 后调用 desktop.Run
-internal/desktop/        应用外壳：窗口、自绘标题栏、Sidebar、主题、设置页、工作空间与更新
+internal/desktop/        应用外壳：窗口、自绘标题栏、Sidebar、主题、设置页、工作空间与更新；
+                         同一配置只开一个窗口（再次启动会把已开窗口提到前面，开发配置另起一个名字）
 internal/icons/          由 SVG 编译出的矢量图标
 internal/pages/          功能页：accounting、stock、todo、events、diary、settings
   page/                  外壳与页面之间的契约（View 与可选能力）
