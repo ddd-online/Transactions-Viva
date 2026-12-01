@@ -20,6 +20,7 @@ coverage.out
 /.impeccable/config.local.json
 /.impeccable/mocks/
 /.impeccable/surfaces/
+/.impeccable/review/
 
 # A local code index cache, not project source.
 /.codegraph/
