@@ -1,0 +1,1008 @@
+package stock
+
+import (
+	"context"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/ui"
+
+	"transactions/internal/components/datepicker"
+	"transactions/internal/components/emptystate"
+	"transactions/internal/components/layout"
+	"transactions/internal/components/state"
+	"transactions/internal/components/typography"
+	"transactions/internal/domain"
+	"transactions/internal/icons"
+)
+
+// watchRepository is the 观察 page's own seam: the list, one stock's notes and
+// the writes both ask for. The workspace satisfies it; a test hands the panel a
+// fake with exactly these seven methods.
+type watchRepository interface {
+	StockWatches(ctx context.Context, accountID string) ([]domain.StockWatch, error)
+	StockWatchNotes(ctx context.Context, accountID, stockCode string) ([]domain.StockWatchNote, error)
+	AddStockWatch(ctx context.Context, accountID, stockCode, stockName, reason string, refPriceMilli *int64) (domain.StockWatch, error)
+	UpdateStockWatchReason(ctx context.Context, accountID, stockCode, reason string) error
+	RemoveStockWatch(ctx context.Context, accountID, stockCode string) error
+	SaveStockWatchNote(ctx context.Context, accountID, stockCode, noteDate, text string) (domain.StockWatchNote, error)
+	DeleteStockWatchNote(ctx context.Context, accountID, stockCode, noteDate string) error
+}
+
+// watchPanel is the 观察 screen: the account's watchlist in a 280 px rail and
+// the chosen stock's day-by-day notes beside it. It is a lighter screen than
+// 记录: a watched stock has no rounds, no ledger and no curve, only the reason
+// it is being watched and one note per day. Each input is one modal over the
+// screen — adding a stock, one day's note, the reason — and removing a stock
+// asks in its own, because that takes the notes with it.
+type watchPanel struct {
+	repo     watchRepository
+	accounts *accountStore
+	feed     *quoteFeed
+	// held reports whether a stock still has shares or an open round: the card
+	// says 持仓中 instead of keeping a watched stock out of the list.
+	held     func(code string) bool
+	toaster  *ui.Toaster
+	onChange func()
+	// pageScroll is the keyboard's handle on the rail: PageUp and PageDown.
+	pageScroll layout.PageScroll
+
+	watches  []domain.StockWatch
+	notes    []domain.StockWatchNote
+	selected string
+
+	errorMessage string
+
+	// add is the 添加观察 dialog: the code, the name the quote source filled or
+	// the user typed, and the one sentence saying why.
+	addOpen     bool
+	addCode     string
+	addName     string
+	addReason   string
+	addError    string
+	addAutoName string
+	addNameKey  string
+	addNameDone string
+	addEffect   *ui.EffectState[positionsNameResult, positionsNameRequest]
+	// addQuote fetches the price of the code being added while the dialog is
+	// open: the basket only carries codes some page already shows, so a code just
+	// typed has no quote, and 自加入 needs the price it was added at. The fetch
+	// never blocks the add: no answer by the time 添加 is pressed means the row
+	// goes in without a reference price.
+	addQuote     *ui.EffectState[watchQuoteResult, watchQuoteRequest]
+	addQuoteDone string
+	addQuoteRef  *int64
+
+	// note is the 观察笔记 dialog: the day it shows and that day's text. The
+	// date field appears only for a day without a note, so an existing note is
+	// never silently re-keyed to another day.
+	noteOpen  bool
+	noteDate  string
+	noteText  string
+	noteError string
+	notePick  datepicker.State
+
+	reasonOpen  bool
+	reasonText  string
+	reasonError string
+
+	removeOpen  bool
+	removeCode  string
+	removeCount int
+}
+
+const (
+	// watchNoteDateWidth is the fixed date column of a note row, the same one
+	// the 每日复盘 rows use.
+	watchNoteDateWidth float32 = 88
+)
+
+func newWatchPanel(accounts *accountStore, feed *quoteFeed) *watchPanel {
+	p := &watchPanel{accounts: accounts, feed: feed, notePick: datepicker.NewState()}
+	p.addEffect = ui.NewEffectKeyed(func(ctx context.Context, request positionsNameRequest) (positionsNameResult, error) {
+		result := positionsNameResult{Code: request.Code, Mode: request.Mode}
+		if !p.feed.available() {
+			result.Failed = true
+			return result, nil
+		}
+		name, err := p.feed.name(ctx, request.Code)
+		if err != nil {
+			result.Failed = true
+			return result, nil
+		}
+		result.Name = strings.TrimSpace(name)
+		return result, nil
+	}).Sequential()
+	p.addQuote = ui.NewEffectKeyed(func(ctx context.Context, request watchQuoteRequest) (watchQuoteResult, error) {
+		result := watchQuoteResult{Code: request.Code}
+		if !p.feed.available() {
+			return result, nil
+		}
+		quotes, err := p.feed.fetcher.Quotes(ctx, []string{request.Code})
+		if err != nil {
+			return result, nil
+		}
+		if quote, ok := quotes[request.Code]; ok && quote.LatestPrice > 0 {
+			result.Price, result.OK = quote.LatestPrice, true
+		}
+		return result, nil
+	}).Sequential()
+	return p
+}
+
+// watchQuoteRequest / watchQuoteResult are the one-off price fetch a new watch
+// starts: OK false when the source had no price, which means no reference price
+// is recorded at all.
+type watchQuoteRequest struct{ Code string }
+
+type watchQuoteResult struct {
+	Code  string
+	Price int64
+	OK    bool
+}
+
+// setRepository connects the panel to a workspace and reads the active account.
+func (p *watchPanel) setRepository(repo watchRepository) {
+	p.repo = repo
+	p.CloseOverlays()
+	p.watches, p.notes, p.selected = nil, nil, ""
+	p.Reload()
+}
+
+func (p *watchPanel) active() string {
+	if p.accounts == nil {
+		return ""
+	}
+	return p.accounts.activeID()
+}
+
+// Reload rereads the account's watchlist, keeps the chosen stock when it
+// survived, and loads its notes.
+func (p *watchPanel) Reload() {
+	p.errorMessage = ""
+	if p.repo == nil || p.active() == "" {
+		p.watches, p.notes, p.selected = nil, nil, ""
+		return
+	}
+	items, err := p.repo.StockWatches(context.Background(), p.active())
+	if err != nil {
+		p.errorMessage = "读取观察列表失败：" + err.Error()
+		return
+	}
+	p.watches = items
+	if !p.isWatched(p.selected) {
+		p.selected = ""
+		if len(items) > 0 {
+			p.selected = items[0].StockCode
+		}
+	}
+	p.loadNotes()
+}
+
+// loadNotes reads the chosen stock's notes. The list is small and the screen
+// reads it whole, newest day first; the store orders it.
+func (p *watchPanel) loadNotes() {
+	p.notes = nil
+	if p.repo == nil || p.active() == "" || p.selected == "" {
+		return
+	}
+	notes, err := p.repo.StockWatchNotes(context.Background(), p.active(), p.selected)
+	if err != nil {
+		p.errorMessage = "读取观察笔记失败：" + err.Error()
+		return
+	}
+	p.notes = notes
+}
+
+// View declares the screen: the toolbar, the rail and the chosen stock, then its
+// dialogs.
+func (p *watchPanel) View(c ui.C) {
+	if p.active() == "" || p.repo == nil {
+		emptyAccountPage(c)
+		return
+	}
+	p.ensureAddName(c)
+	p.ensureAddQuote(c)
+	layout.Page(c, p.toolbar, p.body)
+	p.addDialog(c)
+	p.noteDialog(c)
+	p.reasonDialog(c)
+	p.removeDialog(c)
+}
+
+// toolbar is the shared band: the account at the leading edge, the one action
+// that starts a watchlist at the trailing edge.
+func (p *watchPanel) toolbar(c ui.C) {
+	layout.Toolbar(c, func() {
+		if p.accounts.picker(c) {
+			p.CloseOverlays()
+			if p.onChange != nil {
+				p.onChange()
+			} else {
+				p.Reload()
+			}
+			return
+		}
+		ui.Spacer(c)
+		if ui.Button(c, "添加观察").Clicked() {
+			p.openAdd()
+		}
+	})
+}
+
+// body is the two columns: the watchlist rail, a hairline, the chosen stock.
+func (p *watchPanel) body(c ui.C) {
+	if p.errorMessage != "" {
+		layout.ErrorBanner(c, p.errorMessage)
+	}
+	ui.Row(c).Grow(1).Children(func() {
+		p.rail(c)
+		ui.Divider(c)
+		p.detail(c)
+	})
+}
+
+// rail is the 280 px watchlist, newest first.
+func (p *watchPanel) rail(c ui.C) {
+	layout.Rail(c, layout.RailWidth, func(c ui.C) {
+		layout.SectionHeader(c, layout.Inset).Children(func() {
+			typography.Section(c, "观察中")
+			layout.SectionCount(c, strconv.Itoa(len(p.watches))+" 只")
+			ui.Spacer(c)
+		})
+		if len(p.watches) == 0 {
+			emptystate.Notice(c, "还没有观察的股票")
+			return
+		}
+		p.pageScroll.Area(ui.Scroll(c).Grow(1)).Children(func() {
+			ui.Column(c).Gap(4).PadSides(4, 8, 4, 4).Children(func() {
+				for index := range p.watches {
+					p.card(c, &p.watches[index])
+				}
+			})
+		})
+	})
+}
+
+// card is one watched stock: what it is, what it costs now, and how the watch
+// has gone since it joined. Its commands are its context menu, as the 心得 rows
+// and the 记录 tables do; the card itself only chooses the stock.
+func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
+	theme := c.Theme()
+	selected := watch.StockCode == p.selected
+	quote, hasQuote := p.feed.quote(watch.StockCode)
+	knownQuote := hasQuote && quote.LatestPrice > 0
+
+	name := watch.StockName
+	if strings.TrimSpace(name) == "" {
+		name = watch.StockCode
+	}
+	priceText, changeText, selfText := "—", "—", "—"
+	var changeValue int64
+	if knownQuote {
+		priceText = domain.MilliToYuan(quote.LatestPrice)
+		changeValue = quote.LatestPrice - quote.PrevClose
+		if percent := domain.QuoteChangePercent(quote.LatestPrice, quote.PrevClose); percent != nil {
+			changeText = positionsSignedPercent(percent)
+		}
+		if watch.RefPriceMilli != nil && *watch.RefPriceMilli > 0 {
+			held := float64(quote.LatestPrice-*watch.RefPriceMilli) / float64(*watch.RefPriceMilli) * 100
+			selfText = positionsSignedPercent(&held)
+		}
+	}
+
+	card := ui.Column(c.Key(watch.StockCode)).FillWidth().
+		Pad(layout.BlockGap).Gap(4).
+		Radius(theme.Metrics.RadiusControl).
+		HitWith(ui.ID(c), name+" "+watch.StockCode, gfx.HitOptions{
+			Cursor: gfx.PointerCursorHand, Selected: selected,
+		}).
+		Hover(ui.Look{}.Background(state.Hover(*theme))).
+		Focus(ui.Look{}.Ring(2, theme.Ring))
+	if selected {
+		card = card.Background(state.Selected(*theme))
+	}
+	// MutedForeground on the selected wash is 4.24:1, so the card's own small
+	// text lifts to the foreground while the row is chosen.
+	label := theme.MutedForeground
+	if selected {
+		label = theme.Foreground
+	}
+	card.Children(func() {
+		ui.Row(c).FillWidth().Gap(6).Items(ui.Center).Children(func() {
+			typography.BodyStrong(c, name).Grow(1).Ellipsis()
+			if p.held != nil && p.held(watch.StockCode) {
+				typography.Caption(c, "持仓中").Color(label)
+			}
+			typography.Caption(c, watch.StockCode).Mono().Color(label)
+		})
+		ui.Row(c).FillWidth().Gap(layout.Gap).Items(ui.Baseline).Children(func() {
+			ui.Text(c, "现价").FontSize(typography.SizeCaption).Color(label)
+			ui.Text(c, priceText).FontSize(typography.SizeBody).Mono()
+			ui.Text(c, changeText).FontSize(typography.SizeCaption).
+				Mono().Color(pnlColor(*theme, changeValue))
+			ui.Spacer(c)
+			ui.Text(c, "自加入").FontSize(typography.SizeCaption).Color(label)
+			self := ui.Text(c, selfText).FontSize(typography.SizeBody).Mono()
+			if watch.RefPriceMilli != nil && knownQuote {
+				self.Color(pnlColor(*theme, quote.LatestPrice-*watch.RefPriceMilli))
+			}
+		})
+		ui.Row(c).FillWidth().Gap(6).Items(ui.Center).Children(func() {
+			typography.Caption(c, watchAge(watch.AddedAt)).Color(label).Grow(1).Ellipsis()
+			last := "还没有笔记"
+			if watch.LastNoteDate != "" {
+				last = "最近笔记 " + watchShortDate(watch.LastNoteDate)
+			}
+			typography.Caption(c, last).Color(label)
+		})
+	})
+	ui.ContextMenu(c, card, func(items *ui.MenuItems) {
+		if items.Item("写今日").Clicked() {
+			p.openToday()
+		}
+		if items.Item("复制股票代码").Clicked() {
+			p.copyCode(watch.StockCode)
+		}
+		items.Separator()
+		if items.Item("移除观察").Destructive().Clicked() {
+			p.askRemove(watch)
+		}
+	})
+	if card.Clicked() {
+		p.selectWatch(watch.StockCode)
+	}
+}
+
+// selectWatch chooses a stock and shows its notes. A dialog belongs to the stock
+// it was opened for, so choosing another one closes it rather than letting a
+// note land on the wrong stock.
+func (p *watchPanel) selectWatch(code string) {
+	if code == p.selected {
+		return
+	}
+	p.CloseOverlays()
+	p.selected = code
+	p.loadNotes()
+}
+
+// detail is the right column: the chosen stock's header, the reason it is being
+// watched, then its notes.
+func (p *watchPanel) detail(c ui.C) {
+	watch := p.selectedWatch()
+	ui.Column(c).Grow(1).FillHeight().MinWidth(0).Children(func() {
+		if watch == nil {
+			emptystate.Page(c, &icons.ChartCandlestick, "还没有观察的股票",
+				"在持仓、已清仓或明细里右键一只股票，也可以在这里添加。", func() {
+					if ui.Button(c, "添加观察").Clicked() {
+						p.openAdd()
+					}
+				})
+			return
+		}
+		p.header(c, watch)
+		p.facts(c, watch)
+		ui.Divider(c)
+		p.notesSection(c, watch)
+	})
+}
+
+// header is the 44 px band: the stock, and what it costs today.
+func (p *watchPanel) header(c ui.C, watch *domain.StockWatch) {
+	theme := c.Theme()
+	quote, hasQuote := p.feed.quote(watch.StockCode)
+	knownQuote := hasQuote && quote.LatestPrice > 0
+	name := watch.StockName
+	if strings.TrimSpace(name) == "" {
+		name = watch.StockCode
+	}
+	priceText, changeText := "—", "—"
+	var changeValue int64
+	if knownQuote {
+		priceText = domain.MilliToYuan(quote.LatestPrice)
+		changeValue = quote.LatestPrice - quote.PrevClose
+		if percent := domain.QuoteChangePercent(quote.LatestPrice, quote.PrevClose); percent != nil {
+			changeText = positionsSignedPercent(percent)
+		}
+	}
+	layout.SectionHeader(c, layout.Inset).Children(func() {
+		typography.Section(c, name)
+		copyableCode(c, watch.StockCode, p.toaster)
+		ui.Spacer(c)
+		ui.Text(c, priceText).FontSize(typography.SizeBody).Mono()
+		ui.Text(c, changeText).FontSize(typography.SizeBody).Mono().
+			Color(pnlColor(*theme, changeValue))
+	})
+}
+
+// facts is the quiet line under the header: how long the stock has been watched,
+// how far it has moved since it joined, and the one sentence saying why.
+func (p *watchPanel) facts(c ui.C, watch *domain.StockWatch) {
+	theme := c.Theme()
+	quote, hasQuote := p.feed.quote(watch.StockCode)
+	selfText := "—"
+	var selfValue int64
+	if hasQuote && quote.LatestPrice > 0 && watch.RefPriceMilli != nil && *watch.RefPriceMilli > 0 {
+		selfValue = quote.LatestPrice - *watch.RefPriceMilli
+		percent := float64(selfValue) / float64(*watch.RefPriceMilli) * 100
+		selfText = positionsSignedPercent(&percent)
+	}
+	ui.Column(c).FillWidth().PadX(layout.Inset).PadBottom(layout.BlockGap).Gap(4).Children(func() {
+		ui.Row(c).FillWidth().Gap(layout.Gap).Items(ui.Center).Children(func() {
+			typography.Caption(c, watchAge(watch.AddedAt)).Muted()
+			typography.Caption(c, "自加入").Muted()
+			ui.Text(c, selfText).FontSize(typography.SizeCaption).Mono().
+				Color(pnlColor(*theme, selfValue))
+			ui.Spacer(c)
+			if ui.Button(c, "编辑理由").Small().Secondary().Clicked() {
+				p.openReason()
+			}
+		})
+		reason := strings.TrimSpace(watch.Reason)
+		if reason == "" {
+			reason = "还没写关注理由"
+			typography.Body(c, reason).Muted().Ellipsis()
+			return
+		}
+		typography.Body(c, reason).Ellipsis()
+	})
+}
+
+// notesSection is the day-by-day journal: 写今日 at the section head, then one
+// row per day, newest first, each opening that day's note.
+func (p *watchPanel) notesSection(c ui.C, watch *domain.StockWatch) {
+	theme := c.Theme()
+	ui.Scroll(c).Grow(1).Children(func() {
+		stockSection(c, "观察笔记", layout.Inset, func() {
+			if ui.Button(c, "写今日").Small().Secondary().Clicked() {
+				p.openToday()
+			}
+		}, func() {
+			ui.Column(c).FillWidth().PadX(layout.Inset).Children(func() {
+				if len(p.notes) == 0 {
+					row := ui.Row(c.Key("notes-empty")).FillWidth().Height(layout.RowHeight).
+						Gap(layout.Gap).Items(ui.Center).
+						HitWith(ui.ID(c), "写今天的观察笔记", gfx.HitOptions{Cursor: gfx.PointerCursorHand}).
+						Hover(ui.Look{}.Background(theme.Hover)).
+						Focus(ui.Look{}.Ring(2, theme.Ring)).
+						Radius(theme.Metrics.RadiusControl)
+					row.Children(func() {
+						typography.Body(c, "还没有观察笔记，点「写今日」记下你在等什么。").Muted()
+					})
+					if row.Clicked() {
+						p.openToday()
+					}
+					return
+				}
+				for _, note := range p.notes {
+					note := note
+					row := ui.Row(c.Key(note.NoteDate)).FillWidth().Height(layout.RowHeight).
+						Gap(layout.Gap).Items(ui.Center).
+						HitWith(ui.ID(c), "编辑 "+note.NoteDate+" 的观察笔记",
+							gfx.HitOptions{Cursor: gfx.PointerCursorHand}).
+						Hover(ui.Look{}.Background(theme.Hover)).
+						Focus(ui.Look{}.Ring(2, theme.Ring)).
+						Radius(theme.Metrics.RadiusControl)
+					row.Children(func() {
+						ui.Text(c, note.NoteDate).FontSize(typography.SizeBody).Mono().
+							Width(watchNoteDateWidth)
+						ui.Text(c, note.Text).FontSize(typography.SizeBody).Grow(1).Ellipsis()
+					})
+					if row.Clicked() {
+						p.openNote(note.NoteDate)
+					}
+				}
+			})
+		})
+	})
+}
+
+// ------------------------------------------------------------------ 写入
+
+// openAdd starts a new watched stock. One dialog at a time: a second would stack
+// over the first and take the same keys.
+func (p *watchPanel) openAdd() {
+	p.CloseOverlays()
+	p.addOpen, p.addCode, p.addName, p.addReason, p.addError = true, "", "", "", ""
+	p.addAutoName, p.addNameKey, p.addNameDone = "", "", ""
+	p.addQuoteDone, p.addQuoteRef = "", nil
+}
+
+// openToday opens today's note, or creates it.
+func (p *watchPanel) openToday() {
+	if p.selected == "" {
+		return
+	}
+	p.openNote(domain.Today())
+}
+
+// openNote shows the note of one day: the dialog is that day's editor, so an
+// empty day starts empty and a written one starts with its text.
+func (p *watchPanel) openNote(date string) {
+	if p.selected == "" {
+		return
+	}
+	p.CloseOverlays()
+	p.noteOpen = true
+	p.noteError = ""
+	p.noteDate = date
+	p.noteText = ""
+	if note := p.noteOn(date); note != nil {
+		p.noteText = note.Text
+	}
+}
+
+func (p *watchPanel) openReason() {
+	watch := p.selectedWatch()
+	if watch == nil {
+		return
+	}
+	p.CloseOverlays()
+	p.reasonOpen = true
+	p.reasonError = ""
+	p.reasonText = watch.Reason
+}
+
+// askRemove asks before the notes go with the stock.
+func (p *watchPanel) askRemove(watch *domain.StockWatch) {
+	p.removeOpen = true
+	p.removeCode = watch.StockCode
+	p.removeCount = watch.NoteCount
+}
+
+// saveNote writes the drawer's day; an empty text clears it, the way 每日复盘
+// clears a day.
+func (p *watchPanel) saveNote() {
+	if p.repo == nil {
+		return
+	}
+	text := strings.TrimSpace(p.noteText)
+	if text != "" && len([]rune(text)) > domain.StockWatchNoteMaxChars {
+		p.noteError = "观察笔记最多 " + strconv.Itoa(domain.StockWatchNoteMaxChars) + " 个字"
+		return
+	}
+	if _, err := p.repo.SaveStockWatchNote(context.Background(), p.active(), p.selected, p.noteDate, text); err != nil {
+		p.noteError = err.Error()
+		return
+	}
+	p.noteOpen, p.noteError = false, ""
+	p.reloadAfterWrite()
+}
+
+// deleteNote removes the day the drawer shows.
+func (p *watchPanel) deleteNote() {
+	if p.repo == nil {
+		return
+	}
+	if err := p.repo.DeleteStockWatchNote(context.Background(), p.active(), p.selected, p.noteDate); err != nil {
+		p.noteError = err.Error()
+		return
+	}
+	p.noteOpen, p.noteError = false, ""
+	p.reloadAfterWrite()
+}
+
+// submitAdd puts the stock on the list with the price it trades at today, then
+// selects it and opens today's note: the point of adding it was to watch it.
+func (p *watchPanel) submitAdd() {
+	if p.repo == nil {
+		return
+	}
+	code := strings.TrimSpace(p.addCode)
+	name := strings.TrimSpace(p.addName)
+	reason := strings.TrimSpace(p.addReason)
+	if len([]rune(reason)) > domain.StockWatchReasonMaxChars {
+		p.addError = "关注理由最多 " + strconv.Itoa(domain.StockWatchReasonMaxChars) + " 个字"
+		return
+	}
+	refPrice := p.addQuoteRef
+	if refPrice == nil {
+		if quote, ok := p.feed.quote(code); ok && quote.LatestPrice > 0 {
+			price := quote.LatestPrice
+			refPrice = &price
+		}
+	}
+	p.writeAdd(code, name, reason, refPrice)
+}
+
+// writeAdd is the add itself, once the reference price is known or known to be
+// unavailable.
+func (p *watchPanel) writeAdd(code, name, reason string, refPrice *int64) {
+	if _, err := p.repo.AddStockWatch(context.Background(), p.active(), code, name, reason, refPrice); err != nil {
+		p.addError = err.Error()
+		return
+	}
+	p.addOpen, p.addError = false, ""
+	p.selected = code
+	p.reloadAfterWrite()
+	p.openToday()
+	p.notify("已加入观察 "+strings.TrimSpace(name+" "+code), ui.ToastSuccess)
+}
+
+// submitReason saves the watched stock's one sentence.
+func (p *watchPanel) submitReason() {
+	if p.repo == nil || p.selected == "" {
+		return
+	}
+	reason := strings.TrimSpace(p.reasonText)
+	if len([]rune(reason)) > domain.StockWatchReasonMaxChars {
+		p.reasonError = "关注理由最多 " + strconv.Itoa(domain.StockWatchReasonMaxChars) + " 个字"
+		return
+	}
+	if err := p.repo.UpdateStockWatchReason(context.Background(), p.active(), p.selected, reason); err != nil {
+		p.reasonError = err.Error()
+		return
+	}
+	p.reasonOpen, p.reasonError = false, ""
+	p.reloadAfterWrite()
+}
+
+// confirmRemove drops the stock and its notes, then chooses the stock that took
+// its place so the screen never sits on a stock it no longer shows.
+func (p *watchPanel) confirmRemove() {
+	if p.repo == nil || p.removeCode == "" {
+		return
+	}
+	code := p.removeCode
+	if err := p.repo.RemoveStockWatch(context.Background(), p.active(), code); err != nil {
+		p.removeOpen = false
+		p.notify("移除观察失败："+err.Error(), ui.ToastError)
+		return
+	}
+	p.removeOpen, p.removeCode = false, ""
+	p.reloadAfterWrite()
+	p.notify("已移除观察 "+code, ui.ToastSuccess)
+}
+
+// reloadAfterWrite rereads the list and the notes, and asks the section to
+// refresh the quote basket: a watched code joins it.
+func (p *watchPanel) reloadAfterWrite() {
+	p.Reload()
+	if p.onChange != nil {
+		p.onChange()
+	}
+}
+
+// addFromElsewhere puts a stock on the list from the 持仓 / 已清仓 / 明细 menus.
+// The panel reports whether it was already there; the caller turns that into the
+// menu's disabled item, not into an error after the press.
+func (p *watchPanel) addFromElsewhere(code, name string) {
+	if p.repo == nil || p.active() == "" || p.isWatched(code) {
+		return
+	}
+	var refPrice *int64
+	if quote, ok := p.feed.quote(code); ok && quote.LatestPrice > 0 {
+		price := quote.LatestPrice
+		refPrice = &price
+	}
+	if _, err := p.repo.AddStockWatch(context.Background(), p.active(), code, name, "", refPrice); err != nil {
+		p.notify("加入观察失败："+err.Error(), ui.ToastError)
+		return
+	}
+	p.reloadAfterWrite()
+	p.notify("已加入观察 "+strings.TrimSpace(name+" "+code), ui.ToastSuccess)
+}
+
+// watchMenu is the 加入观察 command the 持仓, 已清仓 and 明细 rows carry in their
+// context menus. A watched stock says so and does nothing: the menu answers the
+// state, it does not fail on the press.
+func watchMenu(c ui.C, target ui.Box, code, name string, watched func(string) bool, add func(string, string)) {
+	if watched == nil || add == nil {
+		return
+	}
+	ui.ContextMenu(c, target, func(items *ui.MenuItems) {
+		on := watched(code)
+		label := "加入观察"
+		if on {
+			label = "已在观察"
+		}
+		item := items.Item(label).Disabled(on)
+		if item.Clicked() && !on {
+			add(code, name)
+		}
+	})
+}
+
+// isWatched reports whether a code is already on the list.
+func (p *watchPanel) isWatched(code string) bool {
+	for _, watch := range p.watches {
+		if watch.StockCode == code {
+			return true
+		}
+	}
+	return false
+}
+
+// selectedWatch is the chosen stock, or nil when the list is empty.
+func (p *watchPanel) selectedWatch() *domain.StockWatch {
+	for index := range p.watches {
+		if p.watches[index].StockCode == p.selected {
+			return &p.watches[index]
+		}
+	}
+	return nil
+}
+
+// noteOn is one day's note, or nil when that day was never written.
+func (p *watchPanel) noteOn(date string) *domain.StockWatchNote {
+	for index := range p.notes {
+		if p.notes[index].NoteDate == date {
+			return &p.notes[index]
+		}
+	}
+	return nil
+}
+
+// quoteCodes is the watchlist's codes: they join the section's basket so the
+// cards show a price.
+func (p *watchPanel) quoteCodes() []string {
+	codes := make([]string, 0, len(p.watches))
+	for _, watch := range p.watches {
+		codes = append(codes, watch.StockCode)
+	}
+	return codes
+}
+
+// CloseOverlays closes the screen's dialogs.
+func (p *watchPanel) CloseOverlays() {
+	p.addOpen, p.noteOpen, p.reasonOpen, p.removeOpen = false, false, false, false
+	p.addQuoteDone, p.addQuoteRef = "", nil
+	p.notePick.Open = false
+}
+
+func (p *watchPanel) notify(message string, kind ui.ToastKind) {
+	if p.toaster != nil {
+		p.toaster.Show(message, "", kind)
+	}
+}
+
+// copyCode puts a stock's code on the clipboard, as the pages' copyable codes
+// do.
+func (p *watchPanel) copyCode(code string) {
+	if err := ui.SetClipboardText(code); err != nil {
+		p.notify("复制股票代码失败："+err.Error(), ui.ToastError)
+		return
+	}
+	p.notify("已复制股票代码 "+code, ui.ToastSuccess)
+}
+
+// ------------------------------------------------------------------ 弹窗
+
+// addDialog is 添加观察: the code, the name the quote source resolves, and the
+// reason. It stays open on an error so the typed sentence is not lost.
+func (p *watchPanel) addDialog(c ui.C) {
+	if !p.addOpen {
+		return
+	}
+	ui.Modal(c, &p.addOpen, "添加观察", ui.ModalSpec{
+		Width: 420, Description: "放进观察的股票不用先买；代码会自动取名称。",
+	}, func() {
+		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
+			ui.Row(c).Gap(layout.BlockGap).Children(func() {
+				positionsFormColumn(c, "股票名称", func() {
+					ui.TextField(c, &p.addName, "股票名称", "取不到名称时自己填").Grow(1)
+				})
+				positionsFormColumn(c, "股票代码", func() {
+					ui.TextField(c, &p.addCode, "股票代码", "例如 600519").Grow(1)
+				})
+			})
+			positionsFormColumn(c, "关注理由", func() {
+				ui.TextArea(c, &p.addReason, "关注理由", "为什么盯它，可留空").Height(120)
+			})
+			if p.addError != "" {
+				typography.Caption(c, p.addError).Color(c.Theme().Danger)
+			}
+		})
+	}, func() {
+		if ui.Button(c, "取消").Outline().Clicked() {
+			p.addOpen = false
+		}
+		if ui.Button(c, "添加").Clicked() {
+			p.submitAdd()
+		}
+	})
+}
+
+// noteDialog is one day's note. It is the only input the screen needs often, so
+// it is the same dialog for writing, rewriting and clearing a day.
+func (p *watchPanel) noteDialog(c ui.C) {
+	if !p.noteOpen {
+		return
+	}
+	watch := p.selectedWatch()
+	title := "观察笔记"
+	if watch != nil {
+		name := watch.StockName
+		if strings.TrimSpace(name) == "" {
+			name = watch.StockCode
+		}
+		title = "观察笔记 · " + name
+	}
+	ui.Modal(c, &p.noteOpen, title, ui.ModalSpec{
+		Width: 560, Description: "一天一条，写下你在等的信号。",
+	}, func() {
+		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
+			if watch != nil && p.noteOn(p.noteDate) == nil {
+				datepicker.Picker(c, &p.notePick, datepicker.Spec{
+					Label: "日期", Start: p.noteDate, Grain: datepicker.ByDay,
+					Fill: true, CloseOnPick: true, MaxDate: domain.Today(),
+					MinDate:  watchAddedDate(watch.AddedAt),
+					Viewport: c.Bounds(),
+					OnRange: func(start, _ string) {
+						p.noteDate = start
+						p.noteText = ""
+						if note := p.noteOn(start); note != nil {
+							p.noteText = note.Text
+						}
+					},
+				})
+			} else if watch != nil {
+				ui.Text(c, p.noteDate).FontSize(typography.SizeBody).Mono()
+			}
+			ui.TextArea(c, &p.noteText, "观察笔记", "今天看到了什么，在等什么").Height(220)
+			if p.noteError != "" {
+				typography.Caption(c, p.noteError).Color(c.Theme().Danger)
+			}
+		})
+	}, func() {
+		if watch != nil && p.noteOn(p.noteDate) != nil {
+			if ui.Button(c, "删除").Destructive().Clicked() {
+				p.deleteNote()
+			}
+		}
+		if ui.Button(c, "关闭").Outline().Clicked() {
+			p.noteOpen = false
+			p.notePick.Open = false
+		}
+		if ui.Button(c, "保存").Clicked() {
+			p.saveNote()
+		}
+	})
+}
+
+// reasonDialog edits the one sentence that says why the stock is watched.
+func (p *watchPanel) reasonDialog(c ui.C) {
+	if !p.reasonOpen {
+		return
+	}
+	ui.Modal(c, &p.reasonOpen, "编辑关注理由", ui.ModalSpec{
+		Width: 420, Description: "一句话说明为什么盯它，可留空。",
+	}, func() {
+		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
+			ui.TextArea(c, &p.reasonText, "关注理由", "等回踩、等年报、等突破……").Height(120)
+			if p.reasonError != "" {
+				typography.Caption(c, p.reasonError).Color(c.Theme().Danger)
+			}
+		})
+	}, func() {
+		if ui.Button(c, "取消").Outline().Clicked() {
+			p.reasonOpen = false
+		}
+		if ui.Button(c, "保存").Clicked() {
+			p.submitReason()
+		}
+	})
+}
+
+// removeDialog is the one modal of the screen: removing a watched stock takes
+// its notes with it, which the person should hear before, not after.
+func (p *watchPanel) removeDialog(c ui.C) {
+	if !p.removeOpen {
+		return
+	}
+	sentence := "这只股票不在观察列表里了。"
+	if p.removeCount > 0 {
+		sentence = "它的 " + strconv.Itoa(p.removeCount) + " 条观察笔记也会一起删除。"
+	}
+	ui.Modal(c, &p.removeOpen, "移除观察？", ui.ModalSpec{
+		Width: 420, Description: sentence,
+	}, func() {
+		watch := p.selectedWatch()
+		if watch != nil && watch.StockCode == p.removeCode {
+			typography.Caption(c, strings.TrimSpace(watch.StockName+" "+watch.StockCode)).Mono()
+			return
+		}
+		typography.Caption(c, p.removeCode).Mono()
+	}, func() {
+		if ui.Button(c, "取消").Outline().Clicked() {
+			p.removeOpen = false
+		}
+		if ui.Button(c, "移除").Destructive().Clicked() {
+			p.confirmRemove()
+		}
+	})
+}
+
+// ensureAddQuote asks the quote source for the price of the code typed into the
+// add dialog, once per code, while the person is still filling the rest in. The
+// answer is kept for the add; a source that fails or has no price leaves the row
+// without a reference price.
+func (p *watchPanel) ensureAddQuote(c ui.C) {
+	if !p.addOpen {
+		return
+	}
+	code := strings.TrimSpace(p.addCode)
+	if !domain.IsValidStockCode(code) || p.addQuoteDone == code {
+		return
+	}
+	ui.Effect(c, p.addQuote, watchQuoteRequest{Code: code})
+	result, _, ok := p.addQuote.Take()
+	if !ok {
+		return
+	}
+	p.addQuoteDone, p.addQuoteRef = code, nil
+	if result.OK && result.Code == code {
+		price := result.Price
+		p.addQuoteRef = &price
+	}
+}
+
+// ensureAddName fills the name of a code just typed, once per code, and never
+// over a name the person wrote themselves.
+func (p *watchPanel) ensureAddName(c ui.C) {
+	if !p.addOpen {
+		return
+	}
+	code := strings.TrimSpace(p.addCode)
+	if !domain.IsValidStockCode(code) {
+		return
+	}
+	if p.addNameKey != code {
+		p.addNameKey, p.addNameDone = code, ""
+	}
+	if p.addNameDone == p.addNameKey {
+		return
+	}
+	ui.Effect(c, p.addEffect, positionsNameRequest{Key: "watch|" + code, Code: code, Mode: "watch"})
+	result, _, ok := p.addEffect.Take()
+	if !ok {
+		return
+	}
+	p.addNameDone = p.addNameKey
+	if result.Failed || result.Name == "" {
+		return
+	}
+	if !p.addOpen || strings.TrimSpace(p.addCode) != result.Code {
+		return
+	}
+	if p.addName == "" || p.addName == p.addAutoName {
+		p.addName = result.Name
+		p.addAutoName = result.Name
+	}
+}
+
+// watchShortDate writes a stored day as the month and day the cards show.
+func watchShortDate(date string) string {
+	if len(date) == len(domain.DiaryDateLayout) {
+		return date[5:]
+	}
+	return date
+}
+
+// watchAddedDate is the local day a stock joined the list.
+func watchAddedDate(addedAt int64) string {
+	if addedAt <= 0 {
+		return ""
+	}
+	return time.Unix(addedAt, 0).Format(domain.DiaryDateLayout)
+}
+
+// watchAge names how long a stock has been on the list in whole local days: the
+// day it joined reads 今天加入, and every later day counts once.
+func watchAge(addedAt int64) string {
+	added, ok := domain.ParseDiaryDate(watchAddedDate(addedAt))
+	if !ok {
+		return "今天加入"
+	}
+	today, ok := domain.ParseDiaryDate(domain.Today())
+	if !ok {
+		return "今天加入"
+	}
+	days := int(today.Sub(added).Hours() / 24)
+	if days <= 0 {
+		return "今天加入"
+	}
+	return "加入 " + strconv.Itoa(days) + " 天"
+}

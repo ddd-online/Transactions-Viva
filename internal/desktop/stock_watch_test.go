@@ -1,0 +1,114 @@
+package desktop
+
+import (
+	"context"
+	"testing"
+
+	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
+
+	"transactions/internal/domain"
+	"transactions/internal/repository"
+)
+
+// rightClickControl presses the secondary button in the middle of the control
+// with this name, which opens its context menu. A card's accessible name is not
+// the text painted inside it, so the menu target is found by control, not text.
+func rightClickControl(t *testing.T, driver *app.Driver, name string) {
+	t.Helper()
+	for _, hit := range driver.Snapshot().Hits {
+		if hit.Label != name || hit.IsLabel {
+			continue
+		}
+		bounds := hit.Bounds
+		if err := driver.ClickButton(bounds.X+bounds.Width/2, bounds.Y+bounds.Height/2,
+			gfx.PointerButtonSecondary); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	t.Fatalf("no control named %q on screen", name)
+}
+
+// seedStockRound opens and closes one round of a stock, so the account has both
+// a position and a closed record to right-click.
+func seedStockRound(t *testing.T, model *Model, code, name string) {
+	t.Helper()
+	ctx := context.Background()
+	account := model.stock.ActiveAccount()
+	if account == "" {
+		t.Fatal("no active stock account")
+	}
+	if err := model.workspace.AddStockPrincipal(ctx, account, 100_000, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := model.workspace.CreateStockOrder(ctx, repository.StockOrderRequest{
+		AccountID: account, StockCode: code, StockName: name, TradeType: domain.TradeOpen,
+		Fills: []repository.StockFill{{PriceMilli: 5_000, Lots: 1}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	model.stock.Reload()
+}
+
+// TestStockCardAddsToWatch: the 持仓 card's context menu puts the stock on the
+// 观察 list, and the 观察 page then says the watched stock is held.
+func TestStockCardAddsToWatch(t *testing.T) {
+	driver, model := open(t)
+	seedStockRound(t, model, "600000", "浦发银行")
+	click(t, driver, "股票")
+	click(t, driver, "持仓")
+	if !shows(driver, "浦发银行") {
+		t.Fatal("the position card did not paint")
+	}
+	rightClickControl(t, driver, "浦发银行 600000")
+	if !hasControl(driver, "加入观察") {
+		t.Fatal("the card menu has no 加入观察")
+	}
+	clickLast(t, driver, "加入观察")
+	if !shows(driver, "已加入观察 浦发银行 600000") {
+		t.Fatal("adding from the card said nothing")
+	}
+	click(t, driver, "观察")
+	if !shows(driver, "观察中") || !shows(driver, "浦发银行") {
+		t.Fatal("the watch page does not list the stock added from 持仓")
+	}
+	if !shows(driver, "持仓中") {
+		t.Fatal("a watched position does not say 持仓中 on its card")
+	}
+}
+
+// TestWatchPageAddsNotesAndRemoves: the screen's own add dialog, its note dialog
+// and the removing modal, end to end through the shell.
+func TestWatchPageAddsNotesAndRemoves(t *testing.T) {
+	driver, _ := open(t)
+	click(t, driver, "股票")
+	click(t, driver, "观察")
+	if !shows(driver, "还没有观察的股票") {
+		t.Fatal("the empty watch page did not paint")
+	}
+	click(t, driver, "添加观察")
+	clickLast(t, driver, "股票代码")
+	driver.Type("600519")
+	clickLast(t, driver, "股票名称")
+	driver.Type("贵州茅台")
+	clickLast(t, driver, "添加")
+	if !shows(driver, "观察笔记 · 贵州茅台") {
+		t.Fatal("adding a stock did not open today's note")
+	}
+	clickLast(t, driver, "观察笔记")
+	driver.Type("缩量回踩，等站回十日线")
+	clickLast(t, driver, "保存")
+	if !shows(driver, "缩量回踩，等站回十日线") {
+		t.Fatal("the note did not reach the list")
+	}
+	rightClickControl(t, driver, "贵州茅台 600519")
+	if !hasControl(driver, "移除观察") {
+		t.Fatal("the card menu has no 移除观察")
+	}
+	clickLast(t, driver, "移除观察")
+	clickLast(t, driver, "移除")
+	if !shows(driver, "还没有观察的股票") {
+		t.Fatal("removing the last watched stock did not empty the screen")
+	}
+}

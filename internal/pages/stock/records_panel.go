@@ -72,6 +72,10 @@ type recordsPanel struct {
 	// a closed round (normally selecting the 心得 tab and calling
 	// lessonsPanel.OpenForRound). A nil callback hides the button.
 	openRound func(code, roundID string)
+	// watched / addWatch are the 加入观察 command of the closed-stock cards; the
+	// section wires them to the 观察 panel, which owns the list.
+	watched  func(code string) bool
+	addWatch func(code string, name string)
 
 	histories   []domain.StockHistoryItem
 	historyView []int
@@ -543,6 +547,7 @@ func (p *recordsPanel) historyRow(row ui.ListRow) {
 	if active {
 		row.Element.Background(state.Selected(*theme))
 	}
+	watchMenu(row.C, row.Element, history.StockCode, history.StockName, p.watched, p.addWatch)
 	ui.Column(row.C).Grow(1).Gap(2).Children(func() {
 		ui.Row(row.C).FillWidth().Gap(6).Items(ui.Center).Children(func() {
 			typography.BodyStrong(row.C, name).Grow(1).Ellipsis()

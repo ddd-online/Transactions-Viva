@@ -91,6 +91,10 @@ type statisticsPanel struct {
 	// The section wires the jump: a stock name in the detail table opens its
 	// round on the 记录 pane.
 	onOpenRound func(code, roundID string)
+	// watched / addWatch are the 加入观察 command of the detail rows; the section
+	// wires them to the 观察 panel, which owns the list.
+	watched  func(code string) bool
+	addWatch func(code string, name string)
 
 	view statisticsView
 
@@ -814,6 +818,7 @@ func (p *statisticsPanel) detailRow(c ui.C, point domain.StockStatisticsPoint, t
 	theme := c.Theme()
 	row := ui.Row(c.KeyInt(point.Sequence)).Height(layout.RowHeight).
 		Width(tableWidth).PadX(detailPadX).Gap(detailGap).Items(ui.Center)
+	watchMenu(c, row, point.StockCode, point.StockName, p.watched, p.addWatch)
 	row.Children(func() {
 		detailDate(c, point.OpenedAt, widths[detailOpened])
 		detailDate(c, point.ClosedAt, widths[detailClosed])

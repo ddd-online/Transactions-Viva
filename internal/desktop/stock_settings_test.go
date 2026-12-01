@@ -4,8 +4,8 @@ import "testing"
 
 func TestStockSettingsMovedIntoTheSettingsPage(t *testing.T) {
 	driver, model := open(t)
-	if got := model.stock.Tabs(); len(got) != 4 {
-		t.Fatalf("stock tabs = %v, want four", got)
+	if got := model.stock.Tabs(); len(got) != 5 {
+		t.Fatalf("stock tabs = %v, want five", got)
 	}
 	click(t, driver, "设置")
 	click(t, driver, "股票设置")

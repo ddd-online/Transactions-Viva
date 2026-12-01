@@ -60,6 +60,10 @@ type positionsPanel struct {
 	// account switch. toaster is the section's toast stack.
 	onChange func()
 	toaster  *ui.Toaster
+	// watched / addWatch are the 加入观察 command of the card menu; the section
+	// wires them to the 观察 panel, which owns the list.
+	watched  func(code string) bool
+	addWatch func(code string, name string)
 
 	positions    []domain.StockPosition
 	tradesByCode map[string][]domain.StockTrade
@@ -465,9 +469,22 @@ func (p *positionsPanel) positionCard(c ui.C, position *domain.StockPosition) {
 			}
 		})
 	})
+	watchMenu(c, card, position.StockCode, position.StockName, p.watched, p.addWatch)
 	if card.Clicked() {
 		p.selectPosition(position.StockCode)
 	}
+}
+
+// holds reports whether a stock still has shares or an open round. The 观察
+// cards read it to say 持仓中.
+func (p *positionsPanel) holds(code string) bool {
+	for _, position := range p.positions {
+		if position.StockCode != code {
+			continue
+		}
+		return position.Quantity > 0 || len(domain.CurrentRoundTrades(p.tradesByCode[code])) > 0
+	}
+	return false
 }
 
 func (p *positionsPanel) selectPosition(code string) {

@@ -1,0 +1,428 @@
+package stock
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/ui"
+
+	"transactions/internal/components/layout"
+	"transactions/internal/domain"
+	"transactions/internal/pages/pagetest"
+)
+
+// watchTestRepo answers the 观察 page's seven methods over memory: the list, the
+// notes keyed by the stock, and the writes.
+type watchTestRepo struct {
+	watches []domain.StockWatch
+	notes   map[string][]domain.StockWatchNote
+	failOn  string
+}
+
+func newWatchTestRepo() *watchTestRepo {
+	return &watchTestRepo{notes: map[string][]domain.StockWatchNote{}}
+}
+
+// seed puts a watched stock on the list without going through the page.
+func (r *watchTestRepo) seed(code, name, reason string, addedAt int64, refPrice *int64) {
+	r.watches = append(r.watches, domain.StockWatch{
+		ID: "w-" + code, AccountID: "acc", StockCode: code, StockName: name,
+		Reason: reason, RefPriceMilli: refPrice, AddedAt: addedAt,
+	})
+}
+
+func (r *watchTestRepo) StockWatches(context.Context, string) ([]domain.StockWatch, error) {
+	if r.failOn == "list" {
+		return nil, errors.New("读取失败")
+	}
+	out := make([]domain.StockWatch, len(r.watches))
+	copy(out, r.watches)
+	sort.SliceStable(out, func(i, j int) bool { return out[i].AddedAt > out[j].AddedAt })
+	for index := range out {
+		notes := r.notes[out[index].StockCode]
+		out[index].NoteCount = len(notes)
+		out[index].LastNoteDate = ""
+		for _, note := range notes {
+			if note.NoteDate > out[index].LastNoteDate {
+				out[index].LastNoteDate = note.NoteDate
+			}
+		}
+	}
+	return out, nil
+}
+
+func (r *watchTestRepo) StockWatchNotes(_ context.Context, _ string, code string) ([]domain.StockWatchNote, error) {
+	notes := append([]domain.StockWatchNote(nil), r.notes[code]...)
+	sort.Slice(notes, func(i, j int) bool { return notes[i].NoteDate > notes[j].NoteDate })
+	return notes, nil
+}
+
+func (r *watchTestRepo) AddStockWatch(_ context.Context, _ string, code, name, reason string, refPrice *int64) (domain.StockWatch, error) {
+	for _, watch := range r.watches {
+		if watch.StockCode == code {
+			return domain.StockWatch{}, errors.New("这只股票已经在观察里")
+		}
+	}
+	watch := domain.StockWatch{
+		ID: "w-" + code, AccountID: "acc", StockCode: code, StockName: name,
+		Reason: reason, RefPriceMilli: refPrice, AddedAt: time.Now().Unix(),
+	}
+	r.watches = append(r.watches, watch)
+	return watch, nil
+}
+
+func (r *watchTestRepo) UpdateStockWatchReason(_ context.Context, _ string, code, reason string) error {
+	for index := range r.watches {
+		if r.watches[index].StockCode == code {
+			r.watches[index].Reason = reason
+			return nil
+		}
+	}
+	return errors.New("这只股票不在观察里")
+}
+
+func (r *watchTestRepo) RemoveStockWatch(_ context.Context, _ string, code string) error {
+	for index := range r.watches {
+		if r.watches[index].StockCode != code {
+			continue
+		}
+		r.watches = append(r.watches[:index], r.watches[index+1:]...)
+		delete(r.notes, code)
+		return nil
+	}
+	return errors.New("这只股票不在观察里")
+}
+
+func (r *watchTestRepo) SaveStockWatchNote(_ context.Context, _ string, code, date, text string) (domain.StockWatchNote, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		for index, note := range r.notes[code] {
+			if note.NoteDate == date {
+				r.notes[code] = append(r.notes[code][:index], r.notes[code][index+1:]...)
+				break
+			}
+		}
+		return domain.StockWatchNote{}, nil
+	}
+	for index := range r.notes[code] {
+		if r.notes[code][index].NoteDate == date {
+			r.notes[code][index].Text = text
+			return r.notes[code][index], nil
+		}
+	}
+	note := domain.StockWatchNote{ID: fmt.Sprintf("n-%s-%s", code, date), AccountID: "acc", StockCode: code, NoteDate: date, Text: text}
+	r.notes[code] = append(r.notes[code], note)
+	return note, nil
+}
+
+func (r *watchTestRepo) DeleteStockWatchNote(_ context.Context, _ string, code, date string) error {
+	for index, note := range r.notes[code] {
+		if note.NoteDate == date {
+			r.notes[code] = append(r.notes[code][:index], r.notes[code][index+1:]...)
+			return nil
+		}
+	}
+	return errors.New("这一天的观察笔记不存在")
+}
+
+// newWatchTestPanel builds the panel over a fake, with one account active and
+// two watched stocks.
+func newWatchTestPanel(t *testing.T, repo *watchTestRepo) *watchPanel {
+	t.Helper()
+	accounts := newAccountStore()
+	accounts.reset([]domain.StockAccount{{ID: "acc", Name: "主账户"}})
+	feed := newQuoteFeed(nil)
+	p := newWatchPanel(accounts, feed)
+	p.setRepository(repo)
+	return p
+}
+
+// newWatchDriver opens the panel in a window of the content area's size.
+func newWatchDriver(t *testing.T, p *watchPanel) *app.Driver {
+	t.Helper()
+	page := ui.NewPage(ui.PageConfig{View: p.View})
+	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 749, Height: 580}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(driver.Close)
+	return driver
+}
+
+// clickLast presses the middle of the last control named label: a menu item and
+// the button behind it may share a name, and the menu is the later one.
+func clickLast(t *testing.T, driver *app.Driver, want string) {
+	t.Helper()
+	var found bool
+	var bounds gfx.Rect
+	for _, hit := range driver.Snapshot().Hits {
+		if hit.Label == want && !hit.IsLabel {
+			bounds, found = hit.Bounds, true
+		}
+	}
+	if !found {
+		t.Fatalf("no control named %q on screen", want)
+	}
+	if err := driver.Click(bounds.X+bounds.Width/2, bounds.Y+bounds.Height/2); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func watchSnapshotTexts(driver *app.Driver) []string {
+	snapshot := driver.Snapshot()
+	values := make([]string, len(snapshot.Texts))
+	for index, text := range snapshot.Texts {
+		values[index] = text.Value
+	}
+	return values
+}
+
+func watchShows(driver *app.Driver, want string) bool {
+	for _, value := range watchSnapshotTexts(driver) {
+		if strings.Contains(value, want) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestWatchListsTheAccountStocks(t *testing.T) {
+	repo := newWatchTestRepo()
+	ref := int64(1_720_300)
+	repo.seed("600519", "贵州茅台", "等回踩五日线", time.Now().Add(-3*24*time.Hour).Unix(), &ref)
+	repo.seed("000001", "平安银行", "", time.Now().Unix(), nil)
+	repo.notes["600519"] = []domain.StockWatchNote{{ID: "n1", StockCode: "600519", NoteDate: domain.Today(), Text: "今天缩量站上五日线"}}
+	p := newWatchTestPanel(t, repo)
+	p.held = func(code string) bool { return code == "600519" }
+	driver := newWatchDriver(t, p)
+
+	for _, want := range []string{"观察中", "2 只", "贵州茅台", "600519", "持仓中", "加入 3 天", "今天加入", "观察笔记", "写今日"} {
+		if !watchShows(driver, want) {
+			t.Fatalf("the watch screen is missing %q: %v", want, watchSnapshotTexts(driver))
+		}
+	}
+	// The newest stock is chosen on entry, and its notes are the ones shown.
+	if p.selected != "000001" {
+		t.Fatalf("selected = %q, want the newest stock", p.selected)
+	}
+	pagetest.Click(t, driver, "贵州茅台 600519")
+	if p.selected != "600519" || !watchShows(driver, "今天缩量站上五日线") || !watchShows(driver, "等回踩五日线") {
+		t.Fatalf("choosing a card did not show its reason and note: selected %q", p.selected)
+	}
+	if !watchShows(driver, "自加入") {
+		t.Fatal("the header lost the since-joining reading")
+	}
+}
+
+func TestWatchAddsThroughTheDrawer(t *testing.T) {
+	repo := newWatchTestRepo()
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+
+	pagetest.Click(t, driver, "添加观察")
+	pagetest.Click(t, driver, "股票代码")
+	driver.Type("600519")
+	pagetest.Click(t, driver, "股票名称")
+	driver.Type("贵州茅台")
+	pagetest.Click(t, driver, "添加")
+	if err := driver.Advance(50 * time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.watches) != 1 || repo.watches[0].StockCode != "600519" || repo.watches[0].StockName != "贵州茅台" {
+		t.Fatalf("watches = %+v", repo.watches)
+	}
+	if p.selected != "600519" {
+		t.Fatalf("selected = %q, want the stock just added", p.selected)
+	}
+	// Adding a stock opens today's note: watching it starts with what you see.
+	if !p.noteOpen || p.noteDate != domain.Today() {
+		t.Fatalf("note dialog = %v on %q", p.noteOpen, p.noteDate)
+	}
+	pagetest.Click(t, driver, "观察笔记")
+	driver.Type("缩量回踩，等站回十日线")
+	pagetest.Click(t, driver, "保存")
+	if err := driver.Advance(50 * time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.notes["600519"]) != 1 || repo.notes["600519"][0].Text != "缩量回踩，等站回十日线" {
+		t.Fatalf("notes = %+v", repo.notes["600519"])
+	}
+	if p.noteOpen {
+		t.Fatal("the dialog stayed open after saving")
+	}
+}
+
+func TestWatchRejectsADuplicateAdd(t *testing.T) {
+	repo := newWatchTestRepo()
+	repo.seed("600519", "贵州茅台", "", time.Now().Unix(), nil)
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+	p.openAdd()
+	p.addCode, p.addName = "600519", "贵州茅台"
+	p.submitAdd()
+	if !p.addOpen || !strings.Contains(p.addError, "已经在观察里") {
+		t.Fatalf("duplicate add = open %v, error %q", p.addOpen, p.addError)
+	}
+	driver.Paint()
+	if !watchShows(driver, "已经在观察里") {
+		t.Fatal("the dialog did not say why the add failed")
+	}
+}
+
+func TestWatchRemovesTheStockAndItsNotes(t *testing.T) {
+	repo := newWatchTestRepo()
+	repo.seed("600519", "贵州茅台", "", time.Now().Add(-2*time.Hour).Unix(), nil)
+	repo.notes["600519"] = []domain.StockWatchNote{{ID: "n1", StockCode: "600519", NoteDate: domain.Today(), Text: "一条笔记"}}
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+
+	pagetest.RightClickText(t, driver, "贵州茅台")
+	pagetest.Click(t, driver, "移除观察")
+	if !watchShows(driver, "它的 1 条观察笔记也会一起删除") {
+		t.Fatal("the confirm modal did not say the notes go too")
+	}
+	pagetest.Click(t, driver, "移除")
+	if err := driver.Advance(50 * time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.watches) != 0 || len(repo.notes["600519"]) != 0 {
+		t.Fatalf("watches = %+v, notes = %+v", repo.watches, repo.notes["600519"])
+	}
+	if p.selected != "" || !watchShows(driver, "还没有观察的股票") {
+		t.Fatalf("the empty state did not come back: selected %q", p.selected)
+	}
+}
+
+func TestWatchWritesTodayThroughTheCardMenu(t *testing.T) {
+	repo := newWatchTestRepo()
+	repo.seed("600519", "贵州茅台", "等回踩", time.Now().Unix(), nil)
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+
+	pagetest.RightClickText(t, driver, "贵州茅台")
+	clickLast(t, driver, "写今日")
+	if !p.noteOpen || p.noteDate != domain.Today() {
+		t.Fatalf("note dialog = %v on %q", p.noteOpen, p.noteDate)
+	}
+	p.noteText = "今天放量了"
+	p.saveNote()
+	if len(repo.notes["600519"]) != 1 {
+		t.Fatalf("notes = %+v", repo.notes["600519"])
+	}
+	// Saving an empty text clears the day, as 每日复盘 does.
+	p.openNote(domain.Today())
+	p.noteText = ""
+	p.saveNote()
+	if len(repo.notes["600519"]) != 0 {
+		t.Fatalf("an empty save left %+v", repo.notes["600519"])
+	}
+}
+
+func TestWatchEditsTheReason(t *testing.T) {
+	repo := newWatchTestRepo()
+	repo.seed("600519", "贵州茅台", "等回踩", time.Now().Unix(), nil)
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+
+	pagetest.Click(t, driver, "编辑理由")
+	p.reasonText = "等年报和分红方案"
+	p.submitReason()
+	if repo.watches[0].Reason != "等年报和分红方案" {
+		t.Fatalf("reason = %q", repo.watches[0].Reason)
+	}
+	driver.Paint()
+	if !watchShows(driver, "等年报和分红方案") {
+		t.Fatal("the new reason is not painted")
+	}
+}
+
+func TestWatchEmptyStateInvitesTheFirstAdd(t *testing.T) {
+	repo := newWatchTestRepo()
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+	for _, want := range []string{"还没有观察的股票", "在持仓、已清仓或明细里右键一只股票", "添加观察"} {
+		if !watchShows(driver, want) {
+			t.Fatalf("the empty state is missing %q", want)
+		}
+	}
+}
+
+func TestWatchFitsTheMinimumWindow(t *testing.T) {
+	repo := newWatchTestRepo()
+	ref := int64(1_720_300)
+	repo.seed("600519", "贵州茅台", "等回踩五日线，站上就走", time.Now().Unix(), &ref)
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+	snapshot := driver.Snapshot()
+	for _, text := range snapshot.Texts {
+		if text.Bounds.X < -0.5 || text.Bounds.X+text.Bounds.Width > float32(snapshot.Width)+0.5 {
+			t.Fatalf("%q is painted at %v, outside the %v frame", text.Value, text.Bounds, snapshot.Width)
+		}
+	}
+	// The rail keeps its 280 px and gives the detail the rest of the frame.
+	for _, hit := range snapshot.Hits {
+		if hit.Label != "贵州茅台 600519" {
+			continue
+		}
+		if hit.Bounds.X < 0 || hit.Bounds.Width > layout.RailWidth {
+			t.Fatalf("the card is %v wide, wider than the rail's %.0f", hit.Bounds.Width, layout.RailWidth)
+		}
+		return
+	}
+	t.Fatal("the card registered no hit")
+}
+
+// watchTestQuotes answers the quote source: one price per code and the names.
+type watchTestQuotes struct {
+	quotes map[string]domain.StockQuote
+	names  map[string]string
+}
+
+func (q watchTestQuotes) Quotes(_ context.Context, codes []string) (map[string]domain.StockQuote, error) {
+	out := map[string]domain.StockQuote{}
+	for _, code := range codes {
+		if quote, ok := q.quotes[code]; ok {
+			out[code] = quote
+		}
+	}
+	return out, nil
+}
+
+func (q watchTestQuotes) Name(_ context.Context, code string) (string, error) {
+	return q.names[code], nil
+}
+
+// TestWatchRecordsThePriceItWasAddedAt: the price the stock traded at when it
+// joined is what 自加入 measures from, so the dialog asks the source for it while
+// the person is still filling the form.
+func TestWatchRecordsThePriceItWasAddedAt(t *testing.T) {
+	repo := newWatchTestRepo()
+	accounts := newAccountStore()
+	accounts.reset([]domain.StockAccount{{ID: "acc", Name: "主账户"}})
+	feed := newQuoteFeed(watchTestQuotes{
+		quotes: map[string]domain.StockQuote{"600519": {LatestPrice: 1_720_300, PrevClose: 1_700_000}},
+		names:  map[string]string{"600519": "贵州茅台"},
+	})
+	p := newWatchPanel(accounts, feed)
+	p.setRepository(repo)
+	driver := newWatchDriver(t, p)
+
+	p.openAdd()
+	p.addCode = "600519"
+	driver.Paint()
+	pagetest.Advance(t, driver, 50*time.Millisecond)
+	if p.addQuoteDone != "600519" || p.addQuoteRef == nil || *p.addQuoteRef != 1_720_300 {
+		t.Fatalf("reference price = %v (done %q)", p.addQuoteRef, p.addQuoteDone)
+	}
+	p.submitAdd()
+	if len(repo.watches) != 1 || repo.watches[0].RefPriceMilli == nil || *repo.watches[0].RefPriceMilli != 1_720_300 {
+		t.Fatalf("watches = %+v", repo.watches)
+	}
+}

@@ -21,17 +21,18 @@ type tab uint8
 const (
 	tabAccount tab = iota
 	tabRecords
+	tabWatch
 	tabLessons
 	tabLadder
 )
 
 var tabs = [...]tab{
-	tabAccount, tabRecords, tabLessons, tabLadder,
+	tabAccount, tabRecords, tabWatch, tabLessons, tabLadder,
 }
 
 // tabLabels are the section's second-level entries. 账户 and 记录 each carry a
 // merged screen: one sub-function, switched inside its toolbar.
-var tabLabels = [...]string{"账户", "记录", "心得", "天梯"}
+var tabLabels = [...]string{"账户", "记录", "观察", "心得", "天梯"}
 
 // panel is one screen of the section: what it declares, how it rereads the
 // workspace, and the floating panels the navigation closes when it leaves.
@@ -70,6 +71,7 @@ type Sources struct {
 	AccountScreen accountRepository
 	Positions     positionsRepository
 	Records       recordsRepository
+	Watch         watchRepository
 	Lessons       lessonsRepository
 	Statistics    statisticsRepository
 }
@@ -95,6 +97,7 @@ type Model struct {
 	positions     *positionsPanel
 	recordsScreen *recordsScreen
 	records       *recordsPanel
+	watch         *watchPanel
 	lessons       *lessonsPanel
 	statistics    *statisticsPanel
 	ladder        *ladderPanel
@@ -132,6 +135,16 @@ func New(quotes stockquote.Fetcher) *Model {
 	m.statistics.onOpenRound = m.openRound
 	m.recordsScreen = newRecordsScreen(m.records, m.statistics)
 	m.recordsScreen.onChange = m.dataChanged
+	m.watch = newWatchPanel(accounts, feed)
+	m.watch.toaster = &m.toaster
+	m.watch.onChange = m.dataChanged
+	m.watch.held = m.positions.holds
+	m.positions.watched = m.watch.isWatched
+	m.positions.addWatch = m.watch.addFromElsewhere
+	m.records.watched = m.watch.isWatched
+	m.records.addWatch = m.watch.addFromElsewhere
+	m.statistics.watched = m.watch.isWatched
+	m.statistics.addWatch = m.watch.addFromElsewhere
 	m.ladder.toaster = &m.toaster
 	return m
 }
@@ -146,6 +159,7 @@ func (m *Model) SetRepository(sources Sources) error {
 		m.accountPanel.setRepository(nil)
 		m.positions.setRepository(nil)
 		m.records.setRepository(nil)
+		m.watch.setRepository(nil)
 		m.lessons.setRepository(nil)
 		m.statistics.setRepository(nil)
 		return nil
@@ -156,6 +170,7 @@ func (m *Model) SetRepository(sources Sources) error {
 	m.accountPanel.setRepository(sources.AccountScreen)
 	m.positions.setRepository(sources.Positions)
 	m.records.setRepository(sources.Records)
+	m.watch.setRepository(sources.Watch)
 	m.lessons.setRepository(sources.Lessons)
 	m.statistics.setRepository(sources.Statistics)
 	m.dataChanged()
@@ -273,6 +288,7 @@ func (m *Model) dataChanged() {
 	m.accountPanel.Reload()
 	m.positions.Reload()
 	m.records.Reload()
+	m.watch.Reload()
 	m.lessons.Reload()
 	m.statistics.Reload()
 }
@@ -421,6 +437,8 @@ func (m *Model) SelectTab(index int) {
 		m.accountScreen.Reload()
 	case tabRecords:
 		m.recordsScreen.Reload()
+	case tabWatch:
+		m.watch.Reload()
 	case tabLessons:
 		m.lessons.Reload()
 	case tabLadder:
@@ -432,6 +450,7 @@ func (m *Model) SelectTab(index int) {
 func (m *Model) CloseOverlays() {
 	m.accountScreen.CloseOverlays()
 	m.recordsScreen.CloseOverlays()
+	m.watch.CloseOverlays()
 	m.lessons.CloseOverlays()
 	m.ladder.CloseOverlays()
 }
@@ -448,6 +467,8 @@ func (m *Model) Key(event gfx.KeyEvent) gfx.EventResult {
 		return m.accountScreen.Key(event)
 	case tabRecords:
 		return m.recordsScreen.Key(event)
+	case tabWatch:
+		return m.watch.pageScroll.Key(event)
 	case tabLessons:
 		return m.lessons.Key(event)
 	case tabLadder:
@@ -462,6 +483,7 @@ func (m *Model) quoteCodes() []string {
 	codes := m.accountPanel.quoteCodes()
 	codes = append(codes, m.positions.quoteCodes()...)
 	codes = append(codes, m.records.quoteCodes()...)
+	codes = append(codes, m.watch.quoteCodes()...)
 	return codes
 }
 
@@ -473,6 +495,8 @@ func (m *Model) View(c ui.C) {
 		m.accountScreen.View(c)
 	case tabRecords:
 		m.recordsScreen.View(c)
+	case tabWatch:
+		m.watch.View(c)
 	case tabLessons:
 		m.lessons.View(c)
 	case tabLadder:

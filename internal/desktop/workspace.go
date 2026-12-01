@@ -27,13 +27,14 @@ func accountingSources(workspace *storepkg.Workspace) accounting.Sources {
 }
 
 // stockSources is the 股票 section's seams over one workspace: its own account
-// and settings seam plus the five screens' contracts.
+// and settings seam plus the six screens' contracts.
 func stockSources(workspace *storepkg.Workspace) stock.Sources {
 	return stock.Sources{
 		Section:       workspace,
 		AccountScreen: workspace,
 		Positions:     workspace,
 		Records:       workspace,
+		Watch:         workspace,
 		Lessons:       workspace,
 		Statistics:    workspace,
 	}
