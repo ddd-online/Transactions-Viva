@@ -182,3 +182,41 @@ func TestMonthPeriodShiftKeepsTheSpan(t *testing.T) {
 		t.Errorf("January forward = %s..%s, want February", start, end)
 	}
 }
+
+// TestMinDateDisablesEarlierDays pins the lower bound: a day before MinDate
+// paints disabled and a press on it picks nothing, while the bound itself is
+// still a normal day.
+func TestMinDateDisablesEarlierDays(t *testing.T) {
+	start := "2026-11-20"
+	state := NewState()
+	view := func(c ui.C) {
+		ui.Column(c).Fill().Children(func() {
+			Picker(c, &state, Spec{
+				Label: "开始时间", Start: start, Grain: ByDay,
+				Fill: true, CloseOnPick: true,
+				MinDate:  "2026-11-18",
+				Viewport: gfx.Rect{Width: 1200, Height: 800},
+				OnRange:  func(from, _ string) { start = from },
+			})
+		})
+	}
+	page := ui.NewPage(ui.PageConfig{View: view})
+	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(driver.Close)
+
+	clickLabel(t, driver, "2026-11-20")
+	clickLabel(t, driver, "2026 年 11 月 17 日")
+	if start != "2026-11-20" {
+		t.Fatalf("a day before MinDate changed the field to %q", start)
+	}
+	if !painted(driver, "2026 年 11 月") {
+		t.Fatal("picking a disabled day closed the panel")
+	}
+	clickLabel(t, driver, "2026 年 11 月 18 日")
+	if start != "2026-11-18" {
+		t.Fatalf("the first allowed day did not pick: %q", start)
+	}
+}

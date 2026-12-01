@@ -73,6 +73,7 @@ type State struct {
 
 	cells   [gridColumns * gridRows]gfx.ID
 	dismiss gfx.ID
+	panel   gfx.ID
 	prev    gfx.ID
 	next    gfx.ID
 	// yearPrev and yearNext are the day grid's whole-year arrows; every grain
@@ -118,6 +119,8 @@ type Spec struct {
 	Viewport gfx.Rect
 	// MaxDate, when set, is the last day that may be picked.
 	MaxDate string
+	// MinDate, when set, is the first day that may be picked.
+	MinDate string
 	// CloseOnPick closes the panel as soon as a day is picked, as a form's
 	// single-date field does.
 	CloseOnPick bool
@@ -194,6 +197,7 @@ func fieldWidth(canvas *gfx.Canvas, theme *gfx.Theme) float32 {
 // cells, so their button hits belong to the page tree.
 func (state *State) bind(c ui.C) {
 	state.dismiss = ui.ID(c)
+	state.panel = ui.ID(c)
 	state.prev = ui.ID(c)
 	state.next = ui.ID(c)
 	state.yearPrev = ui.ID(c)
@@ -221,6 +225,9 @@ func (state *State) shift(spec Spec, direction int) {
 	}
 	start, end := shiftPeriod(spec.Start, spec.End, spec.Grain, direction)
 	if spec.MaxDate != "" && (start > spec.MaxDate || end > spec.MaxDate) {
+		return
+	}
+	if spec.MinDate != "" && (start < spec.MinDate || end < spec.MinDate) {
 		return
 	}
 	spec.OnRange(start, end)
@@ -252,6 +259,12 @@ func (state *State) paint(d *ui.DrawContext, spec Spec, anchor gfx.Rect) {
 	canvas.HitWithOptions(state.dismiss, spec.Viewport, "关闭日期选择", gfx.HitOptions{
 		Role: gfx.RoleButton, SkipFocus: true, Backdrop: true,
 		PassPrimary: true, PassSecondary: true,
+	})
+	// The panel itself takes the presses its cells refuse, a disabled day among
+	// them: without this a press on a day before MinDate falls through to the
+	// backdrop and closes the picker.
+	canvas.HitWithOptions(state.panel, place.bounds, "日期选择面板", gfx.HitOptions{
+		Role: gfx.RoleGroup, SkipFocus: true,
 	})
 
 	// The surface is the framework's popup look, so the panel matches a menu.
@@ -434,6 +447,9 @@ func (state *State) paintCell(canvas *gfx.Canvas, theme gfx.Theme, spec Spec,
 	})
 	disabled := false
 	switch {
+	case spec.MinDate != "" && from < spec.MinDate:
+		disabled = true
+		button.Disabled().Ghost(label)
 	case spec.MaxDate != "" && to > spec.MaxDate:
 		disabled = true
 		button.Disabled().Ghost(label)
