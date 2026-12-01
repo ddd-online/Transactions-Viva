@@ -511,13 +511,37 @@ func TestWatchBackfillsAPastDayWhileTodayIsWritten(t *testing.T) {
 	if !p.noteOpen || p.noteText != "今天的判断" {
 		t.Fatalf("写今日 did not open today's note: %q", p.noteText)
 	}
-	// The date field is there even though today is written; it lists the days
-	// the stock has been watched.
-	p.noteDate = "2026-11-30"
-	p.noteText = "补记：那天缩量收十字"
-	p.saveNote()
+	// The date field is there even though today is written: it lists the days
+	// the stock has been watched, so a missed day can be filled in.
+	today := time.Now()
+	backfill := today.AddDate(0, 0, -1)
+	want := backfill.Format(domain.DiaryDateLayout)
+	// The trigger carries the date it shows; the panel opens on that month.
+	pagetest.Click(t, driver, p.noteDate)
+	if backfill.Month() != today.Month() || backfill.Year() != today.Year() {
+		pagetest.Click(t, driver, "上个月")
+	}
+	pagetest.Click(t, driver, fmt.Sprintf("%d 年 %d 月 %d 日", backfill.Year(), int(backfill.Month()), backfill.Day()))
+	if p.noteDate != want {
+		t.Fatalf("picked day = %q, want %q", p.noteDate, want)
+	}
+	if p.noteText != "" {
+		t.Fatalf("a day with no note opened with %q", p.noteText)
+	}
+	pagetest.Click(t, driver, "观察笔记")
+	driver.Type("补记：那天缩量收十字")
+	pagetest.Click(t, driver, "保存")
 	if len(repo.notes["600519"]) != 2 {
 		t.Fatalf("notes = %+v", repo.notes["600519"])
+	}
+	var saved bool
+	for _, note := range repo.notes["600519"] {
+		if note.NoteDate == want && strings.Contains(note.Text, "补记") {
+			saved = true
+		}
+	}
+	if !saved {
+		t.Fatalf("the backfilled day did not save: %+v", repo.notes["600519"])
 	}
 }
 
@@ -570,11 +594,34 @@ func TestWatchLongNameAtTheMinimumWindow(t *testing.T) {
 	repo := newWatchTestRepo()
 	repo.seed("600519", "贵州茅台酒股份有限公司特别长的股票名称二十八画", "等回踩五日线不破，缩量就试一手，放量突破再加", time.Now().Unix(), nil)
 	p := newWatchTestPanel(t, repo)
+	// The failure this guards is the long name plus the header's numbers: with
+	// no quote there are no numbers to squeeze against.
+	p.feed.quotes = map[string]domain.StockQuote{
+		"600519": {LatestPrice: 1_720_300, PrevClose: 1_700_000},
+	}
 	driver := newWatchDriver(t, p)
+	if !watchShows(driver, "1720.30") || !watchShows(driver, "+1.19%") {
+		t.Fatal("the header painted no price for the long name to squeeze")
+	}
 	snapshot := driver.Snapshot()
 	for _, text := range snapshot.Texts {
 		if text.Bounds.X < -0.5 || text.Bounds.X+text.Bounds.Width > float32(snapshot.Width)+0.5 {
 			t.Fatalf("%q is painted at %v, outside the %v frame", text.Value, text.Bounds, snapshot.Width)
 		}
+	}
+}
+
+// TestWatchNoteDialogTakesTheKeyboard: 写今日 is about writing, so typing right
+// after it lands in the note instead of doing nothing on the date field.
+func TestWatchNoteDialogTakesTheKeyboard(t *testing.T) {
+	repo := newWatchTestRepo()
+	repo.seed("600519", "贵州茅台", "", time.Now().Unix(), nil)
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+
+	pagetest.Click(t, driver, "写今日")
+	driver.Type("缩量回踩")
+	if p.noteText != "缩量回踩" {
+		t.Fatalf("typing after 写今日 went to %q", p.noteText)
 	}
 }

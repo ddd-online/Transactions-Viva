@@ -97,6 +97,10 @@ const (
 	// watchNoteDateWidth is the fixed date column of a note row, the same one
 	// the 每日复盘 rows use.
 	watchNoteDateWidth float32 = 88
+	// watchSelfWidth is the fixed cell the card's 自加入 reading ends at: a
+	// fixed cell is what keeps the label beside it in the same place on every
+	// card.
+	watchSelfWidth float32 = 64
 )
 
 func newWatchPanel(accounts *accountStore, feed *quoteFeed) *watchPanel {
@@ -330,26 +334,23 @@ func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
 				typography.Caption(c, watch.StockCode).Mono().Color(label)
 			}
 		})
-		// Two columns, as the 持仓 cards do: both labels sit on the same line
-		// of every card, whatever the numbers under them are wide.
-		ui.Row(c).FillWidth().Gap(layout.Gap).Children(func() {
-			ui.Column(c).Grow(1).Gap(1).Children(func() {
-				ui.Text(c, "现价").FontSize(typography.SizeCaption).Color(label)
-				ui.Row(c).Gap(4).Items(ui.Baseline).Children(func() {
-					ui.Text(c, priceText).FontSize(typography.SizeBody).Mono()
-					if changeText != "" {
-						ui.Text(c, changeText).FontSize(typography.SizeCaption).
-							Mono().Color(pnlColor(*theme, changeValue))
-					}
-				})
-			})
-			ui.Column(c).Grow(1).Gap(1).Items(ui.End).Children(func() {
-				ui.Text(c, "自加入").FontSize(typography.SizeCaption).Color(label)
-				self := ui.Text(c, selfText).FontSize(typography.SizeBody).Mono()
-				if watch.RefPriceMilli != nil && knownQuote {
-					self.Color(pnlColor(*theme, quote.LatestPrice-*watch.RefPriceMilli))
-				}
-			})
+		// The 自加入 reading sits in a fixed cell at the card's right edge, so
+		// its label holds the same position on every card whatever the number
+		// is wide.
+		ui.Row(c).FillWidth().Gap(6).Items(ui.Baseline).Children(func() {
+			ui.Text(c, "现价").FontSize(typography.SizeCaption).Color(label)
+			ui.Text(c, priceText).FontSize(typography.SizeBody).Mono()
+			if changeText != "" {
+				ui.Text(c, changeText).FontSize(typography.SizeCaption).
+					Mono().Color(pnlColor(*theme, changeValue))
+			}
+			ui.Spacer(c)
+			ui.Text(c, "自加入").FontSize(typography.SizeCaption).Color(label)
+			self := ui.Text(c, selfText).FontSize(typography.SizeBody).Mono().
+				Width(watchSelfWidth).TextEnd()
+			if watch.RefPriceMilli != nil && knownQuote {
+				self.Color(pnlColor(*theme, quote.LatestPrice-*watch.RefPriceMilli))
+			}
 		})
 		ui.Row(c).FillWidth().Gap(6).Items(ui.Center).Children(func() {
 			typography.Caption(c, watchAge(watch.AddedAt)).Color(label).Grow(1).Ellipsis()
@@ -902,29 +903,36 @@ func (p *watchPanel) noteDialog(c ui.C) {
 		}
 		title = "观察笔记 · " + name
 	}
+	// The text is what this dialog is for, so it takes the keyboard, not the
+	// date field above it: typing right after 写今日 must land in the note.
+	textID := ui.ID(c)
 	ui.Modal(c, &p.noteOpen, title, ui.ModalSpec{
 		Width: 560, Description: "一天一条，写下你在等的信号。",
+		InitialFocus: textID,
 	}, func() {
 		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
 			// The field picks the day this dialog edits, so a past day stays
 			// reachable even when today is already written: moving to a day that
 			// has a note loads that note instead of overwriting it.
 			if watch != nil {
-				datepicker.Picker(c, &p.notePick, datepicker.Spec{
-					Label: "日期", Start: p.noteDate, Grain: datepicker.ByDay,
-					Fill: true, CloseOnPick: true, MaxDate: domain.Today(),
-					MinDate:  watchAddedDate(watch.AddedAt),
-					Viewport: c.Bounds(),
-					OnRange: func(start, _ string) {
-						p.noteDate = start
-						p.noteText = ""
-						if note := p.noteOn(start); note != nil {
-							p.noteText = note.Text
-						}
-					},
+				positionsFormColumn(c, "日期", func() {
+					datepicker.Picker(c, &p.notePick, datepicker.Spec{
+						Label: "日期", Start: p.noteDate, Grain: datepicker.ByDay,
+						Fill: true, CloseOnPick: true, MaxDate: domain.Today(),
+						MinDate:  watchAddedDate(watch.AddedAt),
+						Viewport: c.Bounds(),
+						OnRange: func(start, _ string) {
+							p.noteDate = start
+							p.noteText = ""
+							if note := p.noteOn(start); note != nil {
+								p.noteText = note.Text
+							}
+						},
+					})
 				})
 			}
-			ui.TextArea(c, &p.noteText, "观察笔记", "今天看到了什么，在等什么").Height(220)
+			ui.TextArea(c, &p.noteText, "观察笔记", "今天看到了什么，在等什么",
+				ui.WithID(textID)).Height(220)
 			if p.noteError != "" {
 				typography.Caption(c, p.noteError).Color(c.Theme().Danger)
 			}
@@ -992,7 +1000,7 @@ func (p *watchPanel) removeDialog(c ui.C) {
 			}
 			break
 		}
-		typography.Caption(c, name).Mono()
+		typography.Caption(c, name)
 	}, func() {
 		if ui.Button(c, "取消").Outline().Clicked() {
 			p.removeOpen = false
