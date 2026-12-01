@@ -668,6 +668,21 @@ func (p *watchPanel) confirmRemove() {
 		return
 	}
 	code := p.removeCode
+	// Where it sat in the rail decides who takes its place: the next one down,
+	// or the one above when it was last. Reading it before the write keeps the
+	// choice even though the reload would otherwise fall back to the first card.
+	successor := ""
+	for index := range p.watches {
+		if p.watches[index].StockCode != code {
+			continue
+		}
+		if index+1 < len(p.watches) {
+			successor = p.watches[index+1].StockCode
+		} else if index > 0 {
+			successor = p.watches[index-1].StockCode
+		}
+		break
+	}
 	if err := p.repo.RemoveStockWatch(context.Background(), p.active(), code); err != nil {
 		p.removeOpen = false
 		p.notify("移除观察失败："+err.Error(), ui.ToastError)
@@ -675,6 +690,15 @@ func (p *watchPanel) confirmRemove() {
 	}
 	p.removeOpen, p.removeCode = false, ""
 	p.reloadAfterWrite()
+	if successor != "" && p.isWatched(successor) {
+		if p.selected != successor {
+			p.selected = successor
+			p.loadNotes()
+		}
+	} else if p.selected == "" && len(p.watches) > 0 {
+		p.selected = p.watches[0].StockCode
+		p.loadNotes()
+	}
 	p.notify("已移除观察 "+code, ui.ToastSuccess)
 }
 

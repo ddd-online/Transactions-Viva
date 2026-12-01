@@ -459,3 +459,37 @@ func TestWatchDoesNotLendAPriceToAnotherCode(t *testing.T) {
 		t.Fatalf("the second code borrowed the first code's price %v", *repo.watches[0].RefPriceMilli)
 	}
 }
+
+// TestWatchRemovingSelectsTheNextOne: the list is newest first, so the stock
+// below the removed one is the next older watch; removing the last one falls
+// back to the one above.
+func TestWatchRemovingSelectsTheNextOne(t *testing.T) {
+	repo := newWatchTestRepo()
+	now := time.Now()
+	repo.seed("600519", "贵州茅台", "", now.Add(-1*time.Hour).Unix(), nil)
+	repo.seed("300750", "宁德时代", "", now.Add(-2*time.Hour).Unix(), nil)
+	repo.seed("000001", "平安银行", "", now.Add(-3*time.Hour).Unix(), nil)
+	p := newWatchTestPanel(t, repo)
+	if p.selected != "600519" {
+		t.Fatalf("selected = %q, want the newest", p.selected)
+	}
+
+	// Choosing the middle card and removing it still lands on the next one down,
+	// not on the newest.
+	p.selectWatch("300750")
+	p.removeCode, p.removeCount = "300750", 0
+	p.confirmRemove()
+	if p.selected != "000001" {
+		t.Fatalf("after removing the middle, selected = %q, want the next one", p.selected)
+	}
+	p.removeCode, p.removeCount = "600519", 0
+	p.confirmRemove()
+	if p.selected != "000001" {
+		t.Fatalf("after removing the first, selected = %q", p.selected)
+	}
+	p.removeCode, p.removeCount = "000001", 0
+	p.confirmRemove()
+	if p.selected != "" || len(p.watches) != 0 {
+		t.Fatalf("after removing everything, selected = %q, watches %d", p.selected, len(p.watches))
+	}
+}
