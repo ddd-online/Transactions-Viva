@@ -99,7 +99,8 @@ const (
 	watchNoteDateWidth float32 = 88
 	// watchSelfWidth is the fixed cell the card's 自加入 reading ends at: a
 	// fixed cell is what keeps the label beside it in the same place on every
-	// card.
+	// card. It holds about eight mono characters, which is what a percentage
+	// reads as; the ninth would tighten the card's first reading.
 	watchSelfWidth float32 = 64
 )
 

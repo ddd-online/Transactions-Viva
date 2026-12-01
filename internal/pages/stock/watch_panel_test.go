@@ -625,3 +625,25 @@ func TestWatchNoteDialogTakesTheKeyboard(t *testing.T) {
 		t.Fatalf("typing after 写今日 went to %q", p.noteText)
 	}
 }
+
+// TestWatchCardKeepsThreeLines pins the card's shape: a card that grows a fourth
+// line fits one fewer stock in the rail, which was a real regression once.
+func TestWatchCardKeepsThreeLines(t *testing.T) {
+	repo := newWatchTestRepo()
+	ref := int64(1_720_300)
+	repo.seed("600519", "贵州茅台", "等回踩", time.Now().Unix(), &ref)
+	p := newWatchTestPanel(t, repo)
+	p.feed.quotes = map[string]domain.StockQuote{
+		"600519": {LatestPrice: 1_724_500, PrevClose: 1_700_800},
+	}
+	driver := newWatchDriver(t, p)
+	hit, ok := snapshotHit(driver, "贵州茅台 600519")
+	if !ok {
+		t.Fatal("the card registered no hit")
+	}
+	// Three 14 px rows, the 12 px padding above and below, and the 4 px gaps
+	// between rows land just under 100; the four-line card was 108.
+	if hit.Bounds.Height > 100 {
+		t.Fatalf("the card is %.0f px tall, want the three-line card (about 91)", hit.Bounds.Height)
+	}
+}
