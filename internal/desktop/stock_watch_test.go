@@ -112,3 +112,106 @@ func TestWatchPageAddsNotesAndRemoves(t *testing.T) {
 		t.Fatal("removing the last watched stock did not empty the screen")
 	}
 }
+
+// controlDisabled reports whether the named control paints as disabled, which
+// is how the 已在观察 item answers instead of failing on the press.
+func controlDisabled(driver *app.Driver, name string) (found, disabled bool) {
+	for _, hit := range driver.Snapshot().Hits {
+		if hit.Label == name && !hit.IsLabel {
+			return true, hit.Disabled
+		}
+	}
+	return false, false
+}
+
+// TestClosedStockCardAddsToWatch: the 已清仓 cards carry the same command, and
+// once the stock is watched the item says so and is disabled.
+func TestClosedStockCardAddsToWatch(t *testing.T) {
+	driver, model := open(t)
+	ctx := context.Background()
+	account := model.stock.ActiveAccount()
+	if err := model.workspace.AddStockPrincipal(ctx, account, 100_000, ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, trade := range []struct {
+		kind  string
+		price int64
+		at    int64
+	}{
+		{domain.TradeOpen, 5_000, 1_000_000},
+		{domain.TradeClose, 6_000, 1_000_001},
+	} {
+		if _, err := model.workspace.CreateStockOrder(ctx, repository.StockOrderRequest{
+			AccountID: account, StockCode: "600519", StockName: "贵州茅台", TradeType: trade.kind,
+			TradeTime: trade.at, Fills: []repository.StockFill{{PriceMilli: trade.price, Lots: 1}},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	model.stock.Reload()
+	click(t, driver, "股票")
+	click(t, driver, "记录")
+	if !shows(driver, "贵州茅台") {
+		t.Fatal("the closed-stock card did not paint")
+	}
+
+	rightClickControl(t, driver, "贵州茅台 600519")
+	if !hasControl(driver, "加入观察") {
+		t.Fatal("the closed card's menu has no 加入观察")
+	}
+	clickLast(t, driver, "加入观察")
+	if !shows(driver, "已加入观察 贵州茅台 600519") {
+		t.Fatal("adding from 已清仓 said nothing")
+	}
+
+	rightClickControl(t, driver, "贵州茅台 600519")
+	found, disabled := controlDisabled(driver, "已在观察")
+	if !found || !disabled {
+		t.Fatalf("the watched item = found %v, disabled %v; want both", found, disabled)
+	}
+	if hasControl(driver, "加入观察") {
+		t.Fatal("the menu still offers 加入观察 for a watched stock")
+	}
+}
+
+// TestDetailRowAddsToWatch: the 明细 table's rows carry the command too, so a
+// stock can be watched from the numbers that made it interesting.
+func TestDetailRowAddsToWatch(t *testing.T) {
+	driver, model := open(t)
+	ctx := context.Background()
+	account := model.stock.ActiveAccount()
+	if err := model.workspace.AddStockPrincipal(ctx, account, 100_000, ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, trade := range []struct {
+		kind  string
+		price int64
+		at    int64
+	}{
+		{domain.TradeOpen, 5_000, 1_000_000},
+		{domain.TradeClose, 6_000, 1_000_001},
+	} {
+		if _, err := model.workspace.CreateStockOrder(ctx, repository.StockOrderRequest{
+			AccountID: account, StockCode: "600519", StockName: "贵州茅台", TradeType: trade.kind,
+			TradeTime: trade.at, Fills: []repository.StockFill{{PriceMilli: trade.price, Lots: 1}},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	model.stock.Reload()
+	click(t, driver, "股票")
+	click(t, driver, "记录")
+	click(t, driver, "统计")
+	click(t, driver, "明细")
+	if !shows(driver, "贵州茅台 600519") {
+		t.Fatal("the 明细 row did not paint the stock")
+	}
+	rightClickControl(t, driver, "第 1 笔 · 贵州茅台 600519")
+	if !hasControl(driver, "加入观察") {
+		t.Fatal("the 明细 row's menu has no 加入观察")
+	}
+	clickLast(t, driver, "加入观察")
+	if !shows(driver, "已加入观察 贵州茅台 600519") {
+		t.Fatal("adding from 明细 said nothing")
+	}
+}

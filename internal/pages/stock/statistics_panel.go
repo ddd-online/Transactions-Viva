@@ -818,6 +818,10 @@ func (p *statisticsPanel) detailRow(c ui.C, point domain.StockStatisticsPoint, t
 	theme := c.Theme()
 	row := ui.Row(c.KeyInt(point.Sequence)).Height(layout.RowHeight).
 		Width(tableWidth).PadX(detailPadX).Gap(detailGap).Items(ui.Center)
+	// The row needs an identity before a right click can open its menu: the
+	// commands belong to the settlement, not to one cell of it.
+	row = row.Hit(ui.ID(c), "第 "+strconv.Itoa(point.Sequence)+" 笔 · "+
+		strings.TrimSpace(point.StockName+" "+point.StockCode))
 	watchMenu(c, row, point.StockCode, point.StockName, p.watched, p.addWatch)
 	row.Children(func() {
 		detailDate(c, point.OpenedAt, widths[detailOpened])

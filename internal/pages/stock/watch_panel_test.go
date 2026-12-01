@@ -327,13 +327,14 @@ func TestWatchWritesTodayThroughTheCardMenu(t *testing.T) {
 
 func TestWatchEditsTheReason(t *testing.T) {
 	repo := newWatchTestRepo()
-	repo.seed("600519", "贵州茅台", "等回踩", time.Now().Unix(), nil)
+	repo.seed("600519", "贵州茅台", "", time.Now().Unix(), nil)
 	p := newWatchTestPanel(t, repo)
 	driver := newWatchDriver(t, p)
 
 	pagetest.Click(t, driver, "编辑理由")
-	p.reasonText = "等年报和分红方案"
-	p.submitReason()
+	pagetest.Click(t, driver, "关注理由")
+	driver.Type("等年报和分红方案")
+	pagetest.Click(t, driver, "保存")
 	if repo.watches[0].Reason != "等年报和分红方案" {
 		t.Fatalf("reason = %q", repo.watches[0].Reason)
 	}
@@ -491,5 +492,89 @@ func TestWatchRemovingSelectsTheNextOne(t *testing.T) {
 	p.confirmRemove()
 	if p.selected != "" || len(p.watches) != 0 {
 		t.Fatalf("after removing everything, selected = %q, watches %d", p.selected, len(p.watches))
+	}
+}
+
+// TestWatchBackfillsAPastDayWhileTodayIsWritten: 写今日 is today's note, but the
+// dialog's date field still reaches a day before it — otherwise a day nobody
+// wrote could never be filled in once today exists.
+func TestWatchBackfillsAPastDayWhileTodayIsWritten(t *testing.T) {
+	repo := newWatchTestRepo()
+	repo.seed("600519", "贵州茅台", "", time.Now().Add(-4*24*time.Hour).Unix(), nil)
+	repo.notes["600519"] = []domain.StockWatchNote{
+		{ID: "n1", StockCode: "600519", NoteDate: domain.Today(), Text: "今天的判断"},
+	}
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+
+	pagetest.Click(t, driver, "写今日")
+	if !p.noteOpen || p.noteText != "今天的判断" {
+		t.Fatalf("写今日 did not open today's note: %q", p.noteText)
+	}
+	// The date field is there even though today is written; it lists the days
+	// the stock has been watched.
+	p.noteDate = "2026-11-30"
+	p.noteText = "补记：那天缩量收十字"
+	p.saveNote()
+	if len(repo.notes["600519"]) != 2 {
+		t.Fatalf("notes = %+v", repo.notes["600519"])
+	}
+}
+
+// TestWatchRemovingABackgroundCardKeepsTheChosenOne: the successor rule is for
+// the card on screen; removing another one must not move the detail pane.
+func TestWatchRemovingABackgroundCardKeepsTheChosenOne(t *testing.T) {
+	repo := newWatchTestRepo()
+	now := time.Now()
+	repo.seed("600519", "贵州茅台", "", now.Add(-1*time.Hour).Unix(), nil)
+	repo.seed("300750", "宁德时代", "", now.Add(-2*time.Hour).Unix(), nil)
+	repo.seed("000001", "平安银行", "", now.Add(-3*time.Hour).Unix(), nil)
+	p := newWatchTestPanel(t, repo)
+
+	p.removeCode, p.removeCount = "300750", 0
+	p.confirmRemove()
+	if p.selected != "600519" {
+		t.Fatalf("selected = %q, removing a background card moved the pane", p.selected)
+	}
+}
+
+// TestWatchUnnamedStockShowsItsCodeOnce: a watch with no name yet is its code,
+// and the header still copies it.
+func TestWatchUnnamedStockShowsItsCodeOnce(t *testing.T) {
+	repo := newWatchTestRepo()
+	repo.seed("600519", "", "", time.Now().Unix(), nil)
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+
+	texts := watchSnapshotTexts(driver)
+	code := 0
+	for _, text := range texts {
+		if text == "600519" {
+			code++
+		}
+	}
+	if code != 2 { // the card and the header, once each
+		t.Fatalf("the code paints %d times, want twice: %v", code, texts)
+	}
+	if _, ok := snapshotHit(driver, "复制股票代码 600519"); !ok {
+		t.Fatal("the unnamed header lost its copy target")
+	}
+	if _, ok := snapshotHit(driver, "600519 600519"); ok {
+		t.Fatal("the card's accessible name repeats the code")
+	}
+}
+
+// TestWatchLongNameAtTheMinimumWindow: a long name and a long reason stay inside
+// the 749 px content area instead of pushing the header's numbers out.
+func TestWatchLongNameAtTheMinimumWindow(t *testing.T) {
+	repo := newWatchTestRepo()
+	repo.seed("600519", "贵州茅台酒股份有限公司特别长的股票名称二十八画", "等回踩五日线不破，缩量就试一手，放量突破再加", time.Now().Unix(), nil)
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+	snapshot := driver.Snapshot()
+	for _, text := range snapshot.Texts {
+		if text.Bounds.X < -0.5 || text.Bounds.X+text.Bounds.Width > float32(snapshot.Width)+0.5 {
+			t.Fatalf("%q is painted at %v, outside the %v frame", text.Value, text.Bounds, snapshot.Width)
+		}
 	}
 }

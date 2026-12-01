@@ -525,7 +525,7 @@ func (m *Model) stockResetDialog(c ui.C, spec Spec) {
 	}
 	ui.Modal(c, &m.stock.resetOpen, "重置股票数据", ui.ModalSpec{
 		Width:       420,
-		Description: "清空当前账户的全部股票数据（本金、资金、持仓、成交、轮次、复盘、心得与设置），且不可恢复。",
+		Description: "清空当前账户的全部股票数据（本金、资金、持仓、成交、轮次、复盘、心得、观察与设置），且不可恢复。",
 	}, nil, func() {
 		if ui.Button(c, "取消").Outline().Clicked() {
 			m.stock.resetOpen = false

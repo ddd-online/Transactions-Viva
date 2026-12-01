@@ -15,11 +15,27 @@ import (
 // changes at rest, so a row reads the same whether or not its code is a target.
 // The toaster may be nil, as it is for a panel a test drives on its own.
 func copyableCode(c ui.C, code string, toaster *ui.Toaster) {
+	copyable(c, code, toaster, func(c ui.C, code string) ui.Box {
+		return typography.Caption(c, code).Mono()
+	})
+}
+
+// copyableFigure is the same target in the reader's size: a watched stock with
+// no name yet shows its code as the header's title, and that title still copies.
+func copyableFigure(c ui.C, code string, toaster *ui.Toaster) {
+	copyable(c, code, toaster, func(c ui.C, code string) ui.Box {
+		return typography.Figure(c, code)
+	})
+}
+
+// copyable paints one copy target: the text at rest, the accent under the
+// pointer, the code on the clipboard after a press.
+func copyable(c ui.C, code string, toaster *ui.Toaster, text func(ui.C, string) ui.Box) {
 	if strings.TrimSpace(code) == "" {
-		typography.Caption(c, code).Mono()
+		text(c, code)
 		return
 	}
-	label := typography.Caption(c, code).Mono().Shrink(0)
+	label := text(c, code).Shrink(0)
 	label.HitWith(ui.ID(c), "复制股票代码 "+code, gfx.HitOptions{
 		Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand,
 		Description: "把股票代码复制到剪贴板",

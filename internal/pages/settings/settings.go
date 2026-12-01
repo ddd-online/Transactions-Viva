@@ -911,7 +911,7 @@ func (m *Model) stockAccountDeleteDialog(c ui.C, spec Spec) {
 	}
 	ui.Modal(c, &m.stock.remove.open, "删除股票账户「"+m.stock.remove.name+"」？", ui.ModalSpec{
 		Width:       420,
-		Description: "账户里的本金、资金记录、持仓、成交、轮次、心得与设置会一起删除，无法恢复。",
+		Description: "账户里的本金、资金记录、持仓、成交、轮次、复盘、心得、观察与设置会一起删除，无法恢复。",
 	}, nil, func() {
 		if ui.Button(c, "取消").Outline().Clicked() {
 			m.stock.remove.open = false
