@@ -279,7 +279,7 @@ func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
 	if strings.TrimSpace(name) == "" {
 		name = watch.StockCode
 	}
-	priceText, changeText, selfText := "—", "—", "—"
+	priceText, changeText, selfText := "—", "", "—"
 	var changeValue int64
 	if knownQuote {
 		priceText = domain.MilliToYuan(quote.LatestPrice)
@@ -321,8 +321,10 @@ func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
 		ui.Row(c).FillWidth().Gap(layout.Gap).Items(ui.Baseline).Children(func() {
 			ui.Text(c, "现价").FontSize(typography.SizeCaption).Color(label)
 			ui.Text(c, priceText).FontSize(typography.SizeBody).Mono()
-			ui.Text(c, changeText).FontSize(typography.SizeCaption).
-				Mono().Color(pnlColor(*theme, changeValue))
+			if changeText != "" {
+				ui.Text(c, changeText).FontSize(typography.SizeCaption).
+					Mono().Color(pnlColor(*theme, changeValue))
+			}
 			ui.Spacer(c)
 			ui.Text(c, "自加入").FontSize(typography.SizeCaption).Color(label)
 			self := ui.Text(c, selfText).FontSize(typography.SizeBody).Mono()
@@ -398,7 +400,7 @@ func (p *watchPanel) header(c ui.C, watch *domain.StockWatch) {
 	if strings.TrimSpace(name) == "" {
 		name = watch.StockCode
 	}
-	priceText, changeText := "—", "—"
+	priceText, changeText := "—", ""
 	var changeValue int64
 	if knownQuote {
 		priceText = domain.MilliToYuan(quote.LatestPrice)
@@ -412,8 +414,10 @@ func (p *watchPanel) header(c ui.C, watch *domain.StockWatch) {
 		copyableCode(c, watch.StockCode, p.toaster)
 		ui.Spacer(c)
 		ui.Text(c, priceText).FontSize(typography.SizeBody).Mono()
-		ui.Text(c, changeText).FontSize(typography.SizeBody).Mono().
-			Color(pnlColor(*theme, changeValue))
+		if changeText != "" {
+			ui.Text(c, changeText).FontSize(typography.SizeBody).Mono().
+				Color(pnlColor(*theme, changeValue))
+		}
 	})
 }
 
@@ -656,13 +660,16 @@ func (p *watchPanel) confirmRemove() {
 	p.notify("已移除观察 "+code, ui.ToastSuccess)
 }
 
-// reloadAfterWrite rereads the list and the notes, and asks the section to
-// refresh the quote basket: a watched code joins it.
+// reloadAfterWrite rereads the screen after a write. The section's reload
+// reaches every screen and refreshes the quote basket — a watched code joins it
+// — so the page asks for that when it is wired, and rereads itself when it is
+// driven on its own.
 func (p *watchPanel) reloadAfterWrite() {
-	p.Reload()
 	if p.onChange != nil {
 		p.onChange()
+		return
 	}
+	p.Reload()
 }
 
 // addFromElsewhere puts a stock on the list from the 持仓 / 已清仓 / 明细 menus.
