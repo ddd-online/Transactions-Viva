@@ -276,8 +276,10 @@ func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
 	knownQuote := hasQuote && quote.LatestPrice > 0
 
 	name := watch.StockName
-	if strings.TrimSpace(name) == "" {
+	if strings.TrimSpace(name) == "" || strings.TrimSpace(name) == watch.StockCode {
 		name = watch.StockCode
+	} else {
+		name = strings.TrimSpace(name)
 	}
 	priceText, changeText, selfText := "—", "", "—"
 	var changeValue int64
@@ -316,7 +318,11 @@ func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
 			if p.held != nil && p.held(watch.StockCode) {
 				typography.Caption(c, "持仓中").Color(label)
 			}
-			typography.Caption(c, watch.StockCode).Mono().Color(label)
+			// A stock with no name yet is its code: printing the code twice
+			// reads like a bug.
+			if name != watch.StockCode {
+				typography.Caption(c, watch.StockCode).Mono().Color(label)
+			}
 		})
 		ui.Row(c).FillWidth().Gap(layout.Gap).Items(ui.Baseline).Children(func() {
 			ui.Text(c, "现价").FontSize(typography.SizeCaption).Color(label)
@@ -411,8 +417,15 @@ func (p *watchPanel) header(c ui.C, watch *domain.StockWatch) {
 	}
 	layout.SectionHeader(c, layout.Inset).Children(func() {
 		typography.Section(c, name)
-		copyableCode(c, watch.StockCode, p.toaster)
+		if name != watch.StockCode {
+			copyableCode(c, watch.StockCode, p.toaster)
+		}
 		ui.Spacer(c)
+		// No price, no reading: a bare dash beside the name says nothing the
+		// card's 现价 does not already say.
+		if !knownQuote {
+			return
+		}
 		ui.Text(c, priceText).FontSize(typography.SizeBody).Mono()
 		if changeText != "" {
 			ui.Text(c, changeText).FontSize(typography.SizeBody).Mono().
@@ -601,7 +614,12 @@ func (p *watchPanel) submitAdd() {
 		p.addError = "关注理由最多 " + strconv.Itoa(domain.StockWatchReasonMaxChars) + " 个字"
 		return
 	}
+	// The fetched price belongs to the code it was fetched for: typing another
+	// code after it arrived must not lend the row that price.
 	refPrice := p.addQuoteRef
+	if p.addQuoteDone != code {
+		refPrice = nil
+	}
 	if refPrice == nil {
 		if quote, ok := p.feed.quote(code); ok && quote.LatestPrice > 0 {
 			price := quote.LatestPrice

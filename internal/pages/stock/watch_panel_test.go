@@ -426,3 +426,36 @@ func TestWatchRecordsThePriceItWasAddedAt(t *testing.T) {
 		t.Fatalf("watches = %+v", repo.watches)
 	}
 }
+
+// TestWatchDoesNotLendAPriceToAnotherCode: the fetched price belongs to the code
+// it was fetched for; typing a second code before its own answer arrives must
+// not write the first code's price.
+func TestWatchDoesNotLendAPriceToAnotherCode(t *testing.T) {
+	repo := newWatchTestRepo()
+	accounts := newAccountStore()
+	accounts.reset([]domain.StockAccount{{ID: "acc", Name: "主账户"}})
+	feed := newQuoteFeed(watchTestQuotes{
+		quotes: map[string]domain.StockQuote{"600519": {LatestPrice: 1_720_300}},
+		names:  map[string]string{"600519": "贵州茅台"},
+	})
+	p := newWatchPanel(accounts, feed)
+	p.setRepository(repo)
+	driver := newWatchDriver(t, p)
+
+	p.openAdd()
+	p.addCode = "600519"
+	driver.Paint()
+	pagetest.Advance(t, driver, 50*time.Millisecond)
+	if p.addQuoteRef == nil {
+		t.Fatal("the first code's price was not fetched")
+	}
+	p.addCode = "000001"
+	p.addName = "平安银行"
+	p.submitAdd()
+	if len(repo.watches) != 1 {
+		t.Fatalf("watches = %+v", repo.watches)
+	}
+	if repo.watches[0].RefPriceMilli != nil {
+		t.Fatalf("the second code borrowed the first code's price %v", *repo.watches[0].RefPriceMilli)
+	}
+}
