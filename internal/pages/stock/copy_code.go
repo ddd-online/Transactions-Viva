@@ -20,8 +20,9 @@ func copyableCode(c ui.C, code string, toaster *ui.Toaster) {
 	})
 }
 
-// copyableFigure is the same target in the reader's size: a watched stock with
-// no name yet shows its code as the header's title, and that title still copies.
+// copyableFigure is the same target at the header's size: a watched stock with
+// no name yet shows its code as the 44px band's title, and that title still
+// copies.
 func copyableFigure(c ui.C, code string, toaster *ui.Toaster) {
 	copyable(c, code, toaster, func(c ui.C, code string) ui.Box {
 		return typography.Figure(c, code)

@@ -334,7 +334,9 @@ func (p *watchPanel) group(c ui.C, group domain.StockWatchGroup) {
 			icon = icons.ChevronDown
 		}
 		ui.Icon(c, icon).Size(14, 14).Color(theme.MutedForeground)
-		typography.Caption(c, group.Name).Grow(1).Ellipsis()
+		// One step up from the caption it was: a group has to outrank the
+		// notes' small labels, and stay lighter than the 14/600 card names.
+		typography.Body(c, group.Name).Grow(1).Ellipsis()
 		layout.SectionCount(c, strconv.Itoa(len(items))+" 只")
 	})
 	if group.ID != "" {
@@ -431,9 +433,6 @@ func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
 	card.Children(func() {
 		ui.Row(c).FillWidth().Gap(6).Items(ui.Center).Children(func() {
 			typography.BodyStrong(c, name).Grow(1).Ellipsis()
-			if p.held != nil && p.held(watch.StockCode) {
-				typography.Caption(c, "持仓中").Color(label)
-			}
 			// A stock with no name yet is its code: printing the code twice
 			// reads like a bug.
 			if name != watch.StockCode {
@@ -459,7 +458,11 @@ func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
 			}
 		})
 		ui.Row(c).FillWidth().Gap(6).Items(ui.Center).Children(func() {
-			typography.Caption(c, watchAge(watch.AddedAt)).Color(label).Grow(1).Ellipsis()
+			age := watchAge(watch.AddedAt)
+			if p.held != nil && p.held(watch.StockCode) {
+				age += " · 持仓中"
+			}
+			typography.Caption(c, age).Color(label).Grow(1).Ellipsis()
 			last := "还没有笔记"
 			if watch.LastNoteDate != "" {
 				last = "最近笔记 " + watchShortDate(watch.LastNoteDate)
