@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/vivaui/viva/ui"
 
@@ -118,6 +119,47 @@ func (f *quoteFeed) name(ctx context.Context, code string) (string, error) {
 		return "", nil
 	}
 	return f.fetcher.Name(ctx, code)
+}
+
+// search asks the source which stocks a typed name names; a nil source answers
+// none.
+func (f *quoteFeed) search(ctx context.Context, name string) ([]stockquote.Match, error) {
+	if f.fetcher == nil {
+		return nil, nil
+	}
+	return f.fetcher.Search(ctx, name)
+}
+
+// nameSearchResult is one search's answer. Failed keeps the page quiet: a source
+// that could not answer leaves the code as it was instead of reporting an error.
+type nameSearchResult struct {
+	Matches []stockquote.Match
+	Failed  bool
+}
+
+// newNameSearchEffect returns the effect that resolves a typed name to stocks,
+// the other direction of name(). Each spelling is its own key, so an answer for
+// a name the person has already changed is dropped.
+func (f *quoteFeed) newNameSearchEffect() *ui.EffectState[nameSearchResult, string] {
+	return ui.NewEffectKeyed(func(ctx context.Context, name string) (nameSearchResult, error) {
+		matches, err := f.search(ctx, name)
+		return nameSearchResult{Matches: matches, Failed: err != nil}, nil
+	})
+}
+
+// stockNameQuery says text reads as a stock name worth searching: at least two
+// characters, because one character names many stocks, and something other than
+// digits, which belong in the code field.
+func stockNameQuery(text string) bool {
+	if utf8.RuneCountInString(text) < 2 {
+		return false
+	}
+	for _, r := range text {
+		if r < '0' || r > '9' {
+			return true
+		}
+	}
+	return false
 }
 
 // heldPositions are the positions a list still holds: shares, or an open round

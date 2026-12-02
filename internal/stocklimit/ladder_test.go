@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"transactions/internal/domain"
+	"transactions/internal/stockquote"
 )
 
 type fakeCache struct {
@@ -134,6 +135,10 @@ func (q *fakeQuotes) Quotes(_ context.Context, codes []string) (map[string]domai
 }
 
 func (q *fakeQuotes) Name(context.Context, string) (string, error) { return "", nil }
+
+func (q *fakeQuotes) Search(context.Context, string) ([]stockquote.Match, error) {
+	return nil, nil
+}
 
 func clockAt(value string) func() time.Time {
 	return func() time.Time {

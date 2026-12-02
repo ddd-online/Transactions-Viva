@@ -16,6 +16,7 @@ import (
 	"transactions/internal/components/layout"
 	"transactions/internal/domain"
 	"transactions/internal/pages/pagetest"
+	"transactions/internal/stockquote"
 )
 
 // watchTestRepo answers the 观察 page's seven methods over memory: the list, the
@@ -342,6 +343,65 @@ func TestWatchAddsThroughTheDrawer(t *testing.T) {
 	}
 }
 
+// TestWatchFillsTheCodeFromTheName: the dialog's two fields fill each other. A
+// name typed by hand resolves to its code, so the stock can be added without
+// knowing the code, and the name stays exactly as typed.
+func TestWatchFillsTheCodeFromTheName(t *testing.T) {
+	repo := newWatchTestRepo()
+	accounts := newAccountStore()
+	accounts.reset([]domain.StockAccount{{ID: "acc", Name: "主账户"}})
+	feed := newQuoteFeed(watchTestQuotes{
+		quotes:  map[string]domain.StockQuote{"600519": {LatestPrice: 1_720_300, PrevClose: 1_700_000}},
+		names:   map[string]string{"600519": "贵州茅台"},
+		matches: map[string][]stockquote.Match{"茅台": {{Code: "600519", Name: "贵州茅台"}}},
+	})
+	p := newWatchPanel(accounts, feed)
+	p.setRepository(repo)
+	driver := newWatchDriver(t, p)
+
+	pagetest.Click(t, driver, "添加观察")
+	pagetest.Click(t, driver, "股票名称")
+	driver.Type("茅台")
+	pagetest.Advance(t, driver, 50*time.Millisecond)
+	if p.addCode != "600519" {
+		t.Fatalf("code = %q, want the one the name resolved to", p.addCode)
+	}
+	if p.addName != "茅台" {
+		t.Fatalf("name = %q, want it left alone", p.addName)
+	}
+	pagetest.Click(t, driver, "添加")
+	pagetest.Advance(t, driver, 50*time.Millisecond)
+	if len(repo.watches) != 1 || repo.watches[0].StockCode != "600519" || repo.watches[0].StockName != "茅台" {
+		t.Fatalf("watches = %+v", repo.watches)
+	}
+}
+
+// TestWatchKeepsTheCodeTypedByHand: a code someone wrote is theirs; the name
+// fills a code only while the field is empty or still holds what a name found.
+func TestWatchKeepsTheCodeTypedByHand(t *testing.T) {
+	repo := newWatchTestRepo()
+	accounts := newAccountStore()
+	accounts.reset([]domain.StockAccount{{ID: "acc", Name: "主账户"}})
+	feed := newQuoteFeed(watchTestQuotes{
+		names:   map[string]string{"600000": "浦发银行"},
+		matches: map[string][]stockquote.Match{"茅台": {{Code: "600519", Name: "贵州茅台"}}},
+	})
+	p := newWatchPanel(accounts, feed)
+	p.setRepository(repo)
+	driver := newWatchDriver(t, p)
+
+	pagetest.Click(t, driver, "添加观察")
+	pagetest.Click(t, driver, "股票代码")
+	driver.Type("600000")
+	pagetest.Advance(t, driver, 50*time.Millisecond)
+	pagetest.Click(t, driver, "股票名称")
+	driver.Type("茅台")
+	pagetest.Advance(t, driver, 50*time.Millisecond)
+	if p.addCode != "600000" {
+		t.Fatalf("code = %q, want the one typed by hand", p.addCode)
+	}
+}
+
 // TestWatchAddDialogStacksTheCodeAndName: 添加观察 asks for the code and the name
 // as two rows, each field under its own label, and explains nothing above them.
 func TestWatchAddDialogStacksTheCodeAndName(t *testing.T) {
@@ -563,10 +623,12 @@ func TestWatchFitsTheMinimumWindow(t *testing.T) {
 	t.Fatal("the card registered no hit")
 }
 
-// watchTestQuotes answers the quote source: one price per code and the names.
+// watchTestQuotes answers the quote source: one price per code, the names, and
+// the ranked matches of a typed name.
 type watchTestQuotes struct {
-	quotes map[string]domain.StockQuote
-	names  map[string]string
+	quotes  map[string]domain.StockQuote
+	names   map[string]string
+	matches map[string][]stockquote.Match
 }
 
 func (q watchTestQuotes) Quotes(_ context.Context, codes []string) (map[string]domain.StockQuote, error) {
@@ -577,6 +639,10 @@ func (q watchTestQuotes) Quotes(_ context.Context, codes []string) (map[string]d
 		}
 	}
 	return out, nil
+}
+
+func (q watchTestQuotes) Search(_ context.Context, name string) ([]stockquote.Match, error) {
+	return q.matches[name], nil
 }
 
 func (q watchTestQuotes) Name(_ context.Context, code string) (string, error) {

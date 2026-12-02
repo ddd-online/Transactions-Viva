@@ -12,7 +12,9 @@ import (
 
 	"transactions/internal/components/layout"
 	"transactions/internal/domain"
+	"transactions/internal/pages/pagetest"
 	"transactions/internal/repository"
+	"transactions/internal/stockquote"
 	"transactions/internal/store/storetest"
 )
 
@@ -341,5 +343,52 @@ func TestPositionsRefreshRefetchesTheDay(t *testing.T) {
 	}
 	if positionsTestShows(driver, "名称未变") {
 		t.Fatal("the refresh still reports a second, narrower outcome")
+	}
+}
+
+// TestPositionsFillsTheCodeFromTheName: 建仓's two fields fill each other, so a
+// round opens from whichever of the name and the code the person remembers, and
+// a code typed by hand is never replaced.
+func TestPositionsFillsTheCodeFromTheName(t *testing.T) {
+	fixture := storetest.Open(t)
+	ctx := context.Background()
+	account, err := fixture.Workspace.CreateStockAccount(ctx, "主账户", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	accounts := newAccountStore()
+	accounts.reset([]domain.StockAccount{account})
+	feed := newQuoteFeed(watchTestQuotes{
+		names:   map[string]string{"600519": "贵州茅台", "600000": "浦发银行"},
+		matches: map[string][]stockquote.Match{"贵州茅台": {{Code: "600519", Name: "贵州茅台"}}},
+	})
+	panel := newPositionsPanel(accounts, feed)
+	panel.toaster = &ui.Toaster{}
+	panel.setRepository(fixture.Workspace)
+	driver := positionsTestDriver(t, panel)
+
+	positionsTestClick(t, driver, "建仓")
+	positionsTestType(t, driver, "股票名称", "贵州茅台")
+	pagetest.Advance(t, driver, 50*time.Millisecond)
+	if panel.tradeCode != "600519" {
+		t.Fatalf("code = %q, want the one the name resolved to", panel.tradeCode)
+	}
+	if panel.tradeName != "贵州茅台" {
+		t.Fatalf("name = %q, want it left alone", panel.tradeName)
+	}
+
+	// The 股票名称 field writes a code only while the field is empty or still
+	// holds what a name found; a code typed into it stays.
+	other := newPositionsPanel(accounts, feed)
+	other.toaster = &ui.Toaster{}
+	other.setRepository(fixture.Workspace)
+	driver = positionsTestDriver(t, other)
+	positionsTestClick(t, driver, "建仓")
+	positionsTestType(t, driver, "股票代码", "600000")
+	pagetest.Advance(t, driver, 50*time.Millisecond)
+	positionsTestType(t, driver, "股票名称", "贵州茅台")
+	pagetest.Advance(t, driver, 50*time.Millisecond)
+	if other.tradeCode != "600000" {
+		t.Fatalf("code = %q, want the one typed by hand", other.tradeCode)
 	}
 }

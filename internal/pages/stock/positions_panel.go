@@ -86,6 +86,15 @@ type positionsPanel struct {
 	tradeNameKey    string
 	tradeNameDone   string
 	tradeAutoName   string
+	// tradeAutoCode is the code the dialog's 股票名称 filled. A code someone
+	// types takes the field back, and no search overwrites it afterwards.
+	tradeAutoCode string
+	// tradeSearch resolves a typed 股票名称 to a 股票代码 — the other direction of
+	// tradeNameEffect. tradeSearchKey is the name being searched and
+	// tradeSearchDone the last one answered, so one spelling starts one search.
+	tradeSearch     *ui.EffectState[nameSearchResult, string]
+	tradeSearchKey  string
+	tradeSearchDone string
 
 	errorMessage string
 
@@ -190,6 +199,7 @@ func newPositionsPanel(accounts *accountStore, feed *quoteFeed) *positionsPanel 
 	}
 	p.refreshEffect = p.newNameEffect()
 	p.tradeNameEffect = p.newNameEffect()
+	p.tradeSearch = feed.newNameSearchEffect()
 	return p
 }
 
@@ -231,6 +241,7 @@ func (p *positionsPanel) Reload() {
 	p.errorMessage = ""
 	p.refreshKey, p.refreshDone = "", ""
 	p.tradeNameKey, p.tradeNameDone = "", ""
+	p.tradeSearchKey, p.tradeSearchDone = "", ""
 
 	if p.repo == nil || p.active() == "" {
 		p.positions = nil
@@ -971,6 +982,7 @@ func (p *positionsPanel) tradeDialog(c ui.C) {
 		return
 	}
 	p.ensureTradeName(c)
+	p.ensureTradeCode(c)
 	title := "委托" + domain.TradeTypeLabel(p.tradeType)
 	position := p.positionByCode(p.tradeCode)
 	fixedLots := p.tradeType == domain.TradeClose && position != nil && position.Quantity > 0
@@ -988,6 +1000,7 @@ func (p *positionsPanel) tradeDialog(c ui.C) {
 				positionsFormColumn(c, "股票代码", func() {
 					if ui.TextField(c, &p.tradeCode, "股票代码", "例如：600000").
 						Disabled(!isOpen).Grow(1).Changed() {
+						p.tradeAutoCode = ""
 						if p.tradeAutoName != "" && p.tradeName == p.tradeAutoName {
 							p.tradeName = ""
 						}
@@ -1284,6 +1297,50 @@ func (p *positionsPanel) ensureTradeName(c ui.C) {
 	}
 }
 
+// ensureTradeCode is ensureTradeName's other direction: a typed 股票名称 fills
+// the 股票代码, so a round can be opened from the name alone. It only fills a
+// code nobody wrote by hand, answers each spelling once, and leaves the name
+// exactly as typed — rewriting it would fight whoever is still typing.
+func (p *positionsPanel) ensureTradeCode(c ui.C) {
+	if !p.tradeOpen || p.tradeType != domain.TradeOpen {
+		return
+	}
+	name := strings.TrimSpace(p.tradeName)
+	if name == "" || name == p.tradeAutoName || !stockNameQuery(name) {
+		return
+	}
+	if p.tradeCode != "" && p.tradeCode != p.tradeAutoCode {
+		return
+	}
+	if p.tradeSearchKey != name {
+		p.tradeSearchKey, p.tradeSearchDone = name, ""
+	}
+	if p.tradeSearchDone == p.tradeSearchKey {
+		return
+	}
+	ui.Effect(c, p.tradeSearch, name)
+	result, _, ok := p.tradeSearch.Take()
+	if !ok {
+		return
+	}
+	p.tradeSearchDone = p.tradeSearchKey
+	if result.Failed || len(result.Matches) == 0 ||
+		!p.tradeOpen || p.tradeType != domain.TradeOpen {
+		return
+	}
+	if strings.TrimSpace(p.tradeName) != name {
+		return
+	}
+	if p.tradeCode != "" && p.tradeCode != p.tradeAutoCode {
+		return
+	}
+	code := result.Matches[0].Code
+	p.tradeCode, p.tradeAutoCode = code, code
+	// The name is already known; asking the source for it again would spend a
+	// request and could only overwrite what the person typed.
+	p.tradeNameKey, p.tradeNameDone = code, code
+}
+
 // ------------------------------------------------------------------ 写入
 
 func (p *positionsPanel) notify(message string, kind ui.ToastKind) {
@@ -1440,6 +1497,7 @@ func (p *positionsPanel) openTrade(kind string, position *domain.StockPosition) 
 	p.tradeError = ""
 	p.tradeAutoName = ""
 	p.tradeNameKey, p.tradeNameDone = "", ""
+	p.tradeAutoCode, p.tradeSearchKey, p.tradeSearchDone = "", "", ""
 	p.tradePick.Open = false
 	p.tradeCode, p.tradeName = "", ""
 	positionLots := ""

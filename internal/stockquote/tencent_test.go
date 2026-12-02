@@ -121,6 +121,67 @@ func TestTencentFetcherFailureIsEmpty(t *testing.T) {
 	if name, err := fetcher.Name(context.Background(), "600000"); err != nil || name != "" {
 		t.Fatalf("Name = %q, %v; want empty, nil", name, err)
 	}
+	fetcher.SearchBaseURL = server.URL
+	if matches, err := fetcher.Search(context.Background(), "浦发银行"); err != nil || len(matches) != 0 {
+		t.Fatalf("Search = %+v, %v; want empty, nil", matches, err)
+	}
+}
+
+// TestTencentFetcherSearch: the name endpoint answers with ranked matches, and
+// only the stocks the app can hold survive — a Hong Kong listing is dropped, a
+// repeat is dropped, and the \uXXXX names come back readable.
+func TestTencentFetcherSearch(t *testing.T) {
+	var queries []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.URL.Query().Get("q"))
+		body := `v_hint="sh~600519~\u8d35\u5dde\u8305\u53f0~gzmt~GP-A^hk~01833~` +
+			`\u5e73\u5b89\u597d\u533b\u751f~pahys~GP^sz~600519~` +
+			`\u91cd\u590d~dup~GP-A^sz~000001~\u5e73\u5b89\u94f6\u884c~payh~GP-A";`
+		_, _ = w.Write([]byte(body))
+	}))
+	defer server.Close()
+
+	fetcher := NewTencentFetcher()
+	fetcher.SearchBaseURL = server.URL + "/"
+	matches, err := fetcher.Search(context.Background(), " 贵州茅台 ")
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if len(queries) != 1 || queries[0] != "贵州茅台" {
+		t.Fatalf("queries = %v", queries)
+	}
+	if len(matches) != 2 {
+		t.Fatalf("matches = %+v", matches)
+	}
+	if matches[0].Code != "600519" || matches[0].Name != "贵州茅台" {
+		t.Fatalf("first match = %+v", matches[0])
+	}
+	if matches[1].Code != "000001" || matches[1].Name != "平安银行" {
+		t.Fatalf("second match = %+v", matches[1])
+	}
+}
+
+// TestTencentFetcherSearchAsksNothingForAnEmptyName: a blank name is not a
+// request, and an endpoint that found nothing is no matches.
+func TestTencentFetcherSearchAsksNothingForAnEmptyName(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		_, _ = w.Write([]byte(`v_hint="N";`))
+	}))
+	defer server.Close()
+
+	fetcher := NewTencentFetcher()
+	fetcher.SearchBaseURL = server.URL
+	if matches, err := fetcher.Search(context.Background(), "  "); err != nil || len(matches) != 0 {
+		t.Fatalf("blank search = %+v, %v", matches, err)
+	}
+	if requests != 0 {
+		t.Fatalf("requests = %d, want none", requests)
+	}
+	if matches, err := fetcher.Search(context.Background(), "不存在的股票"); err != nil || len(matches) != 0 {
+		t.Fatalf("miss = %+v, %v", matches, err)
+	}
 }
 
 func TestParseQuoteTimeRejectsMalformed(t *testing.T) {

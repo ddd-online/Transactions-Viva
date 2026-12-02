@@ -6,6 +6,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -28,6 +29,9 @@ type TencentFetcher struct {
 	Client *http.Client
 	// BaseURL overrides the endpoint; a trailing slash is allowed.
 	BaseURL string
+	// SearchBaseURL overrides the name-search endpoint; a trailing slash is
+	// allowed. The default is the smartbox host the quote host redirects to.
+	SearchBaseURL string
 	// Now supplies the fallback quote time when field 30 is missing or invalid.
 	Now func() time.Time
 }
@@ -36,7 +40,13 @@ var _ Fetcher = (*TencentFetcher)(nil)
 
 const (
 	tencentBaseURL = "http://qt.gtimg.cn"
-	quoteTimeout   = 3 * time.Second
+	// tencentSearchBaseURL is the name search's host. The plain-http one answers
+	// with a redirect to this, so the client goes straight here.
+	tencentSearchBaseURL = "https://smartbox.gtimg.cn"
+	quoteTimeout         = 3 * time.Second
+	// searchLimit caps one search. A dialog fills one code from the best match;
+	// the rest is only kept so a later screen could offer a choice.
+	searchLimit = 10
 	// Field indexes in the Tencent payload, matching the project.
 	fieldName      = 1
 	fieldCode      = 2
@@ -101,6 +111,29 @@ func (f *TencentFetcher) Name(ctx context.Context, code string) (string, error) 
 		return "", nil
 	}
 	return strings.TrimSpace(fields[0][fieldName]), nil
+}
+
+// Search asks the name endpoint which stocks match name. The reply ranks them,
+// so the first match is the one the source considers closest; names arrive as
+// \uXXXX escapes because the endpoint prints them for a script to read.
+func (f *TencentFetcher) Search(ctx context.Context, name string) ([]Match, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, nil
+	}
+	payload, err := f.fetch(ctx, f.searchBaseURL()+"/s3/?v=2&q="+url.QueryEscape(name)+"&t=all")
+	if err != nil {
+		return nil, nil
+	}
+	return parseTencentMatches(payload), nil
+}
+
+func (f *TencentFetcher) searchBaseURL() string {
+	base := strings.TrimSpace(f.SearchBaseURL)
+	if base == "" {
+		return tencentSearchBaseURL
+	}
+	return strings.TrimRight(base, "/")
 }
 
 func (f *TencentFetcher) baseURL() string {
@@ -261,6 +294,76 @@ func parseDecimal(raw string) (float64, bool) {
 		return 0, false
 	}
 	return value, true
+}
+
+// parseTencentMatches parses a smartbox reply into the stocks the app can hold:
+//
+//	v_hint="sh~600519~\u8d35\u5dde\u8305\u53f0~gzmt~GP-A^sz~000001~..."
+//
+// One segment per match, best first, fields separated by '~'. A segment whose
+// code the app does not trade (a Hong Kong listing, say) is dropped, and so is a
+// repeat. "N" is the endpoint's way of saying it found nothing.
+func parseTencentMatches(payload string) []Match {
+	body, ok := hintBody(payload)
+	if !ok || body == "" || body == "N" {
+		return nil
+	}
+	var matches []Match
+	seen := make(map[string]bool, 4)
+	for _, segment := range strings.Split(body, "^") {
+		fields := strings.Split(segment, "~")
+		if len(fields) < 3 {
+			continue
+		}
+		code := strings.TrimSpace(fields[1])
+		name := strings.TrimSpace(decodeHintText(fields[2]))
+		if name == "" || !domain.IsValidStockCode(code) || seen[code] {
+			continue
+		}
+		seen[code] = true
+		matches = append(matches, Match{Code: code, Name: name})
+		if len(matches) == searchLimit {
+			break
+		}
+	}
+	return matches
+}
+
+// hintBody is the quoted body of a v_hint reply.
+func hintBody(payload string) (string, bool) {
+	const marker = `v_hint="`
+	start := strings.Index(payload, marker)
+	if start < 0 {
+		return "", false
+	}
+	body := payload[start+len(marker):]
+	end := strings.IndexByte(body, '"')
+	if end < 0 {
+		return "", false
+	}
+	return body[:end], true
+}
+
+// decodeHintText expands the \uXXXX escapes the search endpoint prints; every
+// other byte is kept as it is, so a name the endpoint sent plainly still reads.
+func decodeHintText(raw string) string {
+	if !strings.Contains(raw, `\u`) {
+		return raw
+	}
+	var out strings.Builder
+	out.Grow(len(raw))
+	for i := 0; i < len(raw); {
+		if raw[i] == '\\' && i+5 < len(raw) && raw[i+1] == 'u' {
+			if value, err := strconv.ParseUint(raw[i+2:i+6], 16, 32); err == nil {
+				out.WriteRune(rune(value))
+				i += 6
+				continue
+			}
+		}
+		out.WriteByte(raw[i])
+		i++
+	}
+	return out.String()
 }
 
 // parseQuoteTime parses YYYYMMDDHHMMSS. The implementation read the

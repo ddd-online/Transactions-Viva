@@ -13,6 +13,7 @@ import (
 	"github.com/vivaui/viva/ui"
 
 	"transactions/internal/domain"
+	"transactions/internal/stockquote"
 )
 
 // countingQuotes is a Fetcher that counts basket fetches.
@@ -42,6 +43,10 @@ func (c *countingQuotes) lastRequest() []string {
 }
 
 func (c *countingQuotes) Name(context.Context, string) (string, error) { return "", nil }
+
+func (c *countingQuotes) Search(context.Context, string) ([]stockquote.Match, error) {
+	return nil, nil
+}
 
 // feedDriver drives a page that only ensures the feed for the account and codes
 // the closures return. One driver per test: an EffectState belongs to one page.
@@ -181,5 +186,24 @@ func TestAccountOverviewCountsQuoteLessPositions(t *testing.T) {
 	feed.quotes["600519"] = domain.StockQuote{LatestPrice: 1000}
 	if got := p.overview().QuoteFailedCount; got != 0 {
 		t.Fatalf("quote-less positions with a quote = %d, want 0", got)
+	}
+}
+
+// TestStockNameQueryKeepsCodesOutOfTheSearch: a name worth searching has at
+// least two characters and is not a code, which belongs in the code field.
+func TestStockNameQueryKeepsCodesOutOfTheSearch(t *testing.T) {
+	for _, test := range []struct {
+		text string
+		want bool
+	}{
+		{text: "茅台", want: true},
+		{text: "贵州茅台", want: true},
+		{text: "茅", want: false},
+		{text: "", want: false},
+		{text: "600519", want: false},
+	} {
+		if got := stockNameQuery(test.text); got != test.want {
+			t.Fatalf("stockNameQuery(%q) = %v, want %v", test.text, got, test.want)
+		}
 	}
 }

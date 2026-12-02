@@ -76,6 +76,15 @@ type watchPanel struct {
 	addNameKey  string
 	addNameDone string
 	addEffect   *ui.EffectState[positionsNameResult, positionsNameRequest]
+	// addAutoCode is the code the 股票名称 field filled. A code someone types
+	// takes the field back, and no search overwrites it afterwards.
+	addAutoCode string
+	// addSearch resolves a typed 股票名称 to a 股票代码 — the other direction of
+	// addEffect. addSearchKey is the name being searched and addSearchDone the
+	// last one answered, so one spelling starts one search.
+	addSearch     *ui.EffectState[nameSearchResult, string]
+	addSearchKey  string
+	addSearchDone string
 	// addQuote fetches the price of the code being added while the dialog is
 	// open: the basket only carries codes some page already shows, so a code just
 	// typed has no quote, and 自加入 needs the price it was added at. The fetch
@@ -166,6 +175,7 @@ func newWatchPanel(accounts *accountStore, feed *quoteFeed) *watchPanel {
 		result.Name = strings.TrimSpace(name)
 		return result, nil
 	}).Sequential()
+	p.addSearch = feed.newNameSearchEffect()
 	p.addQuote = ui.NewEffectKeyed(func(ctx context.Context, request watchQuoteRequest) (watchQuoteResult, error) {
 		result := watchQuoteResult{Code: request.Code}
 		if !p.feed.available() {
@@ -261,6 +271,9 @@ func (p *watchPanel) View(c ui.C) {
 		emptyAccountPage(c)
 		return
 	}
+	// A typed name fills the code and a typed code fills the name: the dialog
+	// accepts whichever one the person remembers.
+	p.ensureAddCode(c)
 	p.ensureAddName(c)
 	p.ensureAddQuote(c)
 	layout.Page(c, p.toolbar, p.body)
@@ -778,6 +791,7 @@ func (p *watchPanel) openAdd() {
 	p.CloseOverlays()
 	p.addOpen, p.addCode, p.addName, p.addReason, p.addError = true, "", "", "", ""
 	p.addAutoName, p.addNameKey, p.addNameDone = "", "", ""
+	p.addAutoCode, p.addSearchKey, p.addSearchDone = "", "", ""
 	p.addQuoteDone, p.addQuoteRef = "", nil
 	p.addGroup, p.addGroups = "", p.groupNames()
 }
@@ -1220,7 +1234,9 @@ func (p *watchPanel) addDialog(c ui.C) {
 			// The code and the name are two rows: each field carries its own
 			// label, and the dialog says nothing the fields do not.
 			positionsFormColumn(c, "股票代码", func() {
-				ui.TextField(c, &p.addCode, "股票代码", "").Grow(1)
+				if ui.TextField(c, &p.addCode, "股票代码", "").Grow(1).Changed() {
+					p.addAutoCode = ""
+				}
 			})
 			positionsFormColumn(c, "股票名称", func() {
 				ui.TextField(c, &p.addName, "股票名称", "").Grow(1)
@@ -1438,6 +1454,50 @@ func (p *watchPanel) ensureAddName(c ui.C) {
 		p.addName = result.Name
 		p.addAutoName = result.Name
 	}
+}
+
+// ensureAddCode is ensureAddName's other direction: a typed 股票名称 fills the
+// 股票代码, so someone who remembers the name can add the stock without looking
+// the code up. Each spelling is searched once, a code the person wrote is never
+// replaced, and the name is left exactly as typed — rewriting it would fight
+// whoever is still typing the next character.
+func (p *watchPanel) ensureAddCode(c ui.C) {
+	if !p.addOpen {
+		return
+	}
+	name := strings.TrimSpace(p.addName)
+	if name == "" || name == p.addAutoName || !stockNameQuery(name) {
+		return
+	}
+	if p.addCode != "" && p.addCode != p.addAutoCode {
+		return
+	}
+	if p.addSearchKey != name {
+		p.addSearchKey, p.addSearchDone = name, ""
+	}
+	if p.addSearchDone == p.addSearchKey {
+		return
+	}
+	ui.Effect(c, p.addSearch, name)
+	result, _, ok := p.addSearch.Take()
+	if !ok {
+		return
+	}
+	p.addSearchDone = p.addSearchKey
+	if result.Failed || len(result.Matches) == 0 || !p.addOpen {
+		return
+	}
+	if strings.TrimSpace(p.addName) != name {
+		return
+	}
+	if p.addCode != "" && p.addCode != p.addAutoCode {
+		return
+	}
+	code := result.Matches[0].Code
+	p.addCode, p.addAutoCode = code, code
+	// The name is already known; asking the source for it again would spend a
+	// request and could only overwrite what the person typed.
+	p.addNameKey, p.addNameDone = code, code
 }
 
 // watchAddedDate is the local day a stock joined the list.
