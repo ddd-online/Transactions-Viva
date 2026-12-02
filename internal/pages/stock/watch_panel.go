@@ -1313,8 +1313,7 @@ func (p *watchPanel) noteDialog(c ui.C) {
 	// date field above it: typing right after 写今日 must land in the note.
 	textID := ui.ID(c)
 	ui.Modal(c, &p.noteOpen, title, ui.ModalSpec{
-		Width: 560, Description: "一天一条，写下你在等的信号。",
-		InitialFocus: textID,
+		Width: 560, InitialFocus: textID,
 	}, func() {
 		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
 			// The field picks the day this dialog edits, so a past day stays

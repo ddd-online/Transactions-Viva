@@ -489,6 +489,11 @@ func TestWatchWritesTodayThroughTheCardMenu(t *testing.T) {
 	if !p.noteOpen || p.noteDate != domain.Today() {
 		t.Fatalf("note dialog = %v on %q", p.noteOpen, p.noteDate)
 	}
+	// The dialog carries its title, the date and the note; it explains nothing
+	// above them.
+	if watchShows(driver, "一天一条") {
+		t.Fatal("观察笔记 still explains itself above the fields")
+	}
 	p.noteText = "今天放量了"
 	p.saveNote()
 	if len(repo.notes["600519"]) != 1 {
