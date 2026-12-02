@@ -184,7 +184,9 @@ type Spec struct {
 
 	// 数据备份 works on the open workspace. The shell resolves the backup
 	// directory, writes / restores the files and reopens the workspace after a
-	// restore; the page only asks and reports.
+	// restore; the page only asks and reports. OnRevealPath shows a directory in
+	// the system file manager — the 打开 keys — and runs after the paint, like
+	// every command that leaves the window for the shell.
 	BackupDir               string
 	AutoBackup              bool
 	RecentWorkspaces        []string
@@ -194,7 +196,7 @@ type Spec struct {
 	OnDeleteBackup          func(BackupEntry) error
 	OnPickRestoreFile       func() (BackupEntry, bool, error)
 	OnChangeBackupDir       func() error
-	OnOpenPath              func(string) error
+	OnRevealPath            func(string) error
 	OnSetAutoBackup         func(bool) error
 	OnOpenRecentWorkspace   func(string) error
 	OnRemoveRecentWorkspace func(string) error

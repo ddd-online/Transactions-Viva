@@ -74,7 +74,7 @@ func (m *Model) settingsSpecFor(section string) settings.Spec {
 		spec.OnDeleteBackup = m.deleteBackup
 		spec.OnPickRestoreFile = m.pickRestoreBackup
 		spec.OnChangeBackupDir = m.changeBackupDir
-		spec.OnOpenPath = m.openPath
+		spec.OnRevealPath = m.revealPath
 		spec.OnSetAutoBackup = m.setAutoBackup
 		spec.OnOpenRecentWorkspace = m.openRecentWorkspace
 		spec.OnRemoveRecentWorkspace = m.removeRecentWorkspace

@@ -172,10 +172,12 @@ func (m *Model) autoBackupIfNeeded() {
 	_, _ = m.backups.AutoBackupIfNeeded(context.Background(), m.workspace, m.backupDir(), true)
 }
 
-// openPath is the shell's "open this folder" command for 数据备份.
-func (m *Model) openPath(path string) error {
+// revealPath shows a directory of 数据备份 in the system file manager. RevealPath
+// takes a directory, unlike OpenPath, which is for documents and refuses one; it
+// can wait for the file manager, so the page calls it after the paint.
+func (m *Model) revealPath(path string) error {
 	if strings.TrimSpace(path) == "" {
 		return nil
 	}
-	return app.OpenPath(path)
+	return app.RevealPath(path)
 }

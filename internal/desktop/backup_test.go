@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/vivaui/viva/app"
+
 	"transactions/internal/pages/settings"
 )
 
@@ -20,6 +22,43 @@ func TestDataBackupCreatesAndListsManualBackup(t *testing.T) {
 	if !shows(driver, "手动") {
 		t.Fatal("manual backup entry is not shown")
 	}
+}
+
+// TestDataBackupOpenRevealsTheDirectory drives both 打开 keys of 数据备份. They
+// used to hand a directory to app.OpenPath, which is for documents and refuses
+// one, so the keys could only report a failure; they now reveal the directory in
+// the system file manager.
+func TestDataBackupOpenRevealsTheDirectory(t *testing.T) {
+	driver, model := open(t)
+	click(t, driver, "设置")
+	click(t, driver, "数据备份")
+	for i, want := range []string{model.backupDir(), model.workspace.Directory()} {
+		clickNthLabel(t, driver, "打开", i)
+		if got, ok := driver.LastRevealedPath(); !ok || got != want {
+			t.Fatalf("打开 #%d revealed %q (found %v), want %q", i, got, ok, want)
+		}
+	}
+}
+
+// clickNthLabel presses the middle of the nth enabled control painted with this
+// name, in the order the page declared them: 数据备份 has two keys called 打开.
+func clickNthLabel(t *testing.T, driver *app.Driver, name string, n int) {
+	t.Helper()
+	seen := 0
+	for _, hit := range driver.Snapshot().Hits {
+		if hit.Label != name || hit.IsLabel || hit.Disabled {
+			continue
+		}
+		if seen == n {
+			b := hit.Bounds
+			if err := driver.Click(b.X+b.Width/2, b.Y+b.Height/2); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+		seen++
+	}
+	t.Fatalf("no control #%d named %q", n, name)
 }
 
 func TestDataBackupRestoresAndReopensWorkspace(t *testing.T) {

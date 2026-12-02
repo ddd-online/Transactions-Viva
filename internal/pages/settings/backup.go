@@ -70,6 +70,10 @@ func (m *Model) backupManualGroup(c ui.C, spec Spec) {
 	})
 }
 
+// backupSettingsGroup is 备份位置、工作空间目录 and 自动备份. Both 打开 keys hand a
+// directory to the shell's file manager, which waits by pumping the window's
+// messages: their click runs after the click's paint (c.After), like the 更改
+// key's picker, so a nested repaint cannot end the frame the page is declaring.
 func (m *Model) backupSettingsGroup(c ui.C, spec Spec) {
 	controls.Row(c, "备份位置", spec.BackupDir, func() {
 		change := ui.Button(c, "更改").Secondary()
@@ -84,21 +88,25 @@ func (m *Model) backupSettingsGroup(c ui.C, spec Spec) {
 			})
 		}
 		open := ui.Button(c, "打开").Secondary()
-		if spec.BackupDir == "" || spec.OnOpenPath == nil {
+		if spec.BackupDir == "" || spec.OnRevealPath == nil {
 			open = open.Disabled(true)
 		}
 		if open.Clicked() {
-			m.report("打开备份位置失败", func() error { return spec.OnOpenPath(spec.BackupDir) })
+			c.After(func() {
+				m.report("打开备份位置失败", func() error { return spec.OnRevealPath(spec.BackupDir) })
+			})
 		}
 	})
 	ui.Divider(c)
 	controls.Row(c, "工作空间目录", "", func() {
 		open := ui.Button(c, "打开").Secondary()
-		if spec.Workspace == "" || spec.OnOpenPath == nil {
+		if spec.Workspace == "" || spec.OnRevealPath == nil {
 			open = open.Disabled(true)
 		}
 		if open.Clicked() {
-			m.report("打开工作空间失败", func() error { return spec.OnOpenPath(spec.Workspace) })
+			c.After(func() {
+				m.report("打开工作空间失败", func() error { return spec.OnRevealPath(spec.Workspace) })
+			})
 		}
 	})
 	ui.Divider(c)
