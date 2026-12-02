@@ -155,7 +155,6 @@ type Spec struct {
 	StockError                string
 	OnSetStockAccount         func(id string) error
 	OnSaveStockTags           func(tags []string) ([]string, error)
-	OnSaveStockWatchTags      func(tags []string) ([]string, error)
 	OnSaveStockReviewTemplate func(template string, daily *string) (domain.StockReviewSetting, error)
 	OnSaveStockFee            func(fee domain.RoundFee) error
 	OnRollbackStockOperation  func() (domain.StockOperationRollback, error)

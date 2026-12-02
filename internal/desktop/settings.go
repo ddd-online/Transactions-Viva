@@ -49,7 +49,6 @@ func (m *Model) settingsSpecFor(section string) settings.Spec {
 		spec.StockError = stockErr
 		spec.OnSetStockAccount = m.setStockAccount
 		spec.OnSaveStockTags = m.saveStockTags
-		spec.OnSaveStockWatchTags = m.saveStockWatchTags
 		spec.OnSaveStockReviewTemplate = m.saveStockReviewTemplate
 		spec.OnSaveStockFee = m.saveStockFee
 		spec.OnRollbackStockOperation = m.rollbackStockOperation
@@ -299,7 +298,7 @@ func (m *Model) stockSettingsConfig() (*settings.StockConfig, string) {
 		return nil, err.Error()
 	}
 	return &settings.StockConfig{
-		Account: account, Tags: stockSettings.TradeTags, WatchTags: stockSettings.WatchTags,
+		Account: account, Tags: stockSettings.TradeTags,
 		Review: stockSettings.Review, Fee: stockSettings.Fee, Operations: stockSettings.Operations,
 	}, ""
 }
@@ -312,14 +311,6 @@ func (m *Model) setStockAccount(id string) error {
 
 func (m *Model) saveStockTags(tags []string) ([]string, error) {
 	saved, err := m.stock.SaveStockTags(tags)
-	if err == nil {
-		m.invalidate()
-	}
-	return saved, err
-}
-
-func (m *Model) saveStockWatchTags(tags []string) ([]string, error) {
-	saved, err := m.stock.SaveStockWatchTags(tags)
 	if err == nil {
 		m.invalidate()
 	}

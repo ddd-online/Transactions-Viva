@@ -7,7 +7,6 @@ import (
 	"fmt"
 
 	"github.com/vivaui/viva/gfx"
-	"github.com/vivaui/viva/text"
 	"github.com/vivaui/viva/ui"
 
 	"transactions/internal/domain"
@@ -52,12 +51,10 @@ type sectionRepository interface {
 	UpdateStockAccount(ctx context.Context, id, name, description string) error
 	DeleteStockAccount(ctx context.Context, id string) error
 	StockTradeTags(ctx context.Context, accountID string) ([]string, error)
-	StockWatchTags(ctx context.Context, accountID string) ([]string, error)
 	StockReviewTemplates(ctx context.Context, accountID string) (domain.StockReviewSetting, error)
 	StockFeeSetting(ctx context.Context, accountID string) (domain.StockFeeSetting, error)
 	StockOperations(ctx context.Context, accountID string) ([]domain.StockOperation, error)
 	SaveStockTradeTags(ctx context.Context, accountID string, tags []string) ([]string, error)
-	SaveStockWatchTags(ctx context.Context, accountID string, tags []string) ([]string, error)
 	SaveStockReviewTemplate(ctx context.Context, accountID, template string, daily *string) (domain.StockReviewSetting, error)
 	SaveStockFeeSetting(ctx context.Context, accountID string, fee domain.RoundFee) (domain.StockFeeSetting, error)
 	RollbackStockOperation(ctx context.Context, accountID string) (domain.StockOperationRollback, error)
@@ -83,7 +80,6 @@ var (
 	_ page.Page          = (*Model)(nil)
 	_ page.EnterReloader = (*Model)(nil)
 	_ page.Keyer         = (*Model)(nil)
-	_ page.Scroller      = (*Model)(nil)
 	_ page.Pointer       = (*Model)(nil)
 	_ page.Tabs          = (*Model)(nil)
 	_ page.Overlayer     = (*Model)(nil)
@@ -320,7 +316,6 @@ func (m *Model) SetAccount(id string) {
 // not a second cache.
 type StockSettings struct {
 	TradeTags  []string
-	WatchTags  []string
 	Review     domain.StockReviewSetting
 	Fee        domain.StockFeeSetting
 	Operations []domain.StockOperation
@@ -337,10 +332,6 @@ func (m *Model) StockSettings() (StockSettings, error) {
 	if err != nil {
 		return StockSettings{}, err
 	}
-	watchTags, err := m.repo.StockWatchTags(ctx, m.ActiveAccount())
-	if err != nil {
-		return StockSettings{}, err
-	}
 	review, err := m.repo.StockReviewTemplates(ctx, m.ActiveAccount())
 	if err != nil {
 		return StockSettings{}, err
@@ -354,8 +345,7 @@ func (m *Model) StockSettings() (StockSettings, error) {
 		return StockSettings{}, err
 	}
 	return StockSettings{
-		TradeTags: tags, WatchTags: watchTags, Review: review,
-		Fee: fee, Operations: operations,
+		TradeTags: tags, Review: review, Fee: fee, Operations: operations,
 	}, nil
 }
 
@@ -365,18 +355,6 @@ func (m *Model) SaveStockTags(tags []string) ([]string, error) {
 		return nil, repository.ErrNoWorkspace
 	}
 	saved, err := m.repo.SaveStockTradeTags(context.Background(), m.ActiveAccount(), tags)
-	if err == nil {
-		m.dataChanged()
-	}
-	return saved, err
-}
-
-// SaveStockWatchTags writes the active account's 观察标签 names.
-func (m *Model) SaveStockWatchTags(tags []string) ([]string, error) {
-	if m.repo == nil {
-		return nil, repository.ErrNoWorkspace
-	}
-	saved, err := m.repo.SaveStockWatchTags(context.Background(), m.ActiveAccount(), tags)
 	if err == nil {
 		m.dataChanged()
 	}
@@ -492,8 +470,7 @@ func (m *Model) Pointer(event gfx.PointerEvent) gfx.EventResult {
 	return m.statistics.Pointer(event)
 }
 
-// Key gives the visible tab its own keys first — the dialog tag fields take
-// theirs — and otherwise the scroller PageUp and PageDown.
+// Key gives the visible tab's scroller PageUp and PageDown.
 func (m *Model) Key(event gfx.KeyEvent) gfx.EventResult {
 	switch m.tab {
 	case tabAccount:
@@ -501,31 +478,13 @@ func (m *Model) Key(event gfx.KeyEvent) gfx.EventResult {
 	case tabRecords:
 		return m.recordsScreen.Key(event)
 	case tabWatch:
-		return m.watch.Key(event)
+		return m.watch.pageScroll.Key(event)
 	case tabLessons:
 		return m.lessons.Key(event)
 	case tabLadder:
 		return m.ladder.Key(event)
 	}
 	return gfx.EventResult{}
-}
-
-// Scroll moves the open dialog's tag popup; the shell only asks while a dialog
-// is up, and otherwise leaves the wheel to the page's own scroll areas.
-func (m *Model) Scroll(event gfx.ScrollEvent) gfx.EventResult {
-	if m.tab == tabWatch {
-		return m.watch.Scroll(event)
-	}
-	return gfx.EventResult{}
-}
-
-// TagsEditor is the native query editor behind the open tag field, for the
-// shell's text input provider.
-func (m *Model) TagsEditor(id gfx.ID) *text.Editor {
-	if m.tab != tabWatch {
-		return nil
-	}
-	return m.watch.TagsEditor(id)
 }
 
 // quoteCodes is the active account's basket: the codes the account, positions

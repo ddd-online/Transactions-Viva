@@ -88,18 +88,14 @@ func (w *Workspace) StockWatchNotes(ctx context.Context, accountID, stockCode st
 // AddStockWatch puts a stock on the account's watchlist and records the price
 // it was added at. groupName is what the dialog's group field holds: an empty
 // name is the default group, and a name the account does not have yet creates
-// the group — the way 待办's themes are created by naming them. tags are the
-// watch-tag names the dialog had chosen; each must be one the account named in
-// 股票设置. refPriceMilli is nil when the quote feed had no price: the window
-// since joining is then unknown for good, never invented later.
-func (w *Workspace) AddStockWatch(ctx context.Context, accountID, stockCode, stockName, reason, groupName string, refPriceMilli *int64, tags []string) (domain.StockWatch, error) {
+// the group — the way 待办's themes are created by naming them. Tags are added
+// later, in the watch detail. refPriceMilli is nil when the quote feed had no
+// price: the window since joining is then unknown for good, never invented
+// later.
+func (w *Workspace) AddStockWatch(ctx context.Context, accountID, stockCode, stockName, reason, groupName string, refPriceMilli *int64) (domain.StockWatch, error) {
 	stockCode = strings.TrimSpace(stockCode)
 	stockName = strings.TrimSpace(stockName)
 	reason = strings.TrimSpace(reason)
-	watchTags, err := normalizeWatchTags(tags)
-	if err != nil {
-		return domain.StockWatch{}, err
-	}
 	if !domain.IsValidStockCode(stockCode) {
 		return domain.StockWatch{}, invalidf("股票代码要写成 6 位数字，例如 600519")
 	}
@@ -111,13 +107,6 @@ func (w *Workspace) AddStockWatch(ctx context.Context, accountID, stockCode, sto
 		return domain.StockWatch{}, err
 	}
 	if _, err := stockAccountByID(ctx, db, accountID); err != nil {
-		return domain.StockWatch{}, err
-	}
-	catalog, err := watchTagCatalog(ctx, db, accountID)
-	if err != nil {
-		return domain.StockWatch{}, err
-	}
-	if err := watchTagsInCatalog(watchTags, catalog); err != nil {
 		return domain.StockWatch{}, err
 	}
 	var existing string
@@ -139,7 +128,7 @@ func (w *Workspace) AddStockWatch(ctx context.Context, accountID, stockCode, sto
 	}
 	watch := domain.StockWatch{
 		ID: newID(), AccountID: accountID, StockCode: stockCode, StockName: stockName,
-		Reason: reason, Tags: watchTags, GroupID: groupID, GroupName: strings.TrimSpace(groupName),
+		Reason: reason, GroupID: groupID, GroupName: strings.TrimSpace(groupName),
 		RefPriceMilli: nil, AddedAt: nowUnix(),
 	}
 	if refPrice != nil {
@@ -148,9 +137,9 @@ func (w *Workspace) AddStockWatch(ctx context.Context, accountID, stockCode, sto
 	}
 	if _, err := db.ExecContext(ctx,
 		"INSERT INTO stock_watch (id, account_id, stock_code, stock_name, reason, ref_price_milli, added_at, group_id, tags) "+
-			"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			"VALUES (?, ?, ?, ?, ?, ?, ?, ?, '[]')",
 		watch.ID, watch.AccountID, watch.StockCode, watch.StockName, watch.Reason,
-		refPrice, watch.AddedAt, watch.GroupID, encodeWatchTags(watchTags)); err != nil {
+		refPrice, watch.AddedAt, watch.GroupID); err != nil {
 		return domain.StockWatch{}, fmt.Errorf("保存观察失败：%w", err)
 	}
 	return watch, nil

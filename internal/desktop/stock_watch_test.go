@@ -119,14 +119,11 @@ func TestWatchPageAddsNotesAndRemoves(t *testing.T) {
 	}
 }
 
-// TestWatchTagsEndToEnd: 观察标签 named in 股票设置 are chosen when the stock is
-// added, and the detail pane edits the chosen set.
-func TestWatchTagsEndToEnd(t *testing.T) {
+// TestWatchTagsAreTypedInTheDetail: a watch tag is typed in the detail, the card
+// paints it, and no settings page has a tag list to maintain.
+func TestWatchTagsAreTypedInTheDetail(t *testing.T) {
 	driver, model := open(t)
 	ctx := context.Background()
-	if _, err := model.stock.SaveStockWatchTags([]string{"等突破", "低吸"}); err != nil {
-		t.Fatal(err)
-	}
 
 	click(t, driver, "股票")
 	click(t, driver, "观察")
@@ -135,35 +132,39 @@ func TestWatchTagsEndToEnd(t *testing.T) {
 	driver.Type("600519")
 	clickLast(t, driver, "股票名称")
 	driver.Type("贵州茅台")
-	clickLast(t, driver, "观察标签")
-	clickLast(t, driver, "等突破")
-	if err := driver.Key(gfx.KeyEscape, 0); err != nil {
-		t.Fatal(err)
-	}
 	clickLast(t, driver, "添加")
 	if !hasControl(driver, "贵州茅台 600519") {
 		t.Fatal("the stock was not added")
 	}
-	if !shows(driver, "等突破") {
-		t.Fatal("the tag chosen on add is not in the detail")
-	}
 
-	clickLast(t, driver, "编辑标签")
 	clickLast(t, driver, "观察标签")
-	clickLast(t, driver, "低吸")
-	if err := driver.Key(gfx.KeyEscape, 0); err != nil {
+	driver.Type("高标")
+	if err := driver.Key(gfx.KeyEnter, 0); err != nil {
 		t.Fatal(err)
 	}
-	clickLast(t, driver, "保存")
-	if !shows(driver, "低吸") {
-		t.Fatal("the tag added in the detail is not painted")
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
 	}
 	watches, err := model.workspace.StockWatches(ctx, model.stock.ActiveAccount())
 	if err != nil || len(watches) != 1 {
 		t.Fatalf("watches = %+v, err=%v", watches, err)
 	}
-	if tags := watches[0].Tags; len(tags) != 2 || tags[0] != "等突破" || tags[1] != "低吸" {
+	if tags := watches[0].Tags; len(tags) != 1 || tags[0] != "高标" {
 		t.Fatalf("stored tags = %v", tags)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if !shows(driver, "高标") {
+		t.Fatal("the card does not paint the typed tag")
+	}
+
+	clickLast(t, driver, "删除标签 高标")
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if watches, _ := model.workspace.StockWatches(ctx, model.stock.ActiveAccount()); len(watches) == 1 && len(watches[0].Tags) != 0 {
+		t.Fatalf("tags after removing it = %v", watches[0].Tags)
 	}
 }
 

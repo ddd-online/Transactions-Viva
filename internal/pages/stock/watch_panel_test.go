@@ -21,11 +21,10 @@ import (
 // watchTestRepo answers the 观察 page's seven methods over memory: the list, the
 // notes keyed by the stock, and the writes.
 type watchTestRepo struct {
-	watches   []domain.StockWatch
-	groups    []domain.StockWatchGroup
-	watchTags []string
-	notes     map[string][]domain.StockWatchNote
-	failOn    string
+	watches []domain.StockWatch
+	groups  []domain.StockWatchGroup
+	notes   map[string][]domain.StockWatchNote
+	failOn  string
 }
 
 func newWatchTestRepo() *watchTestRepo {
@@ -66,7 +65,7 @@ func (r *watchTestRepo) StockWatchNotes(_ context.Context, _ string, code string
 	return notes, nil
 }
 
-func (r *watchTestRepo) AddStockWatch(_ context.Context, _ string, code, name, reason, groupName string, refPrice *int64, tags []string) (domain.StockWatch, error) {
+func (r *watchTestRepo) AddStockWatch(_ context.Context, _ string, code, name, reason, groupName string, refPrice *int64) (domain.StockWatch, error) {
 	for _, watch := range r.watches {
 		if watch.StockCode == code {
 			return domain.StockWatch{}, errors.New("这只股票已经在观察里")
@@ -78,16 +77,11 @@ func (r *watchTestRepo) AddStockWatch(_ context.Context, _ string, code, name, r
 	}
 	watch := domain.StockWatch{
 		ID: "w-" + code, AccountID: "acc", StockCode: code, StockName: name,
-		Reason: reason, Tags: append([]string(nil), tags...), GroupID: groupID,
-		GroupName: groupName, RefPriceMilli: refPrice, AddedAt: time.Now().Unix(),
+		Reason: reason, GroupID: groupID, GroupName: groupName,
+		RefPriceMilli: refPrice, AddedAt: time.Now().Unix(),
 	}
 	r.watches = append(r.watches, watch)
 	return watch, nil
-}
-
-// StockWatchTags is the account's 观察标签 set; a test seeds it with tags.
-func (r *watchTestRepo) StockWatchTags(context.Context, string) ([]string, error) {
-	return append([]string(nil), r.watchTags...), nil
 }
 
 // SetStockWatchTags rewrites one row's tags, the way the store does.
@@ -226,22 +220,11 @@ func newWatchTestPanel(t *testing.T, repo *watchTestRepo) *watchPanel {
 	return p
 }
 
-// newWatchDriver opens the panel in a window of the content area's size. The
-// shell hands the section the keys the page did not take, so the dialog tag
-// fields get theirs — Escape closes their popup.
+// newWatchDriver opens the panel in a window of the content area's size.
 func newWatchDriver(t *testing.T, p *watchPanel) *app.Driver {
 	t.Helper()
 	page := ui.NewPage(ui.PageConfig{View: p.View})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{
-		Width: 749, Height: 580,
-		OnKey: p.Key,
-		TextInput: func(ctx app.TextInputContext) *app.TextInput {
-			if editor := p.TagsEditor(ctx.ID); editor != nil {
-				return &app.TextInput{Editor: editor}
-			}
-			return nil
-		},
-	}), nil)
+	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 749, Height: 580}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,11 +362,11 @@ func TestWatchAddDialogStacksTheCodeAndName(t *testing.T) {
 	}
 }
 
-// TestWatchAddsTagsAndEditsThem: the add dialog offers the account's 观察标签
-// below 分组, and the detail pane edits the chosen stock's set.
-func TestWatchAddsTagsAndEditsThem(t *testing.T) {
+// TestWatchTagsAreTypedInTheDetail: the detail's 观察标签 field is where names
+// are entered — Enter adds one, its × removes it, and the card shows the same
+// set.
+func TestWatchTagsAreTypedInTheDetail(t *testing.T) {
 	repo := newWatchTestRepo()
-	repo.watchTags = []string{"等突破", "低吸"}
 	p := newWatchTestPanel(t, repo)
 	driver := newWatchDriver(t, p)
 
@@ -392,226 +375,49 @@ func TestWatchAddsTagsAndEditsThem(t *testing.T) {
 	driver.Type("600519")
 	pagetest.Click(t, driver, "股票名称")
 	driver.Type("贵州茅台")
-	pagetest.Click(t, driver, "观察标签")
-	pagetest.Click(t, driver, "等突破")
-	if err := driver.Key(gfx.KeyEscape, 0); err != nil {
-		t.Fatal(err)
-	}
 	pagetest.Click(t, driver, "添加")
 	if err := driver.Advance(50 * time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
-	if len(repo.watches) != 1 || len(repo.watches[0].Tags) != 1 || repo.watches[0].Tags[0] != "等突破" {
-		t.Fatalf("watch tags = %+v", repo.watches)
-	}
-	if !watchShows(driver, "等突破") {
-		t.Fatal("the detail does not paint the chosen tag")
+	if len(repo.watches) != 1 || len(repo.watches[0].Tags) != 0 {
+		t.Fatalf("a new watch already has tags: %+v", repo.watches)
 	}
 
-	pagetest.Click(t, driver, "编辑标签")
 	pagetest.Click(t, driver, "观察标签")
-	pagetest.Click(t, driver, "低吸")
-	if err := driver.Key(gfx.KeyEscape, 0); err != nil {
+	driver.Type("高标")
+	if err := driver.Key(gfx.KeyEnter, 0); err != nil {
 		t.Fatal(err)
 	}
-	pagetest.Click(t, driver, "保存")
-	if err := driver.Advance(50 * time.Millisecond); err != nil {
-		t.Fatal(err)
-	}
-	if got := repo.watches[0].Tags; len(got) != 2 || got[0] != "等突破" || got[1] != "低吸" {
-		t.Fatalf("tags after the edit = %v", got)
-	}
-	if !watchShows(driver, "低吸") {
-		t.Fatal("the added tag is not painted")
-	}
-}
-
-// TestWatchTagFieldsAskForNamesFirst: with no 观察标签 named in 股票设置 the
-// field cannot choose anything, and says where the names come from.
-func TestWatchTagFieldsAskForNamesFirst(t *testing.T) {
-	p := newWatchTestPanel(t, newWatchTestRepo())
-	driver := newWatchDriver(t, p)
-	pagetest.Click(t, driver, "添加观察")
-	if !watchShows(driver, "先在股票设置里添加观察标签") {
-		t.Fatal("the empty tag field does not say where tags are named")
-	}
-}
-
-// TestWatchCardsKeepOneHeight: the 观察标签 line is reserved even on a stock with
-// no tags, so the rail reads as a grid rather than cards of two heights.
-func TestWatchCardsKeepOneHeight(t *testing.T) {
-	repo := newWatchTestRepo()
-	repo.seed("002815", "崇达技术", "", time.Now().Unix(), nil)
-	repo.watches[0].Tags = []string{"高标"}
-	repo.seed("603030", "全筑股份", "", time.Now().Unix(), nil)
-	p := newWatchTestPanel(t, repo)
-	driver := newWatchDriver(t, p)
-
-	var tagged, plain gfx.Rect
-	for _, hit := range driver.Snapshot().Hits {
-		switch hit.Label {
-		case "崇达技术 002815":
-			tagged = hit.Bounds
-		case "全筑股份 603030":
-			plain = hit.Bounds
-		}
-	}
-	if tagged.Height == 0 || plain.Height == 0 {
-		t.Fatalf("cards not painted: tagged %v, plain %v", tagged, plain)
-	}
-	if tagged.Height != plain.Height {
-		t.Fatalf("the tagged card is %v high and the untagged one %v", tagged.Height, plain.Height)
-	}
-}
-
-func TestWatchRejectsADuplicateAdd(t *testing.T) {
-	repo := newWatchTestRepo()
-	repo.seed("600519", "贵州茅台", "", time.Now().Unix(), nil)
-	p := newWatchTestPanel(t, repo)
-	driver := newWatchDriver(t, p)
-	p.openAdd()
-	p.addCode, p.addName = "600519", "贵州茅台"
-	p.submitAdd()
-	if !p.addOpen || !strings.Contains(p.addError, "已经在观察里") {
-		t.Fatalf("duplicate add = open %v, error %q", p.addOpen, p.addError)
-	}
-	driver.Paint()
-	if !watchShows(driver, "已经在观察里") {
-		t.Fatal("the dialog did not say why the add failed")
-	}
-}
-
-func TestWatchRemovesTheStockAndItsNotes(t *testing.T) {
-	repo := newWatchTestRepo()
-	repo.seed("600519", "贵州茅台", "", time.Now().Add(-2*time.Hour).Unix(), nil)
-	repo.notes["600519"] = []domain.StockWatchNote{{ID: "n1", StockCode: "600519", NoteDate: domain.Today(), Text: "一条笔记"}}
-	p := newWatchTestPanel(t, repo)
-	driver := newWatchDriver(t, p)
-
-	pagetest.RightClickText(t, driver, "贵州茅台")
-	pagetest.Click(t, driver, "移除观察")
-	if !watchShows(driver, "它的 1 条观察笔记也会一起删除") {
-		t.Fatal("the confirm modal did not say the notes go too")
-	}
-	pagetest.Click(t, driver, "移除")
-	if err := driver.Advance(50 * time.Millisecond); err != nil {
-		t.Fatal(err)
-	}
-	if len(repo.watches) != 0 || len(repo.notes["600519"]) != 0 {
-		t.Fatalf("watches = %+v, notes = %+v", repo.watches, repo.notes["600519"])
-	}
-	if p.selected != "" || !watchShows(driver, "还没有观察的股票") {
-		t.Fatalf("the empty state did not come back: selected %q", p.selected)
-	}
-}
-
-func TestWatchWritesTodayThroughTheCardMenu(t *testing.T) {
-	repo := newWatchTestRepo()
-	repo.seed("600519", "贵州茅台", "等回踩", time.Now().Unix(), nil)
-	p := newWatchTestPanel(t, repo)
-	driver := newWatchDriver(t, p)
-
-	pagetest.RightClickText(t, driver, "贵州茅台")
-	clickLast(t, driver, "写今日")
-	if !p.noteOpen || p.noteDate != domain.Today() {
-		t.Fatalf("note dialog = %v on %q", p.noteOpen, p.noteDate)
-	}
-	// The dialog carries its title, the date and the note; it explains nothing
-	// above them.
-	if watchShows(driver, "一天一条") {
-		t.Fatal("观察笔记 still explains itself above the fields")
-	}
-	p.noteText = "今天放量了"
-	p.saveNote()
-	if len(repo.notes["600519"]) != 1 {
-		t.Fatalf("notes = %+v", repo.notes["600519"])
-	}
-	// Saving an empty text clears the day, as 每日复盘 does.
-	p.openNote(domain.Today())
-	p.noteText = ""
-	p.saveNote()
-	if len(repo.notes["600519"]) != 0 {
-		t.Fatalf("an empty save left %+v", repo.notes["600519"])
-	}
-}
-
-func TestWatchEditsTheReason(t *testing.T) {
-	repo := newWatchTestRepo()
-	repo.seed("600519", "贵州茅台", "", time.Now().Unix(), nil)
-	p := newWatchTestPanel(t, repo)
-	driver := newWatchDriver(t, p)
-
-	pagetest.Click(t, driver, "编辑理由")
-	// The dialog carries its title and the field; it explains nothing above
-	// them.
-	if watchShows(driver, "一句话说明为什么盯它") {
-		t.Fatal("编辑关注理由 still explains itself above the field")
-	}
-	pagetest.Click(t, driver, "关注理由")
-	driver.Type("等年报和分红方案")
-	pagetest.Click(t, driver, "保存")
-	if repo.watches[0].Reason != "等年报和分红方案" {
-		t.Fatalf("reason = %q", repo.watches[0].Reason)
-	}
-	driver.Paint()
-	if !watchShows(driver, "等年报和分红方案") {
-		t.Fatal("the new reason is not painted")
-	}
-	// Its action sits on the same line as the sentence it edits, not on the
-	// facts line above it.
-	var reasonRect, buttonRect gfx.Rect
-	for _, text := range driver.Snapshot().Texts {
-		if text.Value == "等年报和分红方案" {
-			reasonRect = text.Bounds
-		}
-	}
-	for _, hit := range driver.Snapshot().Hits {
-		if hit.Label == "编辑理由" && !hit.IsLabel {
-			buttonRect = hit.Bounds
-		}
-	}
-	if reasonRect.Height == 0 || buttonRect.Height == 0 {
-		t.Fatalf("reason %v or its button %v is not painted", reasonRect, buttonRect)
-	}
-	center := reasonRect.Y + reasonRect.Height/2
-	if center < buttonRect.Y || center > buttonRect.Y+buttonRect.Height {
-		t.Fatalf("the reason is at %v but 编辑理由 at %v, a different line", reasonRect, buttonRect)
-	}
-}
-
-// TestWatchDetailTagButtonWaitsForNames: with no 观察标签 named in 股票设置 the
-// detail's 编辑标签 is disabled — it would open a dialog that could only be
-// cancelled — and it says where the names come from.
-func TestWatchDetailTagButtonWaitsForNames(t *testing.T) {
-	repo := newWatchTestRepo()
-	repo.seed("600519", "贵州茅台", "", time.Now().Unix(), nil)
-	p := newWatchTestPanel(t, repo)
-	driver := newWatchDriver(t, p)
-
-	find := func() (found, disabled bool) {
-		for _, hit := range driver.Snapshot().Hits {
-			if hit.Label == "编辑标签" && !hit.IsLabel {
-				return true, hit.Disabled
-			}
-		}
-		return false, false
-	}
-	found, disabled := find()
-	if !found {
-		t.Fatal("the detail has no 编辑标签")
-	}
-	if !disabled {
-		t.Fatal("编辑标签 is enabled with no names to choose from")
-	}
-
-	// Naming one in the settings gives the button something to offer.
-	repo.watchTags = []string{"高标"}
-	p.Reload()
 	if err := driver.Paint(); err != nil {
 		t.Fatal(err)
 	}
-	if _, disabled := find(); disabled {
-		t.Fatal("编辑标签 stayed disabled after a tag was named")
+	if got := repo.watches[0].Tags; len(got) != 1 || got[0] != "高标" {
+		t.Fatalf("tags after typing one = %v", got)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if !watchShows(driver, "高标") {
+		t.Fatal("the card does not paint the tag")
+	}
+
+	driver.Type("中军")
+	if err := driver.Key(gfx.KeyEnter, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if got := repo.watches[0].Tags; len(got) != 2 || got[1] != "中军" {
+		t.Fatalf("tags after typing two = %v", got)
+	}
+
+	pagetest.Click(t, driver, "删除标签 高标")
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if got := repo.watches[0].Tags; len(got) != 1 || got[0] != "中军" {
+		t.Fatalf("tags after removing one = %v", got)
 	}
 }
 

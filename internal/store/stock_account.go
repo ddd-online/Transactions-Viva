@@ -158,7 +158,6 @@ var stockAccountChildTables = [...]string{
 	"stock_watch",
 	"stock_watch_note",
 	"stock_watch_group",
-	"stock_watch_tag_setting",
 	"stock_trade_history",
 	"stock_position",
 	"stock_operation",

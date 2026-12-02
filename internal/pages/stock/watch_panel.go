@@ -2,20 +2,21 @@ package stock
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/vivaui/viva/gfx"
-	"github.com/vivaui/viva/text"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/inputtag"
 
 	"transactions/internal/components/datepicker"
 	"transactions/internal/components/emptystate"
 	"transactions/internal/components/layout"
 	"transactions/internal/components/selectbox"
 	"transactions/internal/components/state"
-	"transactions/internal/components/tagpicker"
 	"transactions/internal/components/typography"
 	"transactions/internal/domain"
 	"transactions/internal/icons"
@@ -27,9 +28,8 @@ import (
 type watchRepository interface {
 	StockWatches(ctx context.Context, accountID string) ([]domain.StockWatch, error)
 	StockWatchGroups(ctx context.Context, accountID string) ([]domain.StockWatchGroup, error)
-	StockWatchTags(ctx context.Context, accountID string) ([]string, error)
 	StockWatchNotes(ctx context.Context, accountID, stockCode string) ([]domain.StockWatchNote, error)
-	AddStockWatch(ctx context.Context, accountID, stockCode, stockName, reason, groupName string, refPriceMilli *int64, tags []string) (domain.StockWatch, error)
+	AddStockWatch(ctx context.Context, accountID, stockCode, stockName, reason, groupName string, refPriceMilli *int64) (domain.StockWatch, error)
 	SetStockWatchTags(ctx context.Context, accountID, stockCode string, tags []string) error
 	UpdateStockWatchReason(ctx context.Context, accountID, stockCode, reason string) error
 	MoveStockWatch(ctx context.Context, accountID, stockCode, groupID string) error
@@ -89,19 +89,11 @@ type watchPanel struct {
 	// include the new name the moment it is typed or the field paints blank.
 	addGroup  string
 	addGroups []string
-	// watchTags is the account's 观察标签 set — the choices both tag fields
-	// offer — and addTags the ones the add dialog has chosen. Each field owns
-	// its values; the drafts are what a save reads.
-	watchTags   []string
-	addTags     []string
-	addTagField tagpicker.Field
 
-	// tags is the 编辑标签 dialog over the chosen stock: the set being edited,
-	// the sentence that kept it open on a failure, and the field itself.
-	tagsOpen bool
-	tagDraft []string
-	tagError string
-	tagField tagpicker.Field
+	// tagInput is the detail's 观察标签 field. The names are typed there, so the
+	// account keeps no tag list; the field's text is reset when the chosen
+	// stock changes.
+	tagInput *inputtag.InputTag
 
 	// note is the 观察笔记 dialog: the day it shows and that day's text. The
 	// date field appears only for a day without a note, so an existing note is
@@ -154,9 +146,8 @@ const (
 func newWatchPanel(accounts *accountStore, feed *quoteFeed) *watchPanel {
 	p := &watchPanel{
 		accounts: accounts, feed: feed, notePick: datepicker.NewState(),
-		collapsed:   map[string]bool{},
-		addTagField: tagpicker.New(),
-		tagField:    tagpicker.New(),
+		collapsed: map[string]bool{},
+		tagInput:  inputtag.New(),
 	}
 	p.addEffect = ui.NewEffectKeyed(func(ctx context.Context, request positionsNameRequest) (positionsNameResult, error) {
 		result := positionsNameResult{Code: request.Code, Mode: request.Mode}
@@ -205,6 +196,7 @@ func (p *watchPanel) setRepository(repo watchRepository) {
 	p.repo = repo
 	p.CloseOverlays()
 	p.watches, p.notes, p.selected = nil, nil, ""
+	p.tagInput = inputtag.New()
 	p.Reload()
 }
 
@@ -220,7 +212,7 @@ func (p *watchPanel) active() string {
 func (p *watchPanel) Reload() {
 	p.errorMessage = ""
 	if p.repo == nil || p.active() == "" {
-		p.watches, p.groups, p.notes, p.selected, p.watchTags = nil, nil, nil, "", nil
+		p.watches, p.groups, p.notes, p.selected = nil, nil, nil, ""
 		return
 	}
 	items, err := p.repo.StockWatches(context.Background(), p.active())
@@ -228,17 +220,12 @@ func (p *watchPanel) Reload() {
 		p.errorMessage = "读取观察列表失败：" + err.Error()
 		return
 	}
-	tags, err := p.repo.StockWatchTags(context.Background(), p.active())
-	if err != nil {
-		p.errorMessage = "读取观察标签失败：" + err.Error()
-		return
-	}
 	groups, err := p.repo.StockWatchGroups(context.Background(), p.active())
 	if err != nil {
 		p.errorMessage = "读取观察分组失败：" + err.Error()
 		return
 	}
-	p.watches, p.groups, p.watchTags = items, groups, tags
+	p.watches, p.groups = items, groups
 	if !p.isWatched(p.selected) {
 		p.selected = ""
 		if len(items) > 0 {
@@ -276,7 +263,6 @@ func (p *watchPanel) View(c ui.C) {
 	p.addDialog(c)
 	p.noteDialog(c)
 	p.reasonDialog(c)
-	p.tagsDialog(c)
 	p.removeDialog(c)
 	p.groupNameDialog(c)
 	p.groupRemoveDialog(c)
@@ -533,6 +519,7 @@ func (p *watchPanel) selectWatch(code string) {
 		return
 	}
 	p.CloseOverlays()
+	p.tagInput = inputtag.New()
 	p.selected = code
 	p.loadNotes()
 }
@@ -645,38 +632,11 @@ func (p *watchPanel) facts(c ui.C, watch *domain.StockWatch) {
 		if row.Clicked() {
 			p.openReason()
 		}
-		// 观察标签 is a row of chips and one action: a stock without tags says so
-		// in the same muted words an unwritten reason uses.
-		ui.Row(c.Key("watch-tags")).FillWidth().Gap(layout.Gap).Items(ui.Center).Children(func() {
-			if len(watch.Tags) == 0 {
-				typography.Caption(c, "还没有观察标签").Muted().Grow(1)
-			} else {
-				ui.Flow(c).Grow(1).Gap(6).LineGap(6).Children(func() {
-					for _, tag := range watch.Tags {
-						watchTagChip(c, tag)
-					}
-				})
-			}
-			edit := ui.Button(c, "编辑标签").Small().Secondary()
-			if len(p.watchTags) == 0 {
-				// No names to choose from: the button would open a dead dialog,
-				// so it points at the page that names them instead.
-				edit = edit.Disabled(true).Tooltip("先在股票设置里添加观察标签")
-			}
-			if edit.Clicked() {
-				p.openTags()
-			}
-		})
+		// 观察标签 is a field, not a reading: Enter adds a name, a tag's ×
+		// removes it, and the card shows the same set. The names are entered
+		// here, so nothing is configured on the settings page.
+		p.watchTagsInput(c, watch)
 	})
-}
-
-// watchTagPlaceholder is what a tag field says when the account has named no
-// tags yet: the settings page is where they are named.
-func watchTagPlaceholder(choices int) string {
-	if choices == 0 {
-		return "先在股票设置里添加观察标签"
-	}
-	return ""
 }
 
 // watchTagChip is one chosen 观察标签 as a muted pill, the same shape the
@@ -687,6 +647,42 @@ func watchTagChip(c ui.C, tag string) {
 		Background(theme.Muted).Items(ui.Center).Children(func() {
 		ui.Text(c, tag).FontSize(typography.SizeCaption).Color(theme.MutedForeground)
 	})
+}
+
+// watchTagsInput is the detail's 观察标签 field. The list the control shows is
+// the row's own; a name it reports is written straight to the row, so the card
+// and the field never disagree.
+func (p *watchPanel) watchTagsInput(c ui.C, watch *domain.StockWatch) {
+	p.tagInput.View(c, "观察标签", watch.Tags, inputtag.Spec{
+		Placeholder: "输入观察标签，回车添加",
+		MaxTags:     domain.StockWatchTagLimit,
+		Validate: func(value string) bool {
+			return utf8.RuneCountInString(value) <= domain.StockWatchTagMaxChars
+		},
+		RemoveLabel: "删除标签",
+	}).FillWidth()
+	if value, ok := p.tagInput.Added(); ok {
+		p.writeWatchTags(watch, append(append([]string(nil), watch.Tags...), value))
+	}
+	if index, ok := p.tagInput.Removed(); ok {
+		if index >= 0 && index < len(watch.Tags) {
+			next := slices.Delete(append([]string(nil), watch.Tags...), index, index+1)
+			p.writeWatchTags(watch, next)
+		}
+	}
+}
+
+// writeWatchTags saves one stock's tag set and rereads the list, so the card,
+// the detail and the field all show what the store holds.
+func (p *watchPanel) writeWatchTags(watch *domain.StockWatch, tags []string) {
+	if p.repo == nil {
+		return
+	}
+	if err := p.repo.SetStockWatchTags(context.Background(), p.active(), watch.StockCode, tags); err != nil {
+		p.notify("保存观察标签失败："+err.Error(), ui.ToastError)
+		return
+	}
+	p.reloadAfterWrite()
 }
 
 // notesSection is the day-by-day journal: 写今日 at the section head, then one
@@ -748,35 +744,6 @@ func (p *watchPanel) openAdd() {
 	p.addAutoName, p.addNameKey, p.addNameDone = "", "", ""
 	p.addQuoteDone, p.addQuoteRef = "", nil
 	p.addGroup, p.addGroups = "", p.groupNames()
-	p.addTags = nil
-	p.addTagField.SetValues(nil)
-}
-
-// openTags edits the chosen stock's 观察标签.
-func (p *watchPanel) openTags() {
-	watch := p.selectedWatch()
-	if watch == nil {
-		return
-	}
-	p.CloseOverlays()
-	p.tagsOpen = true
-	p.tagError = ""
-	p.tagDraft = append([]string(nil), watch.Tags...)
-	p.tagField.SetValues(p.tagDraft)
-}
-
-// saveTags writes the 编辑标签 dialog's set. A tag the account no longer names
-// cannot be saved; the dialog stays open with the reason.
-func (p *watchPanel) saveTags() {
-	if p.repo == nil || p.selected == "" {
-		return
-	}
-	if err := p.repo.SetStockWatchTags(context.Background(), p.active(), p.selected, p.tagDraft); err != nil {
-		p.tagError = err.Error()
-		return
-	}
-	p.tagsOpen, p.tagError = false, ""
-	p.reloadAfterWrite()
 }
 
 // openToday opens today's note, or creates it.
@@ -886,13 +853,13 @@ func (p *watchPanel) submitAdd() {
 // writeAdd is the add itself, once the reference price is known or known to be
 // unavailable.
 func (p *watchPanel) writeAdd(code, name, reason, groupName string, refPrice *int64) {
-	if _, err := p.repo.AddStockWatch(context.Background(), p.active(), code, name, reason, groupName, refPrice, p.addTags); err != nil {
+	if _, err := p.repo.AddStockWatch(context.Background(), p.active(), code, name, reason, groupName, refPrice); err != nil {
 		p.addError = err.Error()
 		return
 	}
 	p.addOpen, p.addError = false, ""
-	p.addTags = nil
 	p.selected = code
+	p.tagInput = inputtag.New()
 	p.reloadAfterWrite()
 	p.notify("已加入观察 "+strings.TrimSpace(name+" "+code), ui.ToastSuccess)
 }
@@ -981,7 +948,7 @@ func (p *watchPanel) addFromElsewhere(code, name string) {
 		price := quote.LatestPrice
 		refPrice = &price
 	}
-	if _, err := p.repo.AddStockWatch(context.Background(), p.active(), code, name, "", "", refPrice, nil); err != nil {
+	if _, err := p.repo.AddStockWatch(context.Background(), p.active(), code, name, "", "", refPrice); err != nil {
 		p.notify("加入观察失败："+err.Error(), ui.ToastError)
 		return
 	}
@@ -1183,48 +1150,6 @@ func (p *watchPanel) CloseOverlays() {
 	p.groupNameOpen, p.groupRemoveOpen = false, false
 	p.addQuoteDone, p.addQuoteRef = "", nil
 	p.notePick.Open = false
-	p.tagsOpen = false
-	p.addTagField.Close()
-	p.tagField.Close()
-}
-
-// Key routes the dialog tag fields their keys — the popup's arrows, Enter and
-// Escape — and leaves the rest to the rail's PageUp / PageDown.
-func (p *watchPanel) Key(event gfx.KeyEvent) gfx.EventResult {
-	if p.tagsOpen {
-		if result, handled := p.tagField.Key(event); handled {
-			return result
-		}
-	}
-	if p.addOpen {
-		if result, handled := p.addTagField.Key(event); handled {
-			return result
-		}
-	}
-	return p.pageScroll.Key(event)
-}
-
-// Scroll moves a tag field's popup while it is open.
-func (p *watchPanel) Scroll(event gfx.ScrollEvent) gfx.EventResult {
-	if p.tagsOpen && p.tagField.Scroll(event) {
-		return gfx.EventResult{Handled: true, Repaint: true}
-	}
-	if p.addOpen && p.addTagField.Scroll(event) {
-		return gfx.EventResult{Handled: true, Repaint: true}
-	}
-	return gfx.EventResult{}
-}
-
-// TagsEditor is the native query editor of the open dialog's tag field, for the
-// shell's text input provider.
-func (p *watchPanel) TagsEditor(id gfx.ID) *text.Editor {
-	if p.tagsOpen {
-		return p.tagField.Editor(id)
-	}
-	if p.addOpen {
-		return p.addTagField.Editor(id)
-	}
-	return nil
 }
 
 func (p *watchPanel) notify(message string, kind ui.ToastKind) {
@@ -1280,15 +1205,6 @@ func (p *watchPanel) addDialog(c ui.C) {
 					// for it, or the field stays blank until something repaints.
 					c.Canvas().RequestFrame()
 				}
-			})
-			positionsFormColumn(c, "观察标签", func() {
-				p.addTagField.View(c, tagpicker.Spec{
-					Label:       "观察标签",
-					Placeholder: watchTagPlaceholder(len(p.watchTags)),
-					Options:     func() []string { return p.watchTags },
-					Disabled:    len(p.watchTags) == 0,
-					OnChange:    func(tags []string) { p.addTags = tags },
-				})
 			})
 			positionsFormColumn(c, "关注理由", func() {
 				ui.TextArea(c, &p.addReason, "关注理由", "").Height(120)
@@ -1391,35 +1307,6 @@ func (p *watchPanel) reasonDialog(c ui.C) {
 		}
 		if ui.Button(c, "保存").Clicked() {
 			p.submitReason()
-		}
-	})
-}
-
-// tagsDialog edits the chosen stock's 观察标签: the set is named in 股票设置, so
-// this field only chooses among the names the account has.
-func (p *watchPanel) tagsDialog(c ui.C) {
-	if !p.tagsOpen {
-		return
-	}
-	ui.Modal(c, &p.tagsOpen, "编辑标签", ui.ModalSpec{Width: 420}, func() {
-		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
-			p.tagField.View(c, tagpicker.Spec{
-				Label:       "观察标签",
-				Placeholder: watchTagPlaceholder(len(p.watchTags)),
-				Options:     func() []string { return p.watchTags },
-				Disabled:    len(p.watchTags) == 0,
-				OnChange:    func(tags []string) { p.tagDraft = tags },
-			})
-			if p.tagError != "" {
-				typography.Caption(c, p.tagError).Color(c.Theme().Danger)
-			}
-		})
-	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
-			p.tagsOpen = false
-		}
-		if ui.Button(c, "保存").Clicked() {
-			p.saveTags()
 		}
 	})
 }
