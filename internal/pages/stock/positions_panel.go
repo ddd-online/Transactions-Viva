@@ -547,9 +547,11 @@ func (p *positionsPanel) detailHeader(c ui.C, position *domain.StockPosition) {
 	layout.SectionHeader(c, layout.Inset).Children(func() {
 		typography.Section(c, name).Ellipsis()
 		copyableCode(c, position.StockCode, p.toaster)
-		if ui.Button(c, "刷新").Small().Ghost().Shrink(0).Disabled(!p.feed.available()).
-			Tooltip("按代码重新查询名称").Clicked() {
-			p.beginNameRefresh(position.StockCode)
+		if ui.Button(c, "刷新名称与行情").Ghost().Small().IconOnly().
+			Icon(icons.RefreshCw).Shrink(0).
+			Tooltip("按代码重新查询名称，并刷新当日行情").
+			Disabled(!p.feed.available()).Clicked() {
+			p.refreshDay(position.StockCode)
 		}
 		ui.Spacer(c)
 		ui.Row(c).Shrink(0).Gap(6).Items(ui.Center).Children(func() {
@@ -1206,6 +1208,15 @@ func (p *positionsPanel) deleteDialog(c ui.C) {
 // quoteCodes are the held stocks whose latest price the 持仓 screen shows.
 func (p *positionsPanel) quoteCodes() []string {
 	return heldQuoteCodes(p.positions, p.tradesByCode)
+}
+
+// refreshDay re-reads what the header shows: the stock's name from the source
+// and the day's quote through the section's basket, which is otherwise only as
+// fresh as its own fetch.
+func (p *positionsPanel) refreshDay(code string) {
+	p.feed.invalidate()
+	p.beginNameRefresh(code)
+	p.notify("正在刷新名称与当日行情", ui.ToastDefault)
 }
 
 func (p *positionsPanel) beginNameRefresh(code string) {

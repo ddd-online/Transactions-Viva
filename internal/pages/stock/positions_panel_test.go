@@ -281,3 +281,53 @@ func positionsTestHitNames(driver *app.Driver) []string {
 	}
 	return names
 }
+
+// TestPositionsRefreshRefetchesTheDay: the header's refresh is one icon that
+// does both jobs — it asks the source for the name again and drops the cached
+// quote, so the header's price is the day's price rather than the last basket's.
+func TestPositionsRefreshRefetchesTheDay(t *testing.T) {
+	fixture := storetest.Open(t)
+	ctx := context.Background()
+	account, err := fixture.Workspace.CreateStockAccount(ctx, "主账户", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.Workspace.AddStockPrincipal(ctx, account.ID, 100_000, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.Workspace.CreateStockOrder(ctx, repository.StockOrderRequest{
+		AccountID: account.ID, StockCode: "600000", StockName: "浦发银行",
+		TradeType: domain.TradeOpen,
+		Fills:     []repository.StockFill{{PriceMilli: 10_000, Lots: 2}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	accounts := newAccountStore()
+	accounts.reset([]domain.StockAccount{account})
+	// A source is wired because the refresh is only offered when one is; the
+	// basket the section usually fills is seeded here, because what refresh does
+	// to it is the point.
+	feed := newQuoteFeed(watchTestQuotes{})
+	feed.quotes = map[string]domain.StockQuote{
+		"600000": {LatestPrice: 10_230, PrevClose: 10_100},
+	}
+	panel := newPositionsPanel(accounts, feed)
+	panel.toaster = &ui.Toaster{}
+	panel.setRepository(fixture.Workspace)
+	driver := positionsTestDriver(t, panel)
+	if !positionsTestShows(driver, "10.23") {
+		t.Fatal("the header did not paint the cached quote")
+	}
+
+	revision := feed.revision
+	positionsTestClick(t, driver, "刷新名称与行情")
+	if feed.revision != revision+1 {
+		t.Fatalf("feed revision = %d, want %d: the cached quote was kept", feed.revision, revision+1)
+	}
+	if panel.refreshKey == "" || panel.refreshDone == panel.refreshKey {
+		t.Fatal("the refresh did not start the name lookup")
+	}
+	if !positionsTestShows(driver, "正在刷新名称与当日行情") {
+		t.Fatal("the refresh said nothing")
+	}
+}
