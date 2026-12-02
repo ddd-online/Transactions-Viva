@@ -93,8 +93,17 @@ func TestWatchPageAddsNotesAndRemoves(t *testing.T) {
 	clickLast(t, driver, "股票名称")
 	driver.Type("贵州茅台")
 	clickLast(t, driver, "添加")
+	// Adding selects the stock and leaves the screen on it, but does not push
+	// today's note over it: the dialog opens when 写今日 asks for it.
+	if shows(driver, "观察笔记 · 贵州茅台") {
+		t.Fatal("adding a stock opened today's note")
+	}
+	if !hasControl(driver, "贵州茅台 600519") {
+		t.Fatal("the stock just added is not in the rail")
+	}
+	clickLast(t, driver, "写今日")
 	if !shows(driver, "观察笔记 · 贵州茅台") {
-		t.Fatal("adding a stock did not open today's note")
+		t.Fatal("写今日 did not open today's note")
 	}
 	clickLast(t, driver, "观察笔记")
 	driver.Type("缩量回踩，等站回十日线")

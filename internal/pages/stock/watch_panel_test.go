@@ -306,9 +306,14 @@ func TestWatchAddsThroughTheDrawer(t *testing.T) {
 	if p.selected != "600519" {
 		t.Fatalf("selected = %q, want the stock just added", p.selected)
 	}
-	// Adding a stock opens today's note: watching it starts with what you see.
+	// Adding selects the stock and leaves the screen on it, but does not push
+	// today's note over it: the note opens when 写今日 asks for it.
+	if p.noteOpen {
+		t.Fatalf("the note dialog opened on add: %v on %q", p.noteOpen, p.noteDate)
+	}
+	pagetest.Click(t, driver, "写今日")
 	if !p.noteOpen || p.noteDate != domain.Today() {
-		t.Fatalf("note dialog = %v on %q", p.noteOpen, p.noteDate)
+		t.Fatalf("写今日 did not open today's note: %v on %q", p.noteOpen, p.noteDate)
 	}
 	pagetest.Click(t, driver, "观察笔记")
 	driver.Type("缩量回踩，等站回十日线")

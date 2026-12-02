@@ -756,8 +756,10 @@ func (p *watchPanel) deleteNote() {
 	p.reloadAfterWrite()
 }
 
-// submitAdd puts the stock on the list with the price it trades at today, then
-// selects it and opens today's note: the point of adding it was to watch it.
+// submitAdd puts the stock on the list with the price it trades at today and
+// selects it: the point of adding it was to watch it. It does not open today's
+// note — writing one is the next thing the user asks for, not a dialog pushed
+// over the screen they just confirmed.
 func (p *watchPanel) submitAdd() {
 	if p.repo == nil {
 		return
@@ -794,7 +796,6 @@ func (p *watchPanel) writeAdd(code, name, reason, groupName string, refPrice *in
 	p.addOpen, p.addError = false, ""
 	p.selected = code
 	p.reloadAfterWrite()
-	p.openToday()
 	p.notify("已加入观察 "+strings.TrimSpace(name+" "+code), ui.ToastSuccess)
 }
 
