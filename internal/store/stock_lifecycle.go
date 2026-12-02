@@ -103,7 +103,7 @@ func (w *Workspace) ArchiveStockAccount(ctx context.Context, accountID, name str
 		for _, table := range []string{
 			"stock_fund_record", "stock_position", "stock_trade", "stock_trade_history",
 			"stock_trade_round", "stock_day_review", "stock_lesson", "stock_ledger",
-			"stock_watch", "stock_watch_note",
+			"stock_watch", "stock_watch_note", "stock_watch_group",
 		} {
 			if _, err := tx.ExecContext(ctx,
 				"UPDATE "+table+" SET account_id = ? WHERE account_id = ?", created.ID, accountID); err != nil {

@@ -22,6 +22,7 @@ import (
 // notes keyed by the stock, and the writes.
 type watchTestRepo struct {
 	watches []domain.StockWatch
+	groups  []domain.StockWatchGroup
 	notes   map[string][]domain.StockWatchNote
 	failOn  string
 }
@@ -64,18 +65,82 @@ func (r *watchTestRepo) StockWatchNotes(_ context.Context, _ string, code string
 	return notes, nil
 }
 
-func (r *watchTestRepo) AddStockWatch(_ context.Context, _ string, code, name, reason string, refPrice *int64) (domain.StockWatch, error) {
+func (r *watchTestRepo) AddStockWatch(_ context.Context, _ string, code, name, reason, groupName string, refPrice *int64) (domain.StockWatch, error) {
 	for _, watch := range r.watches {
 		if watch.StockCode == code {
 			return domain.StockWatch{}, errors.New("这只股票已经在观察里")
 		}
 	}
+	groupID := ""
+	if groupName != "" {
+		groupID = r.ensureGroup(groupName)
+	}
 	watch := domain.StockWatch{
 		ID: "w-" + code, AccountID: "acc", StockCode: code, StockName: name,
-		Reason: reason, RefPriceMilli: refPrice, AddedAt: time.Now().Unix(),
+		Reason: reason, GroupID: groupID, GroupName: groupName,
+		RefPriceMilli: refPrice, AddedAt: time.Now().Unix(),
 	}
 	r.watches = append(r.watches, watch)
 	return watch, nil
+}
+
+// ensureGroup finds a group by name or makes it, the way the store does.
+func (r *watchTestRepo) ensureGroup(name string) string {
+	for _, group := range r.groups {
+		if group.Name == name {
+			return group.ID
+		}
+	}
+	group := domain.StockWatchGroup{ID: "g-" + name, AccountID: "acc", Name: name, CreatedAt: time.Now().Unix()}
+	r.groups = append(r.groups, group)
+	return group.ID
+}
+
+func (r *watchTestRepo) StockWatchGroups(context.Context, string) ([]domain.StockWatchGroup, error) {
+	return append([]domain.StockWatchGroup(nil), r.groups...), nil
+}
+
+func (r *watchTestRepo) MoveStockWatch(_ context.Context, _ string, code, groupID string) error {
+	for index := range r.watches {
+		if r.watches[index].StockCode == code {
+			r.watches[index].GroupID = groupID
+			r.watches[index].GroupName = ""
+			for _, group := range r.groups {
+				if group.ID == groupID {
+					r.watches[index].GroupName = group.Name
+				}
+			}
+			return nil
+		}
+	}
+	return errors.New("这只股票不在观察里")
+}
+
+func (r *watchTestRepo) RenameStockWatchGroup(_ context.Context, _ string, groupID, name string) (domain.StockWatchGroup, error) {
+	for index := range r.groups {
+		if r.groups[index].ID != groupID {
+			continue
+		}
+		r.groups[index].Name = name
+		return r.groups[index], nil
+	}
+	return domain.StockWatchGroup{}, errors.New("分组不存在")
+}
+
+func (r *watchTestRepo) DeleteStockWatchGroup(_ context.Context, _ string, groupID string) error {
+	for index := range r.groups {
+		if r.groups[index].ID != groupID {
+			continue
+		}
+		r.groups = append(r.groups[:index], r.groups[index+1:]...)
+		for watch := range r.watches {
+			if r.watches[watch].GroupID == groupID {
+				r.watches[watch].GroupID, r.watches[watch].GroupName = "", ""
+			}
+		}
+		return nil
+	}
+	return errors.New("分组不存在")
 }
 
 func (r *watchTestRepo) UpdateStockWatchReason(_ context.Context, _ string, code, reason string) error {
@@ -645,5 +710,143 @@ func TestWatchCardKeepsThreeLines(t *testing.T) {
 	// between rows land just under 100; the four-line card was 108.
 	if hit.Bounds.Height > 100 {
 		t.Fatalf("the card is %.0f px tall, want the three-line card (about 91)", hit.Bounds.Height)
+	}
+}
+
+// seedGroup puts a custom group on the fake and returns its id.
+func (r *watchTestRepo) seedGroup(name string) string {
+	return r.ensureGroup(name)
+}
+
+// TestWatchRailGroupsTheList: the rail starts with the default group and then
+// the account's own groups, each header carrying how many stocks it holds.
+func TestWatchRailGroupsTheList(t *testing.T) {
+	repo := newWatchTestRepo()
+	repo.seed("000001", "平安银行", "", time.Now().Add(-1*time.Hour).Unix(), nil)
+	liquor := repo.seedGroup("白酒")
+	repo.seed("600519", "贵州茅台", "", time.Now().Add(-2*time.Hour).Unix(), nil)
+	repo.watches[1].GroupID, repo.watches[1].GroupName = liquor, "白酒"
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+
+	for _, want := range []string{"默认分组", "白酒"} {
+		if !watchShows(driver, want) {
+			t.Fatalf("the rail is missing %q: %v", want, watchSnapshotTexts(driver))
+		}
+	}
+	// Each header is a control that offers to fold its group.
+	for _, want := range []string{"收起分组 默认分组", "收起分组 白酒"} {
+		if _, ok := snapshotHit(driver, want); !ok {
+			t.Fatalf("the rail has no header %q", want)
+		}
+	}
+	if !watchShows(driver, "贵州茅台") || !watchShows(driver, "平安银行") {
+		t.Fatal("both stocks should be on screen")
+	}
+}
+
+// TestWatchCollapsesAGroup: a press on the header folds the group and says the
+// press would unfold it; the cards leave the rail while it is folded.
+func TestWatchCollapsesAGroup(t *testing.T) {
+	repo := newWatchTestRepo()
+	group := repo.seedGroup("白酒")
+	repo.seed("600519", "贵州茅台", "", time.Now().Unix(), nil)
+	repo.watches[0].GroupID, repo.watches[0].GroupName = group, "白酒"
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+
+	pagetest.Click(t, driver, "收起分组 白酒")
+	driver.Paint()
+	if p.collapsed[group] != true {
+		t.Fatal("the header did not fold the group")
+	}
+	// The name stays in the detail header; the card is what leaves the rail.
+	if _, ok := snapshotHit(driver, "贵州茅台 600519"); ok {
+		t.Fatal("a folded group still paints its cards")
+	}
+	if _, ok := snapshotHit(driver, "展开分组 白酒"); !ok {
+		t.Fatal("the folded header does not offer to unfold")
+	}
+	pagetest.Click(t, driver, "展开分组 白酒")
+	driver.Paint()
+	if p.collapsed[group] {
+		t.Fatal("the header did not unfold the group")
+	}
+	if _, ok := snapshotHit(driver, "贵州茅台 600519"); !ok {
+		t.Fatal("the unfolded group did not paint its card")
+	}
+}
+
+// TestWatchMovesAStockThroughTheCardMenu: 移到分组 lists the default group and
+// the custom ones, and the press moves the stock.
+func TestWatchMovesAStockThroughTheCardMenu(t *testing.T) {
+	repo := newWatchTestRepo()
+	liquor := repo.seedGroup("白酒")
+	repo.seed("600519", "贵州茅台", "", time.Now().Unix(), nil)
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+
+	pagetest.RightClickText(t, driver, "贵州茅台")
+	pagetest.Click(t, driver, "移到分组")
+	pagetest.Click(t, driver, "白酒")
+	if repo.watches[0].GroupID != liquor {
+		t.Fatalf("group = %q, want %q", repo.watches[0].GroupID, liquor)
+	}
+	driver.Paint()
+	if !watchShows(driver, "白酒") || p.selected != "600519" {
+		t.Fatal("the moved stock left the screen")
+	}
+}
+
+// TestWatchRenamesAndDeletesAGroup: the header's menu renames the group and
+// deletes it, and its stocks fall back to the default group.
+func TestWatchRenamesAndDeletesAGroup(t *testing.T) {
+	repo := newWatchTestRepo()
+	liquor := repo.seedGroup("白酒")
+	repo.seed("600519", "贵州茅台", "", time.Now().Unix(), nil)
+	repo.watches[0].GroupID, repo.watches[0].GroupName = liquor, "白酒"
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+
+	pagetest.RightClickText(t, driver, "白酒")
+	pagetest.Click(t, driver, "重命名分组")
+	p.groupDraft = "酒类"
+	pagetest.Click(t, driver, "保存")
+	driver.Paint()
+	if repo.groups[0].Name != "酒类" || !watchShows(driver, "酒类") {
+		t.Fatalf("rename = %+v", repo.groups[0])
+	}
+
+	pagetest.RightClickText(t, driver, "酒类")
+	pagetest.Click(t, driver, "删除分组")
+	if !watchShows(driver, "组里的 1 只股票会回到默认分组") {
+		t.Fatal("the confirm did not say where the stocks go")
+	}
+	pagetest.Click(t, driver, "删除")
+	driver.Paint()
+	if len(repo.groups) != 0 || repo.watches[0].GroupID != "" {
+		t.Fatalf("groups = %+v, watch group = %q", repo.groups, repo.watches[0].GroupID)
+	}
+}
+
+// TestWatchAddsIntoANamedGroup: the add dialog's group field takes a name the
+// list does not have yet, and the new group is made with the stock.
+func TestWatchAddsIntoANamedGroup(t *testing.T) {
+	repo := newWatchTestRepo()
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+
+	p.openAdd()
+	p.addCode, p.addName, p.addGroup = "600519", "贵州茅台", "白酒"
+	p.submitAdd()
+	if len(repo.groups) != 1 || repo.groups[0].Name != "白酒" {
+		t.Fatalf("groups = %+v", repo.groups)
+	}
+	if repo.watches[0].GroupID != repo.groups[0].ID {
+		t.Fatalf("watch group = %q", repo.watches[0].GroupID)
+	}
+	driver.Paint()
+	if !watchShows(driver, "白酒") {
+		t.Fatal("the new group did not reach the rail")
 	}
 }

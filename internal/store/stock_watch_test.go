@@ -24,22 +24,22 @@ func TestStockWatchLifecycle(t *testing.T) {
 	ctx := context.Background()
 	account := stockTestAccount(t, workspace)
 	refPrice := int64(17_203)
-	watch, err := workspace.AddStockWatch(ctx, account.ID, "600519", "贵州茅台", "等回踩五日线", &refPrice)
+	watch, err := workspace.AddStockWatch(ctx, account.ID, "600519", "贵州茅台", "等回踩五日线", "", &refPrice)
 	if err != nil {
 		t.Fatalf("add watch: %v", err)
 	}
 	if watch.AddedAt == 0 || watch.RefPriceMilli == nil || *watch.RefPriceMilli != refPrice {
 		t.Fatalf("watch = %+v", watch)
 	}
-	if _, err := workspace.AddStockWatch(ctx, account.ID, "600519", "贵州茅台", "", nil); !errors.Is(err, repository.ErrDuplicate) {
+	if _, err := workspace.AddStockWatch(ctx, account.ID, "600519", "贵州茅台", "", "", nil); !errors.Is(err, repository.ErrDuplicate) {
 		t.Fatalf("duplicate watch error = %v", err)
 	}
-	if _, err := workspace.AddStockWatch(ctx, account.ID, "60051", "贵州茅台", "", nil); !errors.Is(err, repository.ErrInvalid) {
+	if _, err := workspace.AddStockWatch(ctx, account.ID, "60051", "贵州茅台", "", "", nil); !errors.Is(err, repository.ErrInvalid) {
 		t.Fatalf("bad code error = %v", err)
 	}
 
 	// A stock with no quote keeps no reference price; the window stays unknown.
-	if _, err := workspace.AddStockWatch(ctx, account.ID, "000001", "平安银行", "", nil); err != nil {
+	if _, err := workspace.AddStockWatch(ctx, account.ID, "000001", "平安银行", "", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := workspace.UpdateStockWatchReason(ctx, account.ID, "000001", "等年报"); err != nil {
@@ -76,7 +76,7 @@ func TestStockWatchNotes(t *testing.T) {
 	ctx := context.Background()
 	account := stockTestAccount(t, workspace)
 	today := todayStockDate()
-	if _, err := workspace.AddStockWatch(ctx, account.ID, "600519", "贵州茅台", "", nil); err != nil {
+	if _, err := workspace.AddStockWatch(ctx, account.ID, "600519", "贵州茅台", "", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	note, err := workspace.SaveStockWatchNote(ctx, account.ID, "600519", today, "今天缩量")
@@ -127,7 +127,7 @@ func TestRemoveStockWatchDropsItsNotes(t *testing.T) {
 	ctx := context.Background()
 	account := stockTestAccount(t, workspace)
 	today := todayStockDate()
-	if _, err := workspace.AddStockWatch(ctx, account.ID, "600519", "贵州茅台", "等回踩", nil); err != nil {
+	if _, err := workspace.AddStockWatch(ctx, account.ID, "600519", "贵州茅台", "等回踩", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := workspace.SaveStockWatchNote(ctx, account.ID, "600519", today, "一条笔记"); err != nil {
@@ -151,7 +151,7 @@ func TestStockWatchFollowsTheAccount(t *testing.T) {
 	workspace := testWorkspace(t)
 	ctx := context.Background()
 	account := stockTestAccount(t, workspace)
-	if _, err := workspace.AddStockWatch(ctx, account.ID, "600519", "贵州茅台", "等回踩", nil); err != nil {
+	if _, err := workspace.AddStockWatch(ctx, account.ID, "600519", "贵州茅台", "等回踩", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := workspace.SaveStockWatchNote(ctx, account.ID, "600519", todayStockDate(), "笔记"); err != nil {
@@ -188,5 +188,90 @@ func TestStockWatchNoteDateAllowed(t *testing.T) {
 	}
 	if domain.StockWatchNoteDateAllowed("2026-11-28", "2026-13-01", today) {
 		t.Fatal("a malformed day is not allowed")
+	}
+}
+
+func TestStockWatchGroups(t *testing.T) {
+	workspace := testWorkspace(t)
+	ctx := context.Background()
+	account := stockTestAccount(t, workspace)
+
+	// Naming a group while adding a stock creates it, the way 待办's themes are
+	// made by naming them.
+	watch, err := workspace.AddStockWatch(ctx, account.ID, "600519", "贵州茅台", "", "白酒", nil)
+	if err != nil {
+		t.Fatalf("add with a group: %v", err)
+	}
+	if watch.GroupID == "" || watch.GroupName != "白酒" {
+		t.Fatalf("watch group = %q (%q)", watch.GroupID, watch.GroupName)
+	}
+	if _, err := workspace.AddStockWatch(ctx, account.ID, "000858", "五粮液", "", "白酒", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workspace.AddStockWatch(ctx, account.ID, "000001", "平安银行", "", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	groups, err := workspace.StockWatchGroups(ctx, account.ID)
+	if err != nil || len(groups) != 1 || groups[0].Name != "白酒" {
+		t.Fatalf("groups = %+v err=%v", groups, err)
+	}
+	watches, _ := workspace.StockWatches(ctx, account.ID)
+	if len(watches) != 3 {
+		t.Fatalf("watches = %+v", watches)
+	}
+	for _, watch := range watches {
+		switch watch.StockCode {
+		case "600519", "000858":
+			if watch.GroupName != "白酒" {
+				t.Fatalf("%s group = %q", watch.StockCode, watch.GroupName)
+			}
+		case "000001":
+			if watch.GroupID != "" || watch.GroupName != "" {
+				t.Fatalf("a stock without a group reads %q (%q)", watch.GroupName, watch.GroupID)
+			}
+		}
+	}
+
+	// A move to another group and back to the default one.
+	if err := workspace.MoveStockWatch(ctx, account.ID, "600519", ""); err != nil {
+		t.Fatalf("move to default: %v", err)
+	}
+	groups, _ = workspace.StockWatchGroups(ctx, account.ID)
+	if err := workspace.MoveStockWatch(ctx, account.ID, "600519", groups[0].ID); err != nil {
+		t.Fatalf("move back: %v", err)
+	}
+	if err := workspace.MoveStockWatch(ctx, account.ID, "600519", "nope"); !errors.Is(err, repository.ErrNotFound) {
+		t.Fatalf("move to an unknown group = %v", err)
+	}
+
+	// Rename, including the duplicate-name refusal.
+	if _, err := workspace.RenameStockWatchGroup(ctx, account.ID, groups[0].ID, "酒"); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	if _, err := workspace.AddStockWatch(ctx, account.ID, "601318", "中国平安", "", "银行", nil); err != nil {
+		t.Fatal(err)
+	}
+	groups, _ = workspace.StockWatchGroups(ctx, account.ID)
+	if _, err := workspace.RenameStockWatchGroup(ctx, account.ID, groups[0].ID, "银行"); !errors.Is(err, repository.ErrDuplicate) {
+		t.Fatalf("duplicate rename = %v", err)
+	}
+
+	// Deleting a group returns its stocks to the default one, and leaves the
+	// other groups alone.
+	deleted := groups[0].ID
+	if err := workspace.DeleteStockWatchGroup(ctx, account.ID, deleted); err != nil {
+		t.Fatalf("delete group: %v", err)
+	}
+	watches, _ = workspace.StockWatches(ctx, account.ID)
+	for _, watch := range watches {
+		if watch.GroupID == deleted {
+			t.Fatalf("%s stayed in the deleted group", watch.StockCode)
+		}
+	}
+	if groups, _ = workspace.StockWatchGroups(ctx, account.ID); len(groups) != 1 || groups[0].Name != "银行" {
+		t.Fatalf("groups after delete = %+v", groups)
+	}
+	if err := workspace.DeleteStockWatchGroup(ctx, account.ID, deleted); !errors.Is(err, repository.ErrNotFound) {
+		t.Fatalf("second delete = %v", err)
 	}
 }

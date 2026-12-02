@@ -3,12 +3,26 @@ package domain
 // 观察列表：还没买、正在盯的股票。观察属于股票账户，与持仓互不排斥——
 // 一只股票可以同时出现在观察列表和持仓里，卡片自己标「持仓中」，工具不强制搬家。
 
+// StockWatchGroup 是观察列表里的一个自定义分组；「默认分组」不是一条记录，
+// 组 id 为空就是它。
+type StockWatchGroup struct {
+	ID        string
+	AccountID string
+	Name      string
+	CreatedAt int64
+	UpdatedAt int64
+}
+
 // StockWatch 是观察列表里的一只股票。
 type StockWatch struct {
 	ID        string
 	AccountID string
 	StockCode string
 	StockName string
+	// GroupID 是所属分组的 id，空串就是默认分组。
+	GroupID string
+	// GroupName 是分组名，由分组现算，不落库。
+	GroupName string
 	// Reason 是把它放进观察的那句话，可空。
 	Reason string
 	// RefPriceMilli 是加入当天的价格快照（厘）；当天没有行情时为空，之后也不补记。
@@ -33,6 +47,8 @@ type StockWatchNote struct {
 const (
 	// StockWatchReasonMaxChars 是一句关注理由的上限。
 	StockWatchReasonMaxChars = 100
+	// StockWatchGroupNameMaxChars 是一个分组名的上限：短到能在 280px 的栏里一行放下。
+	StockWatchGroupNameMaxChars = 20
 	// StockWatchNoteMaxChars 与每日复盘同一个上限：一天一条的短记录。
 	StockWatchNoteMaxChars = 500
 )

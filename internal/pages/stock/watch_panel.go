@@ -12,6 +12,7 @@ import (
 	"transactions/internal/components/datepicker"
 	"transactions/internal/components/emptystate"
 	"transactions/internal/components/layout"
+	"transactions/internal/components/selectbox"
 	"transactions/internal/components/state"
 	"transactions/internal/components/typography"
 	"transactions/internal/domain"
@@ -23,9 +24,13 @@ import (
 // fake with exactly these seven methods.
 type watchRepository interface {
 	StockWatches(ctx context.Context, accountID string) ([]domain.StockWatch, error)
+	StockWatchGroups(ctx context.Context, accountID string) ([]domain.StockWatchGroup, error)
 	StockWatchNotes(ctx context.Context, accountID, stockCode string) ([]domain.StockWatchNote, error)
-	AddStockWatch(ctx context.Context, accountID, stockCode, stockName, reason string, refPriceMilli *int64) (domain.StockWatch, error)
+	AddStockWatch(ctx context.Context, accountID, stockCode, stockName, reason, groupName string, refPriceMilli *int64) (domain.StockWatch, error)
 	UpdateStockWatchReason(ctx context.Context, accountID, stockCode, reason string) error
+	MoveStockWatch(ctx context.Context, accountID, stockCode, groupID string) error
+	RenameStockWatchGroup(ctx context.Context, accountID, groupID, name string) (domain.StockWatchGroup, error)
+	DeleteStockWatchGroup(ctx context.Context, accountID, groupID string) error
 	RemoveStockWatch(ctx context.Context, accountID, stockCode string) error
 	SaveStockWatchNote(ctx context.Context, accountID, stockCode, noteDate, text string) (domain.StockWatchNote, error)
 	DeleteStockWatchNote(ctx context.Context, accountID, stockCode, noteDate string) error
@@ -50,8 +55,12 @@ type watchPanel struct {
 	pageScroll layout.PageScroll
 
 	watches  []domain.StockWatch
+	groups   []domain.StockWatchGroup
 	notes    []domain.StockWatchNote
 	selected string
+	// collapsed is the groups folded shut, keyed by group id; the default group
+	// is "". The fold is a reading aid, not data, so it lives for the run only.
+	collapsed map[string]bool
 
 	errorMessage string
 
@@ -74,6 +83,11 @@ type watchPanel struct {
 	addQuote     *ui.EffectState[watchQuoteResult, watchQuoteRequest]
 	addQuoteDone string
 	addQuoteRef  *int64
+	// addGroup is the 分组 field: a group name the list has, or a new one to
+	// create with this stock. addGroups is what that field offers, which has to
+	// include the new name the moment it is typed or the field paints blank.
+	addGroup  string
+	addGroups []string
 
 	// note is the 观察笔记 dialog: the day it shows and that day's text. The
 	// date field appears only for a day without a note, so an existing note is
@@ -91,12 +105,26 @@ type watchPanel struct {
 	removeOpen  bool
 	removeCode  string
 	removeCount int
+
+	// groupName / groupRemove are the two commands on a custom group's header.
+	groupNameOpen bool
+	groupNameID   string
+	groupDraft    string
+	groupError    string
+
+	groupRemoveOpen  bool
+	groupRemoveID    string
+	groupRemoveName  string
+	groupRemoveCount int
 }
 
 const (
 	// watchNoteDateWidth is the fixed date column of a note row, the same one
 	// the 每日复盘 rows use.
 	watchNoteDateWidth float32 = 88
+	// watchDefaultGroupName names the group an empty group id points at: a fixed
+	// first section that is not a record and cannot be renamed or removed.
+	watchDefaultGroupName = "默认分组"
 	// watchSelfWidth is the fixed cell the card's 自加入 reading ends at: a
 	// fixed cell is what keeps the label beside it in the same place on every
 	// card. It holds about eight mono characters, which is what a percentage
@@ -105,7 +133,10 @@ const (
 )
 
 func newWatchPanel(accounts *accountStore, feed *quoteFeed) *watchPanel {
-	p := &watchPanel{accounts: accounts, feed: feed, notePick: datepicker.NewState()}
+	p := &watchPanel{
+		accounts: accounts, feed: feed, notePick: datepicker.NewState(),
+		collapsed: map[string]bool{},
+	}
 	p.addEffect = ui.NewEffectKeyed(func(ctx context.Context, request positionsNameRequest) (positionsNameResult, error) {
 		result := positionsNameResult{Code: request.Code, Mode: request.Mode}
 		if !p.feed.available() {
@@ -176,7 +207,12 @@ func (p *watchPanel) Reload() {
 		p.errorMessage = "读取观察列表失败：" + err.Error()
 		return
 	}
-	p.watches = items
+	groups, err := p.repo.StockWatchGroups(context.Background(), p.active())
+	if err != nil {
+		p.errorMessage = "读取观察分组失败：" + err.Error()
+		return
+	}
+	p.watches, p.groups = items, groups
 	if !p.isWatched(p.selected) {
 		p.selected = ""
 		if len(items) > 0 {
@@ -215,6 +251,8 @@ func (p *watchPanel) View(c ui.C) {
 	p.noteDialog(c)
 	p.reasonDialog(c)
 	p.removeDialog(c)
+	p.groupNameDialog(c)
+	p.groupRemoveDialog(c)
 }
 
 // toolbar is the shared band: the account at the leading edge, the one action
@@ -249,7 +287,8 @@ func (p *watchPanel) body(c ui.C) {
 	})
 }
 
-// rail is the 280 px watchlist, newest first.
+// rail is the 280 px watchlist: the default group first, then the account's own
+// groups in the order they were made, each folded or unfolded by its header.
 func (p *watchPanel) rail(c ui.C) {
 	layout.Rail(c, layout.RailWidth, func(c ui.C) {
 		layout.SectionHeader(c, layout.Inset).Children(func() {
@@ -257,18 +296,84 @@ func (p *watchPanel) rail(c ui.C) {
 			layout.SectionCount(c, strconv.Itoa(len(p.watches))+" 只")
 			ui.Spacer(c)
 		})
-		if len(p.watches) == 0 {
+		if len(p.watches) == 0 && len(p.groups) == 0 {
 			emptystate.Notice(c, "还没有观察的股票")
 			return
 		}
 		p.pageScroll.Area(ui.Scroll(c).Grow(1)).Children(func() {
-			ui.Column(c).Gap(4).PadSides(4, 8, 4, 4).Children(func() {
-				for index := range p.watches {
-					p.card(c, &p.watches[index])
+			ui.Column(c).Gap(6).PadSides(4, 8, 4, 4).Children(func() {
+				p.group(c, domain.StockWatchGroup{Name: watchDefaultGroupName})
+				for _, group := range p.groups {
+					p.group(c, group)
 				}
 			})
 		})
 	})
+}
+
+// group is one section of the rail: a header that folds it, then its cards. The
+// default group has no commands; a custom one can be renamed or deleted from the
+// header's context menu.
+func (p *watchPanel) group(c ui.C, group domain.StockWatchGroup) {
+	theme := c.Theme()
+	items := p.watchesIn(group.ID)
+	collapsed := p.collapsed[group.ID]
+	label := "收起分组 " + group.Name
+	if collapsed {
+		label = "展开分组 " + group.Name
+	}
+	header := ui.Row(c.Key("group-"+group.ID)).FillWidth().Height(32).
+		PadX(layout.Gap).Gap(6).Items(ui.Center).
+		Radius(theme.Metrics.RadiusControl).
+		HitWith(ui.ID(c), label, gfx.HitOptions{Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand}).
+		Hover(ui.Look{}.Background(theme.Hover)).
+		Focus(ui.Look{}.Ring(2, theme.Ring))
+	header.Children(func() {
+		icon := icons.ChevronRight
+		if !collapsed {
+			icon = icons.ChevronDown
+		}
+		ui.Icon(c, icon).Size(14, 14).Color(theme.MutedForeground)
+		typography.Caption(c, group.Name).Grow(1).Ellipsis()
+		layout.SectionCount(c, strconv.Itoa(len(items))+" 只")
+	})
+	if group.ID != "" {
+		ui.ContextMenu(c, header, func(items *ui.MenuItems) {
+			if items.Item("重命名分组").Clicked() {
+				p.openGroupName(group)
+			}
+			if items.Item("删除分组").Destructive().Clicked() {
+				p.askRemoveGroup(group, len(p.watchesIn(group.ID)))
+			}
+		})
+	}
+	if header.Clicked() {
+		p.collapsed[group.ID] = !collapsed
+	}
+	if collapsed {
+		return
+	}
+	if len(items) == 0 {
+		typography.Caption(c, "还没有股票").Muted().PadX(layout.Gap).PadY(6)
+		return
+	}
+	ui.Column(c).Gap(4).PadTop(4).PadBottom(2).Children(func() {
+		for _, watch := range items {
+			p.card(c, watch)
+		}
+	})
+}
+
+// watchesIn is the group's stocks, newest first: the list's own order already
+// runs that way.
+func (p *watchPanel) watchesIn(groupID string) []*domain.StockWatch {
+	items := make([]*domain.StockWatch, 0, len(p.watches))
+	for index := range p.watches {
+		if p.watches[index].GroupID == groupID {
+			items = append(items, &p.watches[index])
+		}
+	}
+	return items
 }
 
 // card is one watched stock: what it is, what it costs now, and how the watch
@@ -369,6 +474,18 @@ func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
 		if items.Item("复制股票代码").Clicked() {
 			p.copyCode(watch.StockCode)
 		}
+		items.Sub("移到分组", func(sub *ui.MenuItems) {
+			current := watch.GroupID
+			if item := sub.Item(watchDefaultGroupName).Checked(current == ""); item.Clicked() && current != "" {
+				p.moveWatch(watch.StockCode, "")
+			}
+			for _, group := range p.groups {
+				item := sub.Item(group.Name).Checked(current == group.ID)
+				if item.Clicked() && current != group.ID {
+					p.moveWatch(watch.StockCode, group.ID)
+				}
+			}
+		})
 		items.Separator()
 		if items.Item("移除观察").Destructive().Clicked() {
 			p.askRemove(watch)
@@ -559,6 +676,7 @@ func (p *watchPanel) openAdd() {
 	p.addOpen, p.addCode, p.addName, p.addReason, p.addError = true, "", "", "", ""
 	p.addAutoName, p.addNameKey, p.addNameDone = "", "", ""
 	p.addQuoteDone, p.addQuoteRef = "", nil
+	p.addGroup, p.addGroups = "", p.groupNames()
 }
 
 // openToday opens today's note, or creates it.
@@ -660,13 +778,13 @@ func (p *watchPanel) submitAdd() {
 			refPrice = &price
 		}
 	}
-	p.writeAdd(code, name, reason, refPrice)
+	p.writeAdd(code, name, reason, strings.TrimSpace(p.addGroup), refPrice)
 }
 
 // writeAdd is the add itself, once the reference price is known or known to be
 // unavailable.
-func (p *watchPanel) writeAdd(code, name, reason string, refPrice *int64) {
-	if _, err := p.repo.AddStockWatch(context.Background(), p.active(), code, name, reason, refPrice); err != nil {
+func (p *watchPanel) writeAdd(code, name, reason, groupName string, refPrice *int64) {
+	if _, err := p.repo.AddStockWatch(context.Background(), p.active(), code, name, reason, groupName, refPrice); err != nil {
 		p.addError = err.Error()
 		return
 	}
@@ -761,7 +879,7 @@ func (p *watchPanel) addFromElsewhere(code, name string) {
 		price := quote.LatestPrice
 		refPrice = &price
 	}
-	if _, err := p.repo.AddStockWatch(context.Background(), p.active(), code, name, "", refPrice); err != nil {
+	if _, err := p.repo.AddStockWatch(context.Background(), p.active(), code, name, "", "", refPrice); err != nil {
 		p.notify("加入观察失败："+err.Error(), ui.ToastError)
 		return
 	}
@@ -829,9 +947,138 @@ func (p *watchPanel) quoteCodes() []string {
 	return codes
 }
 
+// moveWatch puts a watched stock into another group; "" is the default group.
+func (p *watchPanel) moveWatch(code, groupID string) {
+	if p.repo == nil {
+		return
+	}
+	if err := p.repo.MoveStockWatch(context.Background(), p.active(), code, groupID); err != nil {
+		p.notify("移动观察失败："+err.Error(), ui.ToastError)
+		return
+	}
+	p.reloadAfterWrite()
+	p.notify("已移到 "+p.groupName(groupID), ui.ToastSuccess)
+}
+
+// groupNames is the 分组 field's choices, in rail order.
+func (p *watchPanel) groupNames() []string {
+	names := make([]string, 0, len(p.groups))
+	for _, group := range p.groups {
+		names = append(names, group.Name)
+	}
+	return names
+}
+
+// groupName is a group id's name for the toasts; an empty id is the default
+// group.
+func (p *watchPanel) groupName(groupID string) string {
+	if groupID == "" {
+		return watchDefaultGroupName
+	}
+	for _, group := range p.groups {
+		if group.ID == groupID {
+			return group.Name
+		}
+	}
+	return watchDefaultGroupName
+}
+
+// openGroupName starts renaming a custom group.
+func (p *watchPanel) openGroupName(group domain.StockWatchGroup) {
+	p.CloseOverlays()
+	p.groupNameOpen, p.groupNameID, p.groupDraft, p.groupError = true, group.ID, group.Name, ""
+}
+
+// askRemoveGroup asks before a custom group goes; its stocks stay.
+func (p *watchPanel) askRemoveGroup(group domain.StockWatchGroup, count int) {
+	p.CloseOverlays()
+	p.groupRemoveOpen, p.groupRemoveID = true, group.ID
+	p.groupRemoveName, p.groupRemoveCount = group.Name, count
+}
+
+// submitGroupName saves the rename.
+func (p *watchPanel) submitGroupName() {
+	if p.repo == nil {
+		return
+	}
+	name := strings.TrimSpace(p.groupDraft)
+	if name == "" {
+		p.groupError = "写一个分组名"
+		return
+	}
+	if _, err := p.repo.RenameStockWatchGroup(context.Background(), p.active(), p.groupNameID, name); err != nil {
+		p.groupError = err.Error()
+		return
+	}
+	p.groupNameOpen, p.groupError = false, ""
+	p.reloadAfterWrite()
+}
+
+// confirmRemoveGroup deletes the group; its stocks fall back to the default.
+func (p *watchPanel) confirmRemoveGroup() {
+	if p.repo == nil {
+		return
+	}
+	if err := p.repo.DeleteStockWatchGroup(context.Background(), p.active(), p.groupRemoveID); err != nil {
+		p.groupRemoveOpen = false
+		p.notify("删除分组失败："+err.Error(), ui.ToastError)
+		return
+	}
+	name := p.groupRemoveName
+	p.groupRemoveOpen, p.groupRemoveID = false, ""
+	p.reloadAfterWrite()
+	p.notify("已删除分组「"+name+"」", ui.ToastSuccess)
+}
+
+// groupNameDialog renames a custom group.
+func (p *watchPanel) groupNameDialog(c ui.C) {
+	if !p.groupNameOpen {
+		return
+	}
+	ui.Modal(c, &p.groupNameOpen, "重命名分组", ui.ModalSpec{Width: 420}, func() {
+		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
+			positionsFormColumn(c, "分组名", func() {
+				ui.TextField(c, &p.groupDraft, "分组名", "例如 半导体").Grow(1)
+			})
+			if p.groupError != "" {
+				typography.Caption(c, p.groupError).Color(c.Theme().Danger)
+			}
+		})
+	}, func() {
+		if ui.Button(c, "取消").Outline().Clicked() {
+			p.groupNameOpen = false
+		}
+		if ui.Button(c, "保存").Clicked() {
+			p.submitGroupName()
+		}
+	})
+}
+
+// groupRemoveDialog asks before the group goes.
+func (p *watchPanel) groupRemoveDialog(c ui.C) {
+	if !p.groupRemoveOpen {
+		return
+	}
+	sentence := "分组的股票会回到默认分组。"
+	if p.groupRemoveCount > 0 {
+		sentence = "组里的 " + strconv.Itoa(p.groupRemoveCount) + " 只股票会回到默认分组。"
+	}
+	ui.Modal(c, &p.groupRemoveOpen, "删除分组「"+p.groupRemoveName+"」？", ui.ModalSpec{
+		Width: 420, Description: sentence,
+	}, nil, func() {
+		if ui.Button(c, "取消").Outline().Clicked() {
+			p.groupRemoveOpen = false
+		}
+		if ui.Button(c, "删除").Destructive().Clicked() {
+			p.confirmRemoveGroup()
+		}
+	})
+}
+
 // CloseOverlays closes the screen's dialogs.
 func (p *watchPanel) CloseOverlays() {
 	p.addOpen, p.noteOpen, p.reasonOpen, p.removeOpen = false, false, false, false
+	p.groupNameOpen, p.groupRemoveOpen = false, false
 	p.addQuoteDone, p.addQuoteRef = "", nil
 	p.notePick.Open = false
 }
@@ -871,6 +1118,24 @@ func (p *watchPanel) addDialog(c ui.C) {
 				positionsFormColumn(c, "股票名称", func() {
 					ui.TextField(c, &p.addName, "股票名称", "取不到名称时自己填").Grow(1)
 				})
+			})
+			// The group field is 待办's theme field: it lists the groups the
+			// account has and takes a new name, which the add creates.
+			positionsFormColumn(c, "分组", func() {
+				field := selectbox.Combo(c, &p.addGroup, p.addGroups, nil, "分组").
+					FillWidth().
+					Placeholder(watchDefaultGroupName).
+					Creatable("新建分组 ").
+					Empty("没有匹配的分组，输入新名字后回车新建")
+				if created, ok := field.Created(); ok {
+					p.addGroup = created
+					if !containsString(p.addGroups, created) {
+						p.addGroups = append(p.addGroups, created)
+					}
+					// The field paints the chosen name on the next frame; ask
+					// for it, or the field stays blank until something repaints.
+					c.Canvas().RequestFrame()
+				}
 			})
 			positionsFormColumn(c, "关注理由", func() {
 				ui.TextArea(c, &p.addReason, "关注理由", "为什么盯它，可留空").Height(120)
