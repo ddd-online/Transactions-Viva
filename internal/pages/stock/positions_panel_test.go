@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
@@ -307,7 +308,7 @@ func TestPositionsRefreshRefetchesTheDay(t *testing.T) {
 	// A source is wired because the refresh is only offered when one is; the
 	// basket the section usually fills is seeded here, because what refresh does
 	// to it is the point.
-	feed := newQuoteFeed(watchTestQuotes{})
+	feed := newQuoteFeed(watchTestQuotes{names: map[string]string{"600000": "浦发银行"}})
 	feed.quotes = map[string]domain.StockQuote{
 		"600000": {LatestPrice: 10_230, PrevClose: 10_100},
 	}
@@ -327,7 +328,18 @@ func TestPositionsRefreshRefetchesTheDay(t *testing.T) {
 	if panel.refreshKey == "" || panel.refreshDone == panel.refreshKey {
 		t.Fatal("the refresh did not start the name lookup")
 	}
-	if !positionsTestShows(driver, "正在刷新名称与当日行情") {
-		t.Fatal("the refresh said nothing")
+	if positionsTestShows(driver, "正在刷新") {
+		t.Fatal("starting the refresh spent a toast of its own")
+	}
+	// The lookup answers from the fake source on the next paints; the whole
+	// action ends with one toast.
+	if err := driver.Advance(50 * time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if !positionsTestShows(driver, "已刷新") {
+		t.Fatal("the finished refresh said nothing")
+	}
+	if positionsTestShows(driver, "名称未变") {
+		t.Fatal("the refresh still reports a second, narrower outcome")
 	}
 }

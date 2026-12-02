@@ -1212,11 +1212,11 @@ func (p *positionsPanel) quoteCodes() []string {
 
 // refreshDay re-reads what the header shows: the stock's name from the source
 // and the day's quote through the section's basket, which is otherwise only as
-// fresh as its own fetch.
+// fresh as its own fetch. The outcome is one toast, not a second one saying the
+// work started: the press itself is the acknowledgement.
 func (p *positionsPanel) refreshDay(code string) {
 	p.feed.invalidate()
 	p.beginNameRefresh(code)
-	p.notify("正在刷新名称与当日行情", ui.ToastDefault)
 }
 
 func (p *positionsPanel) beginNameRefresh(code string) {
@@ -1251,7 +1251,7 @@ func (p *positionsPanel) ensureRefreshName(c ui.C) {
 	}
 	old := position.StockName
 	if result.Name == old {
-		p.notify("名称未变", ui.ToastDefault)
+		p.notify("已刷新", ui.ToastSuccess)
 		return
 	}
 	if p.repo != nil {
