@@ -144,6 +144,11 @@ const (
 	// card. It holds about eight mono characters, which is what a percentage
 	// reads as; the ninth would tighten the card's first reading.
 	watchSelfWidth float32 = 64
+	// watchTagRowHeight is one line of tag chips: the caption line (size + 7)
+	// plus the chip's 2px padding above and below. Every card reserves it, so a
+	// stock with no tags is as tall as one that has them; chips that wrap to a
+	// second line still grow the card.
+	watchTagRowHeight = typography.SizeCaption + 7 + 4
 )
 
 func newWatchPanel(accounts *accountStore, feed *quoteFeed) *watchPanel {
@@ -480,15 +485,13 @@ func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
 			}
 		})
 		// The card's last line is the 观察标签 it carries: what the stock is
-		// being watched as. A stock with no tags has no third line, rather than
-		// an empty strip where one would be.
-		if len(watch.Tags) > 0 {
-			ui.Flow(c).Gap(6).LineGap(6).Children(func() {
-				for _, tag := range watch.Tags {
-					watchTagChip(c, tag)
-				}
-			})
-		}
+		// being watched as. The line holds its one-chip height even with no
+		// tags, so every card in the rail is the same height.
+		ui.Flow(c).MinHeight(watchTagRowHeight).Gap(6).LineGap(6).Children(func() {
+			for _, tag := range watch.Tags {
+				watchTagChip(c, tag)
+			}
+		})
 	})
 	ui.ContextMenu(c, card, func(items *ui.MenuItems) {
 		if items.Item("写今日").Clicked() {

@@ -437,6 +437,33 @@ func TestWatchTagFieldsAskForNamesFirst(t *testing.T) {
 	}
 }
 
+// TestWatchCardsKeepOneHeight: the 观察标签 line is reserved even on a stock with
+// no tags, so the rail reads as a grid rather than cards of two heights.
+func TestWatchCardsKeepOneHeight(t *testing.T) {
+	repo := newWatchTestRepo()
+	repo.seed("002815", "崇达技术", "", time.Now().Unix(), nil)
+	repo.watches[0].Tags = []string{"高标"}
+	repo.seed("603030", "全筑股份", "", time.Now().Unix(), nil)
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+
+	var tagged, plain gfx.Rect
+	for _, hit := range driver.Snapshot().Hits {
+		switch hit.Label {
+		case "崇达技术 002815":
+			tagged = hit.Bounds
+		case "全筑股份 603030":
+			plain = hit.Bounds
+		}
+	}
+	if tagged.Height == 0 || plain.Height == 0 {
+		t.Fatalf("cards not painted: tagged %v, plain %v", tagged, plain)
+	}
+	if tagged.Height != plain.Height {
+		t.Fatalf("the tagged card is %v high and the untagged one %v", tagged.Height, plain.Height)
+	}
+}
+
 func TestWatchRejectsADuplicateAdd(t *testing.T) {
 	repo := newWatchTestRepo()
 	repo.seed("600519", "贵州茅台", "", time.Now().Unix(), nil)
