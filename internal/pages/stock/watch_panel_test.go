@@ -557,6 +557,87 @@ func TestWatchEditsTheReason(t *testing.T) {
 	if !watchShows(driver, "等年报和分红方案") {
 		t.Fatal("the new reason is not painted")
 	}
+	// Its action sits on the same line as the sentence it edits, not on the
+	// facts line above it.
+	var reasonRect, buttonRect gfx.Rect
+	for _, text := range driver.Snapshot().Texts {
+		if text.Value == "等年报和分红方案" {
+			reasonRect = text.Bounds
+		}
+	}
+	for _, hit := range driver.Snapshot().Hits {
+		if hit.Label == "编辑理由" && !hit.IsLabel {
+			buttonRect = hit.Bounds
+		}
+	}
+	if reasonRect.Height == 0 || buttonRect.Height == 0 {
+		t.Fatalf("reason %v or its button %v is not painted", reasonRect, buttonRect)
+	}
+	center := reasonRect.Y + reasonRect.Height/2
+	if center < buttonRect.Y || center > buttonRect.Y+buttonRect.Height {
+		t.Fatalf("the reason is at %v but 编辑理由 at %v, a different line", reasonRect, buttonRect)
+	}
+}
+
+// TestWatchDetailTagButtonWaitsForNames: with no 观察标签 named in 股票设置 the
+// detail's 编辑标签 is disabled — it would open a dialog that could only be
+// cancelled — and it says where the names come from.
+func TestWatchDetailTagButtonWaitsForNames(t *testing.T) {
+	repo := newWatchTestRepo()
+	repo.seed("600519", "贵州茅台", "", time.Now().Unix(), nil)
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+
+	find := func() (found, disabled bool) {
+		for _, hit := range driver.Snapshot().Hits {
+			if hit.Label == "编辑标签" && !hit.IsLabel {
+				return true, hit.Disabled
+			}
+		}
+		return false, false
+	}
+	found, disabled := find()
+	if !found {
+		t.Fatal("the detail has no 编辑标签")
+	}
+	if !disabled {
+		t.Fatal("编辑标签 is enabled with no names to choose from")
+	}
+
+	// Naming one in the settings gives the button something to offer.
+	repo.watchTags = []string{"高标"}
+	p.Reload()
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if _, disabled := find(); disabled {
+		t.Fatal("编辑标签 stayed disabled after a tag was named")
+	}
+}
+
+// TestWatchRailAlignsItsRightEdges: the group's count and the cards' codes end on
+// the same line, the one the 16 px header inset draws.
+func TestWatchRailAlignsItsRightEdges(t *testing.T) {
+	repo := newWatchTestRepo()
+	repo.seed("600519", "贵州茅台", "", time.Now().Unix(), nil)
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+
+	var groupRight, codeRight float32
+	for _, text := range driver.Snapshot().Texts {
+		switch {
+		case text.Value == "1 只" && text.Bounds.X > 200:
+			groupRight = text.Bounds.X + text.Bounds.Width
+		case text.Value == "600519" && text.Bounds.X < 300:
+			codeRight = text.Bounds.X + text.Bounds.Width
+		}
+	}
+	if groupRight == 0 || codeRight == 0 {
+		t.Fatalf("group count %v or card code %v is not painted", groupRight, codeRight)
+	}
+	if diff := groupRight - codeRight; diff < -0.5 || diff > 0.5 {
+		t.Fatalf("the group count ends at %.1f and the card code at %.1f", groupRight, codeRight)
+	}
 }
 
 func TestWatchEmptyStateInvitesTheFirstAdd(t *testing.T) {

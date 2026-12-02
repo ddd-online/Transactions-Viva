@@ -328,7 +328,10 @@ func (p *watchPanel) rail(c ui.C) {
 			return
 		}
 		p.pageScroll.Area(ui.Scroll(c).Grow(1)).Children(func() {
-			ui.Column(c).Gap(6).PadSides(4, 8, 4, 4).Children(func() {
+			// 4 px either side: the cards' own 12 px padding then lines their
+			// text up with the 16 px header, and their wash ends where the
+			// header's text does.
+			ui.Column(c).Gap(6).Pad(4).Children(func() {
 				p.group(c, domain.StockWatchGroup{Name: watchDefaultGroupName})
 				for _, group := range p.groups {
 					p.group(c, group)
@@ -350,7 +353,7 @@ func (p *watchPanel) group(c ui.C, group domain.StockWatchGroup) {
 		label = "展开分组 " + group.Name
 	}
 	header := ui.Row(c.Key("group-"+group.ID)).FillWidth().Height(32).
-		PadX(layout.Gap).Gap(6).Items(ui.Center).
+		PadX(layout.BlockGap).Gap(6).Items(ui.Center).
 		Radius(theme.Metrics.RadiusControl).
 		HitWith(ui.ID(c), label, gfx.HitOptions{Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand}).
 		Hover(ui.Look{}.Background(theme.Hover)).
@@ -609,26 +612,24 @@ func (p *watchPanel) facts(c ui.C, watch *domain.StockWatch) {
 		selfText = positionsSignedPercent(&percent)
 	}
 	ui.Column(c).FillWidth().PadX(layout.Inset).PadBottom(layout.BlockGap).Gap(4).Children(func() {
+		// The facts are one quiet line: how long it has been watched and how far
+		// it has moved since. The actions live on the lines they edit, below.
 		ui.Row(c).FillWidth().Gap(layout.Gap).Items(ui.Center).Children(func() {
 			typography.Caption(c, watchAge(watch.AddedAt)).Muted()
 			typography.Caption(c, "自加入").Muted()
 			ui.Text(c, selfText).FontSize(typography.SizeCaption).Mono().
 				Color(pnlColor(*theme, selfValue))
-			ui.Spacer(c)
-			if ui.Button(c, "编辑理由").Small().Secondary().Clicked() {
-				p.openReason()
-			}
 		})
 		reason := strings.TrimSpace(watch.Reason)
 		filled := reason != ""
 		if !filled {
 			reason = "还没写关注理由"
 		}
-		// The reason is one line, so the line itself opens the editor: the
-		// button beside it is not the only way in, and a long sentence stays
-		// readable there.
+		// The reason is one line, so the line itself opens the editor; its
+		// button sits at the same line's end, where the eye pairs it with the
+		// sentence it changes.
 		row := ui.Row(c.Key("reason")).FillWidth().Height(layout.RowHeight-8).
-			Items(ui.Center).Radius(theme.Metrics.RadiusControl).
+			Gap(layout.Gap).Items(ui.Center).Radius(theme.Metrics.RadiusControl).
 			HitWith(ui.ID(c), "编辑关注理由", gfx.HitOptions{Cursor: gfx.PointerCursorHand}).
 			Hover(ui.Look{}.Background(theme.Hover)).
 			Focus(ui.Look{}.Ring(2, theme.Ring))
@@ -636,6 +637,9 @@ func (p *watchPanel) facts(c ui.C, watch *domain.StockWatch) {
 			text := typography.Body(c, reason).Grow(1).Ellipsis()
 			if !filled {
 				text.Muted()
+			}
+			if ui.Button(c, "编辑理由").Small().Secondary().Clicked() {
+				p.openReason()
 			}
 		})
 		if row.Clicked() {
@@ -653,7 +657,13 @@ func (p *watchPanel) facts(c ui.C, watch *domain.StockWatch) {
 					}
 				})
 			}
-			if ui.Button(c, "编辑标签").Small().Secondary().Clicked() {
+			edit := ui.Button(c, "编辑标签").Small().Secondary()
+			if len(p.watchTags) == 0 {
+				// No names to choose from: the button would open a dead dialog,
+				// so it points at the page that names them instead.
+				edit = edit.Disabled(true).Tooltip("先在股票设置里添加观察标签")
+			}
+			if edit.Clicked() {
 				p.openTags()
 			}
 		})
