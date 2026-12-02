@@ -138,7 +138,10 @@ type watchPanel struct {
 
 const (
 	// watchNoteDateWidth is the fixed date column of a note row, the same one
-	// the 每日复盘 rows use.
+	// the 每日复盘 rows use. A date is 84 px of monospace; 88 leaves it the room
+	// a tenth character needs, and the column is Shrink(0) so a long note never
+	// borrows from it — a squeezed date clips its last digit, which reads as a
+	// stray mark beside the day.
 	watchNoteDateWidth float32 = 88
 	// watchDefaultGroupName names the group an empty group id points at: a fixed
 	// first section that is not a record and cannot be renamed or removed.
@@ -771,7 +774,7 @@ func (p *watchPanel) notesSection(c ui.C, watch *domain.StockWatch) {
 						Radius(theme.Metrics.RadiusControl)
 					row.Children(func() {
 						ui.Text(c, note.NoteDate).FontSize(typography.SizeBody).Mono().
-							Width(watchNoteDateWidth)
+							Width(watchNoteDateWidth).Shrink(0)
 						ui.Text(c, note.Text).FontSize(typography.SizeBody).Grow(1).Ellipsis()
 					})
 					if row.Clicked() {

@@ -422,6 +422,33 @@ func TestWatchAddDialogStacksTheCodeAndName(t *testing.T) {
 	}
 }
 
+// TestWatchNoteDateKeepsItsColumn: a note row's date is a fixed column. A long
+// note ellipsizes; it must not borrow from the date, whose last digit then
+// clips into a mark that reads as a stray character beside the day.
+func TestWatchNoteDateKeepsItsColumn(t *testing.T) {
+	repo := newWatchTestRepo()
+	repo.seed("600519", "贵州茅台", "", time.Now().Unix(), nil)
+	repo.notes["600519"] = []domain.StockWatchNote{{
+		NoteDate: "2026-12-03",
+		Text:     strings.Repeat("缩量回踩，等站回十日线。", 20),
+	}}
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+
+	width, found := float32(0), false
+	for _, text := range driver.Snapshot().Texts {
+		if text.Value == "2026-12-03" {
+			width, found = text.Bounds.Width, true
+		}
+	}
+	if !found {
+		t.Fatal("the note row did not paint its date")
+	}
+	if width != watchNoteDateWidth {
+		t.Fatalf("date column = %.2f, want %.2f", width, watchNoteDateWidth)
+	}
+}
+
 // TestWatchTagsAreTypedInTheDetail: the detail's 观察标签 field is where names
 // are entered — Enter adds one, its × removes it, and the card shows the same
 // set.

@@ -690,7 +690,9 @@ func (p *positionsPanel) dailySection(c ui.C, position *domain.StockPosition) {
 					Focus(ui.Look{}.Ring(2, theme.Ring)).
 					Radius(theme.Metrics.RadiusControl)
 				row.Children(func() {
-					ui.Text(c, review.ReviewDate).FontSize(typography.SizeBody).Mono().Width(88)
+					// Shrink(0): a long review ellipsizes instead of borrowing
+					// the date's last digit.
+					ui.Text(c, review.ReviewDate).FontSize(typography.SizeBody).Mono().Width(88).Shrink(0)
 					ui.Text(c, review.Review).FontSize(typography.SizeBody).Grow(1).Ellipsis()
 				})
 				if row.Clicked() {
