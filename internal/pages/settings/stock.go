@@ -21,6 +21,7 @@ import (
 type StockConfig struct {
 	Account    domain.StockAccount
 	Tags       []string
+	WatchTags  []string
 	Review     domain.StockReviewSetting
 	Fee        domain.StockFeeSetting
 	Operations []domain.StockOperation
@@ -33,6 +34,8 @@ type stockState struct {
 	form   nameForm
 	remove deleteConfirm
 	newTag string
+	// newWatchTag is the 观察标签 field's draft, beside newTag for 交易标签.
+	newWatchTag string
 
 	templateOpen  bool
 	templateDraft string
@@ -91,6 +94,9 @@ func (m *Model) stockSettingsSection(c ui.C, spec Spec) {
 	groups = append(groups,
 		controls.GroupSpec{Title: "交易与复盘", Body: func() {
 			m.stockTradeSettings(c, spec, stock)
+		}},
+		controls.GroupSpec{Title: "观察", Body: func() {
+			m.stockWatchTagsRow(c, spec, stock)
 		}},
 		controls.GroupSpec{Title: "数据管理", Body: func() {
 			m.stockDataSettings(c, spec, stock)
@@ -161,75 +167,129 @@ const (
 	stockTagMaxChars = 8
 )
 
+// stockTagEditor is one collection of tag names on 股票设置: its title and the
+// sentence under it, the tags themselves, the field that adds one, and which
+// name cannot be removed. Save reports whether the new set was written; the
+// draft field is cleared only then, so a rejected name stays where it was typed.
+type stockTagEditor struct {
+	Title       string
+	Note        string
+	Tags        []string
+	Limit       int
+	MaxChars    int
+	Draft       *string
+	Locked      string
+	InputLabel  string
+	Placeholder string
+	// AddLabel is the button beside the field; the two collections keep
+	// different words so the page never shows two 添加标签 buttons.
+	AddLabel string
+	Save     func([]string) bool
+}
+
 func (m *Model) stockTagsRow(c ui.C, spec Spec, stock *StockConfig) {
+	m.stockTagEditorRow(c, stockTagEditor{
+		Title: "交易标签", Note: "删除标签不会改动历史成交。",
+		Tags: stock.Tags, Limit: stockTagLimit, MaxChars: stockTagMaxChars,
+		Draft: &m.stock.newTag, Locked: domain.DefaultStockTradeTag,
+		InputLabel: "新增交易标签", Placeholder: "例如：低吸", AddLabel: "添加标签",
+		Save: func(tags []string) bool { return m.saveStockTags(spec, tags) },
+	})
+}
+
+// stockWatchTagsRow is the 观察标签 collection: like 交易标签, but it starts
+// empty and a removed name goes with it off the stocks that carried it.
+func (m *Model) stockWatchTagsRow(c ui.C, spec Spec, stock *StockConfig) {
+	m.stockTagEditorRow(c, stockTagEditor{
+		Title: "观察标签", Note: "删除标签会把它从带着它的观察股票上移除。",
+		Tags: stock.WatchTags, Limit: domain.StockWatchTagLimit,
+		MaxChars:   domain.StockWatchTagMaxChars,
+		Draft:      &m.stock.newWatchTag,
+		InputLabel: "新增观察标签", Placeholder: "例如：等突破", AddLabel: "添加观察标签",
+		Save: func(tags []string) bool { return m.saveStockWatchTags(spec, tags) },
+	})
+}
+
+func (m *Model) stockTagEditorRow(c ui.C, editor stockTagEditor) {
 	theme := c.Theme()
 	metrics := theme.Metrics
-	atLimit := len(stock.Tags) >= stockTagLimit
+	atLimit := len(editor.Tags) >= editor.Limit
+	add := func() {
+		tag := strings.TrimSpace(*editor.Draft)
+		if tag == "" {
+			return
+		}
+		next := append(append([]string(nil), editor.Tags...), tag)
+		if editor.Save(next) {
+			*editor.Draft = ""
+		}
+	}
 	ui.Column(c).FillWidth().Shrink(0).
 		PadX(metrics.PadSurface).PadY(metrics.GapItem * 2).
 		Gap(metrics.GapItem).Children(func() {
 		ui.Row(c).FillWidth().Items(ui.Center).Gap(metrics.GapItem).Children(func() {
-			typography.Body(c, "交易标签").Grow(1)
-			typography.Caption(c, fmt.Sprintf("%d / %d", len(stock.Tags), stockTagLimit)).
+			typography.Body(c, editor.Title).Grow(1)
+			typography.Caption(c, fmt.Sprintf("%d / %d", len(editor.Tags), editor.Limit)).
 				Color(theme.MutedForeground)
 		})
 		typography.CaptionParagraph(c,
-			fmt.Sprintf("最多 %d 个，每个最多 %d 个字；删除标签不会改动历史成交。", stockTagLimit, stockTagMaxChars), 2)
-		if len(stock.Tags) > 0 {
+			fmt.Sprintf("最多 %d 个，每个最多 %d 个字；%s", editor.Limit, editor.MaxChars, editor.Note), 2)
+		if len(editor.Tags) > 0 {
 			ui.Flow(c).Gap(6).LineGap(6).Children(func() {
-				for _, tag := range stock.Tags {
+				for _, tag := range editor.Tags {
 					tag := tag
-					ui.Row(c.Key("stock-tag-" + tag)).PadX(8).PadY(2).Radius(5.5).
+					ui.Row(c.Key(editor.Title + "-tag-" + tag)).PadX(8).PadY(2).Radius(5.5).
 						Background(theme.Muted).Items(ui.Center).Gap(4).Children(func() {
 						ui.Text(c, tag).FontSize(typography.SizeCaption).Color(theme.MutedForeground)
-						if tag == domain.DefaultStockTradeTag {
+						if tag == editor.Locked {
 							return
 						}
 						if ui.Button(c, "删除标签 "+tag).Ghost().Icon(stockCloseIcon).
 							IconOnly().Size(18, 18).Tooltip("删除标签「" + tag + "」").Clicked() {
-							m.saveStockTags(spec, withoutTag(stock.Tags, tag))
+							editor.Save(withoutTag(editor.Tags, tag))
 						}
 					})
 				}
 			})
 		}
 		ui.Row(c).FillWidth().Items(ui.Center).Gap(metrics.GapItem).Children(func() {
-			field := ui.TextField(c, &m.stock.newTag, "新增交易标签", "例如：低吸").
+			field := ui.TextField(c, editor.Draft, editor.InputLabel, editor.Placeholder).
 				Grow(1).MaxWidth(360).Disabled(atLimit)
 			if field.Submitted() {
-				m.addStockTag(spec, stock)
+				add()
 			}
-			add := ui.Button(c, "添加标签").Secondary().Disabled(atLimit)
+			button := ui.Button(c, editor.AddLabel).Secondary().Disabled(atLimit)
 			if atLimit {
-				add = add.Tooltip("最多 20 个标签")
+				button = button.Tooltip(fmt.Sprintf("最多 %d 个标签", editor.Limit))
 			}
-			if add.Clicked() {
-				m.addStockTag(spec, stock)
+			if button.Clicked() {
+				add()
 			}
 		})
 	})
 }
 
-func (m *Model) addStockTag(spec Spec, stock *StockConfig) {
-	tag := strings.TrimSpace(m.stock.newTag)
-	if tag == "" {
-		return
+func (m *Model) saveStockTags(spec Spec, tags []string) bool {
+	if spec.OnSaveStockTags == nil {
+		return false
 	}
-	next := append(append([]string(nil), stock.Tags...), tag)
-	m.saveStockTags(spec, next)
+	if _, err := spec.OnSaveStockTags(tags); err != nil {
+		m.toaster.Show(stockConfigError(err), "", ui.ToastError)
+		return false
+	}
+	return true
 }
 
-func (m *Model) saveStockTags(spec Spec, tags []string) {
-	if spec.OnSaveStockTags == nil {
-		return
+// saveStockWatchTags replaces the 观察标签 set; an empty set is allowed.
+func (m *Model) saveStockWatchTags(spec Spec, tags []string) bool {
+	if spec.OnSaveStockWatchTags == nil {
+		return false
 	}
-	saved, err := spec.OnSaveStockTags(tags)
-	if err != nil {
+	if _, err := spec.OnSaveStockWatchTags(tags); err != nil {
 		m.toaster.Show(stockConfigError(err), "", ui.ToastError)
-		return
+		return false
 	}
-	m.stock.newTag = ""
-	_ = saved
+	return true
 }
 
 func withoutTag(tags []string, remove string) []string {

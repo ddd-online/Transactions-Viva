@@ -21,10 +21,11 @@ import (
 // watchTestRepo answers the 观察 page's seven methods over memory: the list, the
 // notes keyed by the stock, and the writes.
 type watchTestRepo struct {
-	watches []domain.StockWatch
-	groups  []domain.StockWatchGroup
-	notes   map[string][]domain.StockWatchNote
-	failOn  string
+	watches   []domain.StockWatch
+	groups    []domain.StockWatchGroup
+	watchTags []string
+	notes     map[string][]domain.StockWatchNote
+	failOn    string
 }
 
 func newWatchTestRepo() *watchTestRepo {
@@ -65,7 +66,7 @@ func (r *watchTestRepo) StockWatchNotes(_ context.Context, _ string, code string
 	return notes, nil
 }
 
-func (r *watchTestRepo) AddStockWatch(_ context.Context, _ string, code, name, reason, groupName string, refPrice *int64) (domain.StockWatch, error) {
+func (r *watchTestRepo) AddStockWatch(_ context.Context, _ string, code, name, reason, groupName string, refPrice *int64, tags []string) (domain.StockWatch, error) {
 	for _, watch := range r.watches {
 		if watch.StockCode == code {
 			return domain.StockWatch{}, errors.New("这只股票已经在观察里")
@@ -77,11 +78,27 @@ func (r *watchTestRepo) AddStockWatch(_ context.Context, _ string, code, name, r
 	}
 	watch := domain.StockWatch{
 		ID: "w-" + code, AccountID: "acc", StockCode: code, StockName: name,
-		Reason: reason, GroupID: groupID, GroupName: groupName,
-		RefPriceMilli: refPrice, AddedAt: time.Now().Unix(),
+		Reason: reason, Tags: append([]string(nil), tags...), GroupID: groupID,
+		GroupName: groupName, RefPriceMilli: refPrice, AddedAt: time.Now().Unix(),
 	}
 	r.watches = append(r.watches, watch)
 	return watch, nil
+}
+
+// StockWatchTags is the account's 观察标签 set; a test seeds it with tags.
+func (r *watchTestRepo) StockWatchTags(context.Context, string) ([]string, error) {
+	return append([]string(nil), r.watchTags...), nil
+}
+
+// SetStockWatchTags rewrites one row's tags, the way the store does.
+func (r *watchTestRepo) SetStockWatchTags(_ context.Context, _, code string, tags []string) error {
+	for index := range r.watches {
+		if r.watches[index].StockCode == code {
+			r.watches[index].Tags = append([]string(nil), tags...)
+			return nil
+		}
+	}
+	return errors.New("这只股票不在观察里")
 }
 
 // ensureGroup finds a group by name or makes it, the way the store does.
@@ -209,11 +226,22 @@ func newWatchTestPanel(t *testing.T, repo *watchTestRepo) *watchPanel {
 	return p
 }
 
-// newWatchDriver opens the panel in a window of the content area's size.
+// newWatchDriver opens the panel in a window of the content area's size. The
+// shell hands the section the keys the page did not take, so the dialog tag
+// fields get theirs — Escape closes their popup.
 func newWatchDriver(t *testing.T, p *watchPanel) *app.Driver {
 	t.Helper()
 	page := ui.NewPage(ui.PageConfig{View: p.View})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 749, Height: 580}), nil)
+	driver, err := app.NewDriver(ui.Configure(page, app.Config{
+		Width: 749, Height: 580,
+		OnKey: p.Key,
+		TextInput: func(ctx app.TextInputContext) *app.TextInput {
+			if editor := p.TagsEditor(ctx.ID); editor != nil {
+				return &app.TextInput{Editor: editor}
+			}
+			return nil
+		},
+	}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -346,6 +374,64 @@ func TestWatchAddDialogStacksTheCodeAndName(t *testing.T) {
 	}
 	if watchShows(driver, "放进观察的股票不用先买") {
 		t.Fatal("the dialog still explains itself above the fields")
+	}
+}
+
+// TestWatchAddsTagsAndEditsThem: the add dialog offers the account's 观察标签
+// below 分组, and the detail pane edits the chosen stock's set.
+func TestWatchAddsTagsAndEditsThem(t *testing.T) {
+	repo := newWatchTestRepo()
+	repo.watchTags = []string{"等突破", "低吸"}
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+
+	pagetest.Click(t, driver, "添加观察")
+	pagetest.Click(t, driver, "股票代码")
+	driver.Type("600519")
+	pagetest.Click(t, driver, "股票名称")
+	driver.Type("贵州茅台")
+	pagetest.Click(t, driver, "观察标签")
+	pagetest.Click(t, driver, "等突破")
+	if err := driver.Key(gfx.KeyEscape, 0); err != nil {
+		t.Fatal(err)
+	}
+	pagetest.Click(t, driver, "添加")
+	if err := driver.Advance(50 * time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.watches) != 1 || len(repo.watches[0].Tags) != 1 || repo.watches[0].Tags[0] != "等突破" {
+		t.Fatalf("watch tags = %+v", repo.watches)
+	}
+	if !watchShows(driver, "等突破") {
+		t.Fatal("the detail does not paint the chosen tag")
+	}
+
+	pagetest.Click(t, driver, "编辑标签")
+	pagetest.Click(t, driver, "观察标签")
+	pagetest.Click(t, driver, "低吸")
+	if err := driver.Key(gfx.KeyEscape, 0); err != nil {
+		t.Fatal(err)
+	}
+	pagetest.Click(t, driver, "保存")
+	if err := driver.Advance(50 * time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if got := repo.watches[0].Tags; len(got) != 2 || got[0] != "等突破" || got[1] != "低吸" {
+		t.Fatalf("tags after the edit = %v", got)
+	}
+	if !watchShows(driver, "低吸") {
+		t.Fatal("the added tag is not painted")
+	}
+}
+
+// TestWatchTagFieldsAskForNamesFirst: with no 观察标签 named in 股票设置 the
+// field cannot choose anything, and says where the names come from.
+func TestWatchTagFieldsAskForNamesFirst(t *testing.T) {
+	p := newWatchTestPanel(t, newWatchTestRepo())
+	driver := newWatchDriver(t, p)
+	pagetest.Click(t, driver, "添加观察")
+	if !watchShows(driver, "先在股票设置里添加观察标签") {
+		t.Fatal("the empty tag field does not say where tags are named")
 	}
 }
 

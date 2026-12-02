@@ -24,22 +24,22 @@ func TestStockWatchLifecycle(t *testing.T) {
 	ctx := context.Background()
 	account := stockTestAccount(t, workspace)
 	refPrice := int64(17_203)
-	watch, err := workspace.AddStockWatch(ctx, account.ID, "600519", "贵州茅台", "等回踩五日线", "", &refPrice)
+	watch, err := workspace.AddStockWatch(ctx, account.ID, "600519", "贵州茅台", "等回踩五日线", "", &refPrice, nil)
 	if err != nil {
 		t.Fatalf("add watch: %v", err)
 	}
 	if watch.AddedAt == 0 || watch.RefPriceMilli == nil || *watch.RefPriceMilli != refPrice {
 		t.Fatalf("watch = %+v", watch)
 	}
-	if _, err := workspace.AddStockWatch(ctx, account.ID, "600519", "贵州茅台", "", "", nil); !errors.Is(err, repository.ErrDuplicate) {
+	if _, err := workspace.AddStockWatch(ctx, account.ID, "600519", "贵州茅台", "", "", nil, nil); !errors.Is(err, repository.ErrDuplicate) {
 		t.Fatalf("duplicate watch error = %v", err)
 	}
-	if _, err := workspace.AddStockWatch(ctx, account.ID, "60051", "贵州茅台", "", "", nil); !errors.Is(err, repository.ErrInvalid) {
+	if _, err := workspace.AddStockWatch(ctx, account.ID, "60051", "贵州茅台", "", "", nil, nil); !errors.Is(err, repository.ErrInvalid) {
 		t.Fatalf("bad code error = %v", err)
 	}
 
 	// A stock with no quote keeps no reference price; the window stays unknown.
-	if _, err := workspace.AddStockWatch(ctx, account.ID, "000001", "平安银行", "", "", nil); err != nil {
+	if _, err := workspace.AddStockWatch(ctx, account.ID, "000001", "平安银行", "", "", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := workspace.UpdateStockWatchReason(ctx, account.ID, "000001", "等年报"); err != nil {
@@ -76,7 +76,7 @@ func TestStockWatchNotes(t *testing.T) {
 	ctx := context.Background()
 	account := stockTestAccount(t, workspace)
 	today := todayStockDate()
-	if _, err := workspace.AddStockWatch(ctx, account.ID, "600519", "贵州茅台", "", "", nil); err != nil {
+	if _, err := workspace.AddStockWatch(ctx, account.ID, "600519", "贵州茅台", "", "", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	note, err := workspace.SaveStockWatchNote(ctx, account.ID, "600519", today, "今天缩量")
@@ -127,7 +127,7 @@ func TestRemoveStockWatchDropsItsNotes(t *testing.T) {
 	ctx := context.Background()
 	account := stockTestAccount(t, workspace)
 	today := todayStockDate()
-	if _, err := workspace.AddStockWatch(ctx, account.ID, "600519", "贵州茅台", "等回踩", "", nil); err != nil {
+	if _, err := workspace.AddStockWatch(ctx, account.ID, "600519", "贵州茅台", "等回踩", "", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := workspace.SaveStockWatchNote(ctx, account.ID, "600519", today, "一条笔记"); err != nil {
@@ -151,7 +151,10 @@ func TestStockWatchFollowsTheAccount(t *testing.T) {
 	workspace := testWorkspace(t)
 	ctx := context.Background()
 	account := stockTestAccount(t, workspace)
-	if _, err := workspace.AddStockWatch(ctx, account.ID, "600519", "贵州茅台", "等回踩", "", nil); err != nil {
+	if _, err := workspace.SaveStockWatchTags(ctx, account.ID, []string{"等突破"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workspace.AddStockWatch(ctx, account.ID, "600519", "贵州茅台", "等回踩", "", nil, []string{"等突破"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := workspace.SaveStockWatchNote(ctx, account.ID, "600519", todayStockDate(), "笔记"); err != nil {
@@ -163,6 +166,13 @@ func TestStockWatchFollowsTheAccount(t *testing.T) {
 	}
 	if watches, _ := workspace.StockWatches(ctx, archived.ID); len(watches) != 1 {
 		t.Fatalf("archived watches = %+v", watches)
+	} else if tags := watches[0].Tags; len(tags) != 1 || tags[0] != "等突破" {
+		t.Fatalf("archived watch tags = %v", tags)
+	}
+	// The new account has to know the names its watch rows carry, or the tags
+	// could not be edited again.
+	if tags, _ := workspace.StockWatchTags(ctx, archived.ID); len(tags) != 1 || tags[0] != "等突破" {
+		t.Fatalf("archived 观察标签 = %v", tags)
 	}
 	if notes, _ := workspace.StockWatchNotes(ctx, archived.ID, "600519"); len(notes) != 1 {
 		t.Fatalf("archived notes = %+v", notes)
@@ -198,17 +208,17 @@ func TestStockWatchGroups(t *testing.T) {
 
 	// Naming a group while adding a stock creates it, the way 待办's themes are
 	// made by naming them.
-	watch, err := workspace.AddStockWatch(ctx, account.ID, "600519", "贵州茅台", "", "白酒", nil)
+	watch, err := workspace.AddStockWatch(ctx, account.ID, "600519", "贵州茅台", "", "白酒", nil, nil)
 	if err != nil {
 		t.Fatalf("add with a group: %v", err)
 	}
 	if watch.GroupID == "" || watch.GroupName != "白酒" {
 		t.Fatalf("watch group = %q (%q)", watch.GroupID, watch.GroupName)
 	}
-	if _, err := workspace.AddStockWatch(ctx, account.ID, "000858", "五粮液", "", "白酒", nil); err != nil {
+	if _, err := workspace.AddStockWatch(ctx, account.ID, "000858", "五粮液", "", "白酒", nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := workspace.AddStockWatch(ctx, account.ID, "000001", "平安银行", "", "", nil); err != nil {
+	if _, err := workspace.AddStockWatch(ctx, account.ID, "000001", "平安银行", "", "", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	groups, err := workspace.StockWatchGroups(ctx, account.ID)
@@ -248,7 +258,7 @@ func TestStockWatchGroups(t *testing.T) {
 	if _, err := workspace.RenameStockWatchGroup(ctx, account.ID, groups[0].ID, "酒"); err != nil {
 		t.Fatalf("rename: %v", err)
 	}
-	if _, err := workspace.AddStockWatch(ctx, account.ID, "601318", "中国平安", "", "银行", nil); err != nil {
+	if _, err := workspace.AddStockWatch(ctx, account.ID, "601318", "中国平安", "", "银行", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	groups, _ = workspace.StockWatchGroups(ctx, account.ID)

@@ -81,7 +81,9 @@ func (w *Workspace) ArchiveStockAccount(ctx context.Context, accountID, name str
 			created.SortOrder, created.CreatedAt, created.UpdatedAt); err != nil {
 			return fmt.Errorf("创建归档账户失败：%w", err)
 		}
-		// Copy the fee setting; tags / review templates stay on the account.
+		// Copy the fee setting and the 观察标签 names: the watch rows move with
+		// their tags, so the new account has to know those names. Trade tags and
+		// review templates stay on the account.
 		var feeID string
 		var commission, stamp, transfer float64
 		var minCommission int64
@@ -99,6 +101,20 @@ func (w *Workspace) ArchiveStockAccount(ctx context.Context, accountID, name str
 			}
 		} else if err != nil && err != sql.ErrNoRows {
 			return fmt.Errorf("读取费用设置失败：%w", err)
+		}
+		var watchTagID, watchTags string
+		var watchTagCreated, watchTagUpdated int64
+		err = tx.QueryRowContext(ctx,
+			"SELECT id, tags, created_at, updated_at FROM stock_watch_tag_setting WHERE account_id = ?", accountID).
+			Scan(&watchTagID, &watchTags, &watchTagCreated, &watchTagUpdated)
+		if err == nil {
+			if _, err := tx.ExecContext(ctx,
+				"INSERT INTO stock_watch_tag_setting (id, account_id, tags, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+				newID(), created.ID, watchTags, now, now); err != nil {
+				return fmt.Errorf("复制观察标签失败：%w", err)
+			}
+		} else if err != nil && err != sql.ErrNoRows {
+			return fmt.Errorf("读取观察标签失败：%w", err)
 		}
 		for _, table := range []string{
 			"stock_fund_record", "stock_position", "stock_trade", "stock_trade_history",

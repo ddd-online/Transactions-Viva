@@ -25,6 +25,8 @@ type StockWatch struct {
 	GroupName string
 	// Reason 是把它放进观察的那句话，可空。
 	Reason string
+	// Tags 是这只股票带的观察标签，取自账户的观察标签集合；可以一个都没有。
+	Tags []string
 	// RefPriceMilli 是加入当天的价格快照（厘）；当天没有行情时为空，之后也不补记。
 	RefPriceMilli *int64
 	AddedAt       int64
@@ -51,6 +53,10 @@ const (
 	StockWatchGroupNameMaxChars = 20
 	// StockWatchNoteMaxChars 与每日复盘同一个上限：一天一条的短记录。
 	StockWatchNoteMaxChars = 500
+	// StockWatchTagLimit 与 StockWatchTagMaxChars 跟交易标签一致；观察标签没有
+	// 必须保留的那一个，集合本身也可以为空。
+	StockWatchTagLimit    = 20
+	StockWatchTagMaxChars = 8
 )
 
 // StockWatchNoteDateAllowed 报告 noteDate 能不能作为一条观察笔记的日期：

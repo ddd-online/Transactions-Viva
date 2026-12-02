@@ -9,6 +9,7 @@ import (
 
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/text"
 	"github.com/vivaui/viva/ui"
 
 	"transactions/internal/appicon"
@@ -399,10 +400,13 @@ func (m *Model) scroll(event gfx.ScrollEvent) gfx.EventResult {
 // textInput supplies the native editor of the tags multi-select; the page
 // answers for its ordinary TextFields before asking this provider.
 func (m *Model) textInput(ctx app.TextInputContext) *app.TextInput {
-	if m.section != SectionAccounting {
-		return nil
+	var editor *text.Editor
+	switch m.section {
+	case SectionAccounting:
+		editor = m.accounting.TagsEditor(ctx.ID)
+	case SectionStock:
+		editor = m.stock.TagsEditor(ctx.ID)
 	}
-	editor := m.accounting.TagsEditor(ctx.ID)
 	if editor == nil {
 		return nil
 	}

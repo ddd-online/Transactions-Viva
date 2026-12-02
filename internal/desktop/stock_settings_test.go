@@ -7,9 +7,14 @@ func TestStockSettingsMovedIntoTheSettingsPage(t *testing.T) {
 	if got := model.stock.Tabs(); len(got) != 5 {
 		t.Fatalf("stock tabs = %v, want five", got)
 	}
+	// The 观察 group makes the page taller than the default window, which no
+	// longer reaches the last 数据管理 row.
+	if err := driver.Resize(1200, 1400); err != nil {
+		t.Fatal(err)
+	}
 	click(t, driver, "设置")
 	click(t, driver, "股票设置")
-	if !shows(driver, "交易标签") || !shows(driver, "交易费用") ||
+	if !shows(driver, "交易标签") || !shows(driver, "观察标签") || !shows(driver, "交易费用") ||
 		!shows(driver, "最近操作") || !shows(driver, "归档到新账户") || !shows(driver, "重置股票数据") {
 		t.Fatal("stock settings groups are missing")
 	}
@@ -22,17 +27,32 @@ func TestStockSettingsMovedIntoTheSettingsPage(t *testing.T) {
 	if !shows(driver, "低吸") {
 		t.Fatal("added stock tag is not shown")
 	}
-	tags, _, _, _, err := model.stock.StockSettings()
+	// 观察标签 is a second collection, and it starts empty.
+	click(t, driver, "新增观察标签")
+	driver.Type("等突破")
+	click(t, driver, "添加观察标签")
+	if !shows(driver, "等突破") {
+		t.Fatal("added watch tag is not shown")
+	}
+	stockSettings, err := model.stock.StockSettings()
 	if err != nil {
 		t.Fatal(err)
 	}
-	found := false
-	for _, tag := range tags {
+	foundTrade, foundWatch := false, false
+	for _, tag := range stockSettings.TradeTags {
 		if tag == "低吸" {
-			found = true
+			foundTrade = true
 		}
 	}
-	if !found {
-		t.Fatalf("stock tag was not stored: %v", tags)
+	for _, tag := range stockSettings.WatchTags {
+		if tag == "等突破" {
+			foundWatch = true
+		}
+	}
+	if !foundTrade {
+		t.Fatalf("stock tag was not stored: %v", stockSettings.TradeTags)
+	}
+	if !foundWatch {
+		t.Fatalf("watch tag was not stored: %v", stockSettings.WatchTags)
 	}
 }

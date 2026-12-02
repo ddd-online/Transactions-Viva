@@ -122,6 +122,54 @@ func TestWatchPageAddsNotesAndRemoves(t *testing.T) {
 	}
 }
 
+// TestWatchTagsEndToEnd: 观察标签 named in 股票设置 are chosen when the stock is
+// added, and the detail pane edits the chosen set.
+func TestWatchTagsEndToEnd(t *testing.T) {
+	driver, model := open(t)
+	ctx := context.Background()
+	if _, err := model.stock.SaveStockWatchTags([]string{"等突破", "低吸"}); err != nil {
+		t.Fatal(err)
+	}
+
+	click(t, driver, "股票")
+	click(t, driver, "观察")
+	click(t, driver, "添加观察")
+	clickLast(t, driver, "股票代码")
+	driver.Type("600519")
+	clickLast(t, driver, "股票名称")
+	driver.Type("贵州茅台")
+	clickLast(t, driver, "观察标签")
+	clickLast(t, driver, "等突破")
+	if err := driver.Key(gfx.KeyEscape, 0); err != nil {
+		t.Fatal(err)
+	}
+	clickLast(t, driver, "添加")
+	if !hasControl(driver, "贵州茅台 600519") {
+		t.Fatal("the stock was not added")
+	}
+	if !shows(driver, "等突破") {
+		t.Fatal("the tag chosen on add is not in the detail")
+	}
+
+	clickLast(t, driver, "编辑标签")
+	clickLast(t, driver, "观察标签")
+	clickLast(t, driver, "低吸")
+	if err := driver.Key(gfx.KeyEscape, 0); err != nil {
+		t.Fatal(err)
+	}
+	clickLast(t, driver, "保存")
+	if !shows(driver, "低吸") {
+		t.Fatal("the tag added in the detail is not painted")
+	}
+	watches, err := model.workspace.StockWatches(ctx, model.stock.ActiveAccount())
+	if err != nil || len(watches) != 1 {
+		t.Fatalf("watches = %+v, err=%v", watches, err)
+	}
+	if tags := watches[0].Tags; len(tags) != 2 || tags[0] != "等突破" || tags[1] != "低吸" {
+		t.Fatalf("stored tags = %v", tags)
+	}
+}
+
 // controlDisabled reports whether the named control paints as disabled, which
 // is how the 已在观察 item answers instead of failing on the press.
 func controlDisabled(driver *app.Driver, name string) (found, disabled bool) {
