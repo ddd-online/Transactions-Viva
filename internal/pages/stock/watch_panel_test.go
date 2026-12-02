@@ -421,6 +421,86 @@ func TestWatchTagsAreTypedInTheDetail(t *testing.T) {
 	}
 }
 
+// TestWatchTagRefusalSaysWhy: a name the field refuses gets the rule that
+// refused it under the field — too long, already on the stock, or the list is
+// full — and editing the name takes the sentence away.
+func TestWatchTagRefusalSaysWhy(t *testing.T) {
+	repo := newWatchTestRepo()
+	repo.seed("600519", "贵州茅台", "", time.Now().Unix(), nil)
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+
+	pagetest.Click(t, driver, "观察标签")
+	driver.Type("一二三四五六七八九")
+	if err := driver.Key(gfx.KeyEnter, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if !watchShows(driver, "单个观察标签最多 8 个字") {
+		t.Fatalf("no reason for the refused name: %v", watchSnapshotTexts(driver))
+	}
+
+	// Replacing the long name with a short one takes the sentence away and the
+	// tag goes in.
+	if err := driver.SelectText(0, 9); err != nil {
+		t.Fatal(err)
+	}
+	driver.Type("高标")
+	if err := driver.Key(gfx.KeyEnter, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if watchShows(driver, "单个观察标签最多 8 个字") {
+		t.Fatal("the refusal sentence stayed after the name was edited")
+	}
+	if got := repo.watches[0].Tags; len(got) != 1 || got[0] != "高标" {
+		t.Fatalf("tags = %v", got)
+	}
+
+	// A name already on the stock has its own sentence.
+	driver.Type("高标")
+	if err := driver.Key(gfx.KeyEnter, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if !watchShows(driver, "这个标签已经在这只股票上了") {
+		t.Fatalf("no duplicate sentence: %v", watchSnapshotTexts(driver))
+	}
+
+	// So does a full list.
+	if err := driver.SelectText(0, 2); err != nil {
+		t.Fatal(err)
+	}
+	driver.Type("新标签")
+	full := make([]string, 0, domain.StockWatchTagLimit)
+	for index := 0; index < domain.StockWatchTagLimit; index++ {
+		full = append(full, fmt.Sprintf("标签%d", index))
+	}
+	repo.watches[0].Tags = full
+	p.Reload()
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if watchShows(driver, "这个标签已经在这只股票上了") {
+		t.Fatal("the duplicate sentence stayed after the name was edited")
+	}
+	if err := driver.Key(gfx.KeyEnter, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if !watchShows(driver, "最多 20 个观察标签") {
+		t.Fatalf("no sentence for a full list: %v", watchSnapshotTexts(driver))
+	}
+}
+
 // TestWatchRailAlignsItsRightEdges: the group's count and the cards' codes end on
 // the same line, the one the 16 px header inset draws.
 func TestWatchRailAlignsItsRightEdges(t *testing.T) {

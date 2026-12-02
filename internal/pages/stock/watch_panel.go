@@ -92,8 +92,11 @@ type watchPanel struct {
 
 	// tagInput is the detail's 观察标签 field. The names are typed there, so the
 	// account keeps no tag list; the field's text is reset when the chosen
-	// stock changes.
-	tagInput *inputtag.InputTag
+	// stock changes. tagReject is the sentence under the field while the name it
+	// refused is still in it, and tagRejectFor is that name.
+	tagInput     *inputtag.InputTag
+	tagReject    string
+	tagRejectFor string
 
 	// note is the 观察笔记 dialog: the day it shows and that day's text. The
 	// date field appears only for a day without a note, so an existing note is
@@ -197,6 +200,7 @@ func (p *watchPanel) setRepository(repo watchRepository) {
 	p.CloseOverlays()
 	p.watches, p.notes, p.selected = nil, nil, ""
 	p.tagInput = inputtag.New()
+	p.tagReject, p.tagRejectFor = "", ""
 	p.Reload()
 }
 
@@ -520,6 +524,7 @@ func (p *watchPanel) selectWatch(code string) {
 	}
 	p.CloseOverlays()
 	p.tagInput = inputtag.New()
+	p.tagReject, p.tagRejectFor = "", ""
 	p.selected = code
 	p.loadNotes()
 }
@@ -636,6 +641,9 @@ func (p *watchPanel) facts(c ui.C, watch *domain.StockWatch) {
 		// removes it, and the card shows the same set. The names are entered
 		// here, so nothing is configured on the settings page.
 		p.watchTagsInput(c, watch)
+		if p.tagReject != "" {
+			typography.Caption(c, p.tagReject).Color(theme.Danger)
+		}
 	})
 }
 
@@ -661,6 +669,7 @@ func (p *watchPanel) watchTagsInput(c ui.C, watch *domain.StockWatch) {
 		},
 		RemoveLabel: "删除标签",
 	}).FillWidth()
+	p.captureTagRejection(watch)
 	if value, ok := p.tagInput.Added(); ok {
 		p.writeWatchTags(watch, append(append([]string(nil), watch.Tags...), value))
 	}
@@ -669,6 +678,32 @@ func (p *watchPanel) watchTagsInput(c ui.C, watch *domain.StockWatch) {
 			next := slices.Delete(append([]string(nil), watch.Tags...), index, index+1)
 			p.writeWatchTags(watch, next)
 		}
+	}
+}
+
+// captureTagRejection turns the field's "rejected" into the one sentence that
+// says which rule refused the name — the control only reports that it refused.
+// The sentence goes away as soon as the refused text is edited. The order is the
+// control's own: a name already on the stock is refused before the list is full,
+// and a full list before the name's length is checked.
+func (p *watchPanel) captureTagRejection(watch *domain.StockWatch) {
+	text := strings.TrimSpace(p.tagInput.Field().Text())
+	if p.tagInput.Rejected() {
+		p.tagRejectFor = text
+		switch {
+		case slices.Contains(watch.Tags, text):
+			p.tagReject = "这个标签已经在这只股票上了"
+		case len(watch.Tags) >= domain.StockWatchTagLimit:
+			p.tagReject = "最多 " + strconv.Itoa(domain.StockWatchTagLimit) + " 个观察标签"
+		case utf8.RuneCountInString(text) > domain.StockWatchTagMaxChars:
+			p.tagReject = "单个观察标签最多 " + strconv.Itoa(domain.StockWatchTagMaxChars) + " 个字"
+		default:
+			p.tagReject = ""
+		}
+		return
+	}
+	if p.tagReject != "" && text != p.tagRejectFor {
+		p.tagReject, p.tagRejectFor = "", ""
 	}
 }
 
@@ -682,6 +717,7 @@ func (p *watchPanel) writeWatchTags(watch *domain.StockWatch, tags []string) {
 		p.notify("保存观察标签失败："+err.Error(), ui.ToastError)
 		return
 	}
+	p.tagReject, p.tagRejectFor = "", ""
 	p.reloadAfterWrite()
 }
 
@@ -860,6 +896,7 @@ func (p *watchPanel) writeAdd(code, name, reason, groupName string, refPrice *in
 	p.addOpen, p.addError = false, ""
 	p.selected = code
 	p.tagInput = inputtag.New()
+	p.tagReject, p.tagRejectFor = "", ""
 	p.reloadAfterWrite()
 	p.notify("已加入观察 "+strings.TrimSpace(name+" "+code), ui.ToastSuccess)
 }
