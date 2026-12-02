@@ -149,7 +149,7 @@ func (m *Model) aboutLinkCard(c ui.C, spec Spec, label, description, target stri
 		typography.CaptionParagraph(c, description, 2)
 	})
 	if card.Clicked() {
-		m.openExternal(spec, target)
+		c.After(func() { m.openExternal(spec, target) })
 	}
 }
 
@@ -171,7 +171,7 @@ func (m *Model) aboutColophon(c ui.C, spec Spec) {
 			typography.Caption(c, "界面由 Viva 绘制")
 		})
 		if line.Clicked() {
-			m.openExternal(spec, vivaURL)
+			c.After(func() { m.openExternal(spec, vivaURL) })
 		}
 	})
 }
@@ -189,7 +189,10 @@ func (m *Model) copyBuildInfo(spec Spec, facts buildinfo.Facts) {
 	m.toaster.Show("版本信息已复制", "", ui.ToastSuccess)
 }
 
-// openExternal opens a place outside the window, in the user's browser.
+// openExternal opens a place outside the window, in the user's browser. It goes
+// through c.After, never the paint that handles the click: the shell's opener
+// pumps the window's messages, so a browser started mid-paint is re-entered by a
+// nested repaint and the page finishes declaring after the frame was laid out.
 func (m *Model) openExternal(spec Spec, target string) {
 	if spec.OpenURL == nil {
 		return
