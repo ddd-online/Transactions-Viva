@@ -27,10 +27,11 @@ func TestStockSettingsMovedIntoTheSettingsPage(t *testing.T) {
 	if !shows(driver, "低吸") {
 		t.Fatal("added stock tag is not shown")
 	}
-	// 观察标签 is a second collection, and it starts empty.
+	// 观察标签 is a second collection, and it starts empty. Both collections
+	// label their button 添加标签; the second one on the page is the watch set's.
 	click(t, driver, "新增观察标签")
 	driver.Type("等突破")
-	click(t, driver, "添加观察标签")
+	clickNthLabel(t, driver, "添加标签", 1)
 	if !shows(driver, "等突破") {
 		t.Fatal("added watch tag is not shown")
 	}

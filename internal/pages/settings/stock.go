@@ -181,10 +181,7 @@ type stockTagEditor struct {
 	Locked      string
 	InputLabel  string
 	Placeholder string
-	// AddLabel is the button beside the field; the two collections keep
-	// different words so the page never shows two 添加标签 buttons.
-	AddLabel string
-	Save     func([]string) bool
+	Save        func([]string) bool
 }
 
 func (m *Model) stockTagsRow(c ui.C, spec Spec, stock *StockConfig) {
@@ -192,7 +189,7 @@ func (m *Model) stockTagsRow(c ui.C, spec Spec, stock *StockConfig) {
 		Title: "交易标签", Note: "删除标签不会改动历史成交。",
 		Tags: stock.Tags, Limit: stockTagLimit, MaxChars: stockTagMaxChars,
 		Draft: &m.stock.newTag, Locked: domain.DefaultStockTradeTag,
-		InputLabel: "新增交易标签", Placeholder: "例如：低吸", AddLabel: "添加标签",
+		InputLabel: "新增交易标签", Placeholder: "例如：低吸",
 		Save: func(tags []string) bool { return m.saveStockTags(spec, tags) },
 	})
 }
@@ -205,7 +202,7 @@ func (m *Model) stockWatchTagsRow(c ui.C, spec Spec, stock *StockConfig) {
 		Tags: stock.WatchTags, Limit: domain.StockWatchTagLimit,
 		MaxChars:   domain.StockWatchTagMaxChars,
 		Draft:      &m.stock.newWatchTag,
-		InputLabel: "新增观察标签", Placeholder: "例如：等突破", AddLabel: "添加观察标签",
+		InputLabel: "新增观察标签", Placeholder: "例如：等突破",
 		Save: func(tags []string) bool { return m.saveStockWatchTags(spec, tags) },
 	})
 }
@@ -258,7 +255,7 @@ func (m *Model) stockTagEditorRow(c ui.C, editor stockTagEditor) {
 			if field.Submitted() {
 				add()
 			}
-			button := ui.Button(c, editor.AddLabel).Secondary().Disabled(atLimit)
+			button := ui.Button(c, "添加标签").Secondary().Disabled(atLimit)
 			if atLimit {
 				button = button.Tooltip(fmt.Sprintf("最多 %d 个标签", editor.Limit))
 			}
