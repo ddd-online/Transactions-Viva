@@ -1365,7 +1365,7 @@ func (p *watchPanel) reasonDialog(c ui.C) {
 		return
 	}
 	ui.Modal(c, &p.reasonOpen, "编辑关注理由", ui.ModalSpec{
-		Width: 420, Description: "一句话说明为什么盯它，可留空。",
+		Width: 420,
 	}, func() {
 		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
 			ui.TextArea(c, &p.reasonText, "关注理由", "等回踩、等年报、等突破……").Height(120)

@@ -510,6 +510,11 @@ func TestWatchEditsTheReason(t *testing.T) {
 	driver := newWatchDriver(t, p)
 
 	pagetest.Click(t, driver, "编辑理由")
+	// The dialog carries its title and the field; it explains nothing above
+	// them.
+	if watchShows(driver, "一句话说明为什么盯它") {
+		t.Fatal("编辑关注理由 still explains itself above the field")
+	}
 	pagetest.Click(t, driver, "关注理由")
 	driver.Type("等年报和分红方案")
 	pagetest.Click(t, driver, "保存")
