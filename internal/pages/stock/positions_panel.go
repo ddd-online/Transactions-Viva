@@ -475,18 +475,6 @@ func (p *positionsPanel) positionCard(c ui.C, position *domain.StockPosition) {
 	}
 }
 
-// holds reports whether a stock still has shares or an open round. The 观察
-// cards read it to say 持仓中.
-func (p *positionsPanel) holds(code string) bool {
-	for _, position := range p.positions {
-		if position.StockCode != code {
-			continue
-		}
-		return position.Quantity > 0 || len(domain.CurrentRoundTrades(p.tradesByCode[code])) > 0
-	}
-	return false
-}
-
 func (p *positionsPanel) selectPosition(code string) {
 	if p.selectedCode == code {
 		return

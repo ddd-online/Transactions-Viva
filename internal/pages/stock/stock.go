@@ -142,7 +142,6 @@ func New(quotes stockquote.Fetcher) *Model {
 	m.watch = newWatchPanel(accounts, feed)
 	m.watch.toaster = &m.toaster
 	m.watch.onChange = m.dataChanged
-	m.watch.held = m.positions.holds
 	m.positions.watched = m.watch.isWatched
 	m.positions.addWatch = m.watch.addFromElsewhere
 	m.records.watched = m.watch.isWatched

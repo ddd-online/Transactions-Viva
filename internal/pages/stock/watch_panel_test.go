@@ -291,12 +291,14 @@ func TestWatchListsTheAccountStocks(t *testing.T) {
 	ref := int64(1_720_300)
 	repo.seed("600519", "贵州茅台", "等回踩五日线", time.Now().Add(-3*24*time.Hour).Unix(), &ref)
 	repo.seed("000001", "平安银行", "", time.Now().Unix(), nil)
+	repo.watches[0].Tags = []string{"等突破"}
 	repo.notes["600519"] = []domain.StockWatchNote{{ID: "n1", StockCode: "600519", NoteDate: domain.Today(), Text: "今天缩量站上五日线"}}
 	p := newWatchTestPanel(t, repo)
-	p.held = func(code string) bool { return code == "600519" }
 	driver := newWatchDriver(t, p)
 
-	for _, want := range []string{"观察中", "2 只", "贵州茅台", "600519", "持仓中", "加入 3 天", "今天加入", "观察笔记", "写今日"} {
+	// The card's last line is its 观察标签, not the age and note metadata it
+	// used to carry.
+	for _, want := range []string{"观察中", "2 只", "贵州茅台", "600519", "等突破", "观察笔记", "写今日"} {
 		if !watchShows(driver, want) {
 			t.Fatalf("the watch screen is missing %q: %v", want, watchSnapshotTexts(driver))
 		}
@@ -535,6 +537,7 @@ func TestWatchFitsTheMinimumWindow(t *testing.T) {
 	repo := newWatchTestRepo()
 	ref := int64(1_720_300)
 	repo.seed("600519", "贵州茅台", "等回踩五日线，站上就走", time.Now().Unix(), &ref)
+	repo.watches[0].Tags = []string{"等突破", "低吸", "长线观察"}
 	p := newWatchTestPanel(t, repo)
 	driver := newWatchDriver(t, p)
 	snapshot := driver.Snapshot()

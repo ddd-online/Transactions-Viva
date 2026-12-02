@@ -50,9 +50,6 @@ type watchPanel struct {
 	repo     watchRepository
 	accounts *accountStore
 	feed     *quoteFeed
-	// held reports whether a stock still has shares or an open round: the card
-	// says 持仓中 instead of keeping a watched stock out of the list.
-	held     func(code string) bool
 	toaster  *ui.Toaster
 	onChange func()
 	// pageScroll is the keyboard's handle on the rail: PageUp and PageDown.
@@ -403,9 +400,9 @@ func (p *watchPanel) watchesIn(groupID string) []*domain.StockWatch {
 	return items
 }
 
-// card is one watched stock: what it is, what it costs now, and how the watch
-// has gone since it joined. Its commands are its context menu, as the 心得 rows
-// and the 记录 tables do; the card itself only chooses the stock.
+// card is one watched stock: what it is, what it costs now, and the 观察标签 it
+// carries. Its commands are its context menu, as the 心得 rows and the 记录
+// tables do; the card itself only chooses the stock.
 func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
 	theme := c.Theme()
 	selected := watch.StockCode == p.selected
@@ -482,18 +479,16 @@ func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
 				self.Color(pnlColor(*theme, quote.LatestPrice-*watch.RefPriceMilli))
 			}
 		})
-		ui.Row(c).FillWidth().Gap(6).Items(ui.Center).Children(func() {
-			age := watchAge(watch.AddedAt)
-			if p.held != nil && p.held(watch.StockCode) {
-				age += " · 持仓中"
-			}
-			typography.Caption(c, age).Color(label).Grow(1).Ellipsis()
-			last := "还没有笔记"
-			if watch.LastNoteDate != "" {
-				last = "最近笔记 " + watchShortDate(watch.LastNoteDate)
-			}
-			typography.Caption(c, last).Color(label)
-		})
+		// The card's last line is the 观察标签 it carries: what the stock is
+		// being watched as. A stock with no tags has no third line, rather than
+		// an empty strip where one would be.
+		if len(watch.Tags) > 0 {
+			ui.Flow(c).Gap(6).LineGap(6).Children(func() {
+				for _, tag := range watch.Tags {
+					watchTagChip(c, tag)
+				}
+			})
+		}
 	})
 	ui.ContextMenu(c, card, func(items *ui.MenuItems) {
 		if items.Item("写今日").Clicked() {
@@ -1507,14 +1502,6 @@ func (p *watchPanel) ensureAddName(c ui.C) {
 		p.addName = result.Name
 		p.addAutoName = result.Name
 	}
-}
-
-// watchShortDate writes a stored day as the month and day the cards show.
-func watchShortDate(date string) string {
-	if len(date) == len(domain.DiaryDateLayout) {
-		return date[5:]
-	}
-	return date
 }
 
 // watchAddedDate is the local day a stock joined the list.
