@@ -1112,16 +1112,16 @@ func (p *watchPanel) addDialog(c ui.C) {
 		return
 	}
 	ui.Modal(c, &p.addOpen, "添加观察", ui.ModalSpec{
-		Width: 420, Description: "放进观察的股票不用先买；代码会自动取名称。",
+		Width: 420,
 	}, func() {
 		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
-			ui.Row(c).Gap(layout.BlockGap).Children(func() {
-				positionsFormColumn(c, "股票代码", func() {
-					ui.TextField(c, &p.addCode, "股票代码", "例如 600519").Grow(1)
-				})
-				positionsFormColumn(c, "股票名称", func() {
-					ui.TextField(c, &p.addName, "股票名称", "取不到名称时自己填").Grow(1)
-				})
+			// The code and the name are two rows: each field carries its own
+			// label, and the dialog says nothing the fields do not.
+			positionsFormColumn(c, "股票代码", func() {
+				ui.TextField(c, &p.addCode, "股票代码", "").Grow(1)
+			})
+			positionsFormColumn(c, "股票名称", func() {
+				ui.TextField(c, &p.addName, "股票名称", "").Grow(1)
 			})
 			// The group field is 待办's theme field: it lists the groups the
 			// account has and takes a new name, which the add creates.
@@ -1142,7 +1142,7 @@ func (p *watchPanel) addDialog(c ui.C) {
 				}
 			})
 			positionsFormColumn(c, "关注理由", func() {
-				ui.TextArea(c, &p.addReason, "关注理由", "为什么盯它，可留空").Height(120)
+				ui.TextArea(c, &p.addReason, "关注理由", "").Height(120)
 			})
 			if p.addError != "" {
 				typography.Caption(c, p.addError).Color(c.Theme().Danger)

@@ -329,6 +329,26 @@ func TestWatchAddsThroughTheDrawer(t *testing.T) {
 	}
 }
 
+// TestWatchAddDialogStacksTheCodeAndName: 添加观察 asks for the code and the name
+// as two rows, each field under its own label, and explains nothing above them.
+func TestWatchAddDialogStacksTheCodeAndName(t *testing.T) {
+	p := newWatchTestPanel(t, newWatchTestRepo())
+	driver := newWatchDriver(t, p)
+	pagetest.Click(t, driver, "添加观察")
+
+	code := positionsTestBounds(t, driver, "股票代码")
+	name := positionsTestBounds(t, driver, "股票名称")
+	if name.Y < code.Y+code.Height {
+		t.Fatalf("股票名称 is at %v, not below 股票代码 at %v", name, code)
+	}
+	if name.X != code.X || name.Width != code.Width {
+		t.Fatalf("股票代码 %v and 股票名称 %v are not one column", code, name)
+	}
+	if watchShows(driver, "放进观察的股票不用先买") {
+		t.Fatal("the dialog still explains itself above the fields")
+	}
+}
+
 func TestWatchRejectsADuplicateAdd(t *testing.T) {
 	repo := newWatchTestRepo()
 	repo.seed("600519", "贵州茅台", "", time.Now().Unix(), nil)
