@@ -347,12 +347,17 @@ func rebuildStockTrades(ctx context.Context, tx *sql.Tx, accountID string) error
 				createdAt = lastRecordCreatedAt + 1
 			}
 			lastRecordCreatedAt = createdAt
-			if _, err := tx.ExecContext(ctx,
-				"INSERT INTO stock_fund_record ("+stockFundColumns+") VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)",
-				newID(), accountID, unixToStockDate(order.lastTime), eventType, eventText,
-				amountChange, netPnl, domain.TradeOrderRemark(order.stockName, int64(order.lots), order.amount, len(order.indexes)),
-				createdAt); err != nil {
-				return fmt.Errorf("重建资金记录失败：%w", err)
+			if err := insertStockFundLineTx(ctx, tx, stockFundLine{
+				accountID: accountID,
+				date:      unixToStockDate(order.lastTime),
+				eventType: eventType,
+				text:      eventText,
+				amount:    amountChange,
+				netPnl:    netPnl,
+				remark:    domain.TradeOrderRemark(order.stockName, int64(order.lots), order.amount, len(order.indexes)),
+				createdAt: createdAt,
+			}); err != nil {
+				return err
 			}
 		}
 		roundID := ""

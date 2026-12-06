@@ -14,6 +14,32 @@ import (
 const stockFundColumns = "id, account_id, record_date, event_type, event_text, amount_change_cents, " +
 	"cash_balance_cents, net_pnl_cents, remark, created_at"
 
+// stockFundLine is one buy or sell line of the cash history: the order write and
+// the rebuild both hand their line to insertStockFundLineTx.
+type stockFundLine struct {
+	accountID string
+	date      string
+	eventType string
+	text      string
+	amount    int64
+	netPnl    *int64
+	remark    string
+	createdAt int64
+}
+
+// insertStockFundLineTx writes one line of the cash history. The column list and
+// the unlabelled running-balance slot (0 here, filled by the cash chain) have
+// one home.
+func insertStockFundLineTx(ctx context.Context, tx *sql.Tx, line stockFundLine) error {
+	if _, err := tx.ExecContext(ctx,
+		"INSERT INTO stock_fund_record ("+stockFundColumns+") VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)",
+		newID(), line.accountID, line.date, line.eventType, line.text, line.amount,
+		line.netPnl, line.remark, line.createdAt); err != nil {
+		return fmt.Errorf("写入资金记录失败：%w", err)
+	}
+	return nil
+}
+
 // StockAccountSummary is the cash formula the application used:
 // principal + interest + sell net − withdrawn − position cost.
 func (w *Workspace) StockAccountSummary(ctx context.Context, accountID string) (domain.StockAccountSummary, error) {

@@ -187,12 +187,17 @@ func (w *Workspace) CreateStockOrder(ctx context.Context, request repository.Sto
 			if err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx,
-				"INSERT INTO stock_fund_record ("+stockFundColumns+") VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)",
-				newID(), request.AccountID, unixToStockDate(tradeTime), eventType, eventText,
-				amountChange, netPnl, domain.TradeOrderRemark(request.StockName, int64(totalLots), totalAmount, len(trades)),
-				createdAt); err != nil {
-				return fmt.Errorf("写入资金记录失败：%w", err)
+			if err := insertStockFundLineTx(ctx, tx, stockFundLine{
+				accountID: request.AccountID,
+				date:      unixToStockDate(tradeTime),
+				eventType: eventType,
+				text:      eventText,
+				amount:    amountChange,
+				netPnl:    netPnl,
+				remark:    domain.TradeOrderRemark(request.StockName, int64(totalLots), totalAmount, len(trades)),
+				createdAt: createdAt,
+			}); err != nil {
+				return err
 			}
 			if err := recalculateStockCashChain(ctx, tx, request.AccountID, account.PrincipalCents); err != nil {
 				return err
