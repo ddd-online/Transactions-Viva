@@ -34,6 +34,7 @@ func TestPositionsPanelRendersAndSaves(t *testing.T) {
 	if _, err := fixture.Workspace.CreateStockOrder(ctx, repository.StockOrderRequest{
 		AccountID: account.ID, StockCode: "600000", StockName: "浦发银行",
 		TradeType: domain.TradeOpen,
+		TradeTime: seedTradeTime(),
 		Fills:     []repository.StockFill{{PriceMilli: 10000, Lots: 2}},
 	}); err != nil {
 		t.Fatal(err)
@@ -301,6 +302,7 @@ func TestPositionsRefreshRefetchesTheDay(t *testing.T) {
 	if _, err := fixture.Workspace.CreateStockOrder(ctx, repository.StockOrderRequest{
 		AccountID: account.ID, StockCode: "600000", StockName: "浦发银行",
 		TradeType: domain.TradeOpen,
+		TradeTime: seedTradeTime(),
 		Fills:     []repository.StockFill{{PriceMilli: 10_000, Lots: 2}},
 	}); err != nil {
 		t.Fatal(err)
@@ -397,6 +399,17 @@ func TestPositionsFillsTheCodeFromTheName(t *testing.T) {
 // stays open, the stock stays on the rail at 0 手 and a buy-back joins the same
 // round, because 高抛低吸 sells and buys again within one round. Only 清仓
 // zeroes and archives it.
+// seedTradeTime is the 委托时间 the dialog writes for today: noon of the day,
+// not the clock time. A seeded 建仓 has to sort before the fills the dialog
+// records, and the dialog never writes the current time.
+func seedTradeTime() int64 {
+	day, ok := domain.ParseDiaryDate(domain.Today())
+	if !ok {
+		return time.Now().Unix()
+	}
+	return day.Add(12 * time.Hour).Unix()
+}
+
 func TestPositionsReduceToZeroThenArchive(t *testing.T) {
 	fixture := storetest.Open(t)
 	ctx := context.Background()
@@ -410,6 +423,7 @@ func TestPositionsReduceToZeroThenArchive(t *testing.T) {
 	if _, err := fixture.Workspace.CreateStockOrder(ctx, repository.StockOrderRequest{
 		AccountID: account.ID, StockCode: "600000", StockName: "浦发银行",
 		TradeType: domain.TradeOpen,
+		TradeTime: seedTradeTime(),
 		Fills:     []repository.StockFill{{PriceMilli: 10_000, Lots: 2}},
 	}); err != nil {
 		t.Fatal(err)
