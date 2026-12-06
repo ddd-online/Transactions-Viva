@@ -283,7 +283,7 @@ func (p *positionsPanel) loadLedger() {
 	}
 	entry, err := p.repo.StockLedger(context.Background(), p.active(), p.selectedCode, "")
 	if err != nil {
-		p.ledgerError = "读取交易台账失败：" + positionsErrorText(err)
+		p.ledgerError = positionsErrorText(err)
 		return
 	}
 	p.ledger = entry

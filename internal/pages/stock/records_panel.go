@@ -221,7 +221,7 @@ func (p *recordsPanel) Reload() {
 	// account picture the other screens use.
 	ledgers, err := p.repo.StockLedgerEntries(ctx, active)
 	if err != nil {
-		p.fail("读取交易台账失败：" + err.Error())
+		p.fail(err.Error())
 		return
 	}
 	p.histories, p.details, p.summary = assembleRecordHistory(book.histories, book.trades, book.rounds, book.dayReviews, ledgers)

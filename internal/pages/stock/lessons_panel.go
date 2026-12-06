@@ -124,14 +124,14 @@ func (p *lessonsPanel) Reload() {
 	lessons, err := p.repo.StockLessons(ctx, active)
 	if err != nil {
 		p.lessons = nil
-		p.errorMessage = "读取心得失败：" + err.Error()
+		p.errorMessage = err.Error()
 		return
 	}
 	options, err := p.repo.StockRoundOptions(ctx, active)
 	if err != nil {
 		p.lessons = lessons
 		p.options, p.optionsLoaded = nil, false
-		p.errorMessage = "读取交易轮次失败：" + err.Error()
+		p.errorMessage = err.Error()
 		return
 	}
 	p.lessons, p.options, p.optionsLoaded = lessons, options, true
@@ -152,7 +152,7 @@ func (p *lessonsPanel) ensureOptions() {
 	}
 	options, err := p.repo.StockRoundOptions(context.Background(), p.active())
 	if err != nil {
-		p.errorMessage = "读取交易轮次失败：" + err.Error()
+		p.errorMessage = err.Error()
 		return
 	}
 	p.options, p.optionsLoaded = options, true

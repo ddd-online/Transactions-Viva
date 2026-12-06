@@ -108,7 +108,7 @@ func (p *accountPanel) Reload() {
 	ctx := context.Background()
 	summary, err := p.repo.StockAccountSummary(ctx, p.active())
 	if err != nil {
-		p.errorMessage = "读取股票账户失败：" + err.Error()
+		p.errorMessage = err.Error()
 		return
 	}
 	book, err := p.book()
@@ -118,7 +118,7 @@ func (p *accountPanel) Reload() {
 	}
 	fund, err := p.repo.StockFundRecords(ctx, p.active(), p.page, p.pageSize)
 	if err != nil {
-		p.errorMessage = "读取资金记录失败：" + err.Error()
+		p.errorMessage = err.Error()
 		return
 	}
 	p.summary, p.positions, p.trades, p.fund = summary, book.positions, book.trades, fund

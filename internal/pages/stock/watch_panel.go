@@ -207,12 +207,12 @@ func (p *watchPanel) Reload() {
 	}
 	items, err := p.repo.StockWatches(context.Background(), p.active())
 	if err != nil {
-		p.errorMessage = "读取观察列表失败：" + err.Error()
+		p.errorMessage = err.Error()
 		return
 	}
 	groups, err := p.repo.StockWatchGroups(context.Background(), p.active())
 	if err != nil {
-		p.errorMessage = "读取观察分组失败：" + err.Error()
+		p.errorMessage = err.Error()
 		return
 	}
 	p.watches, p.groups = items, groups
@@ -234,7 +234,7 @@ func (p *watchPanel) loadNotes() {
 	}
 	notes, err := p.repo.StockWatchNotes(context.Background(), p.active(), p.selected)
 	if err != nil {
-		p.errorMessage = "读取观察笔记失败：" + err.Error()
+		p.errorMessage = err.Error()
 		return
 	}
 	p.notes = notes

@@ -24,7 +24,7 @@ func (w *Workspace) StockLessons(ctx context.Context, accountID string) ([]domai
 	rounds := make(map[string]bool)
 	rows, err := db.QueryContext(ctx, "SELECT id FROM stock_trade_round WHERE account_id = ?", accountID)
 	if err != nil {
-		return nil, fmt.Errorf("读取轮次失败：%w", err)
+		return nil, fmt.Errorf("读取交易轮次失败：%w", err)
 	}
 	for rows.Next() {
 		var id string
@@ -76,7 +76,7 @@ func (w *Workspace) StockRoundOptions(ctx context.Context, accountID string) ([]
 			"FROM stock_trade_round r LEFT JOIN stock_trade_history h ON h.id = r.history_id "+
 			"WHERE r.account_id = ? ORDER BY r.closed_at DESC, r.stock_code ASC, r.round_no DESC", accountID)
 	if err != nil {
-		return nil, fmt.Errorf("读取轮次失败：%w", err)
+		return nil, fmt.Errorf("读取交易轮次失败：%w", err)
 	}
 	defer rows.Close()
 	var options []domain.StockRoundOption
@@ -84,7 +84,7 @@ func (w *Workspace) StockRoundOptions(ctx context.Context, accountID string) ([]
 		var option domain.StockRoundOption
 		if err := rows.Scan(&option.RoundID, &option.StockCode, &option.StockName,
 			&option.RoundNo, &option.OpenedAt, &option.ClosedAt); err != nil {
-			return nil, fmt.Errorf("读取轮次失败：%w", err)
+			return nil, fmt.Errorf("读取交易轮次失败：%w", err)
 		}
 		options = append(options, option)
 	}
@@ -114,7 +114,7 @@ func loadStockRoundSnapshot(ctx context.Context, db *sql.DB, accountID, roundID 
 		return snapshot, notFoundf("交易轮次不存在")
 	}
 	if err != nil {
-		return snapshot, fmt.Errorf("读取轮次失败：%w", err)
+		return snapshot, fmt.Errorf("读取交易轮次失败：%w", err)
 	}
 	rows, err := db.QueryContext(ctx,
 		"SELECT "+stockTradeColumns+" FROM stock_trade WHERE account_id = ? AND round_id = ? "+
