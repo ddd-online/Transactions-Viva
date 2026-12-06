@@ -53,26 +53,6 @@ func inDialog(driver *app.Driver, name string) bool {
 	return false
 }
 
-// clickLast presses the last control with the given name: a dialog paints after
-// the page, so the field inside it is the last one.
-func clickLast(t *testing.T, driver *app.Driver, name string) {
-	t.Helper()
-	var last *gfx.Hit
-	for index := range driver.Snapshot().Hits {
-		hit := driver.Snapshot().Hits[index]
-		if hit.Label == name && !hit.IsLabel {
-			last = &hit
-		}
-	}
-	if last == nil {
-		t.Fatalf("no control named %q on screen", name)
-	}
-	b := last.Bounds
-	if err := driver.Click(b.X+b.Width/2, b.Y+b.Height/2); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // clickContains presses the middle of the first control whose name contains
 // want, for a control whose name is its value.
 func clickContains(t *testing.T, driver *app.Driver, want string) {
@@ -153,15 +133,6 @@ func showsIn(driver *app.Driver, value string, within gfx.Rect) bool {
 	return false
 }
 
-func hasControl(driver *app.Driver, name string) bool {
-	for _, hit := range driver.Snapshot().Hits {
-		if hit.Label == name && !hit.IsLabel {
-			return true
-		}
-	}
-	return false
-}
-
 func controlTop(driver *app.Driver, name string) float32 {
 	for _, hit := range driver.Snapshot().Hits {
 		if hit.Label == name && !hit.IsLabel {
@@ -199,15 +170,15 @@ func TestNavigationSwitchesSections(t *testing.T) {
 func TestSubFunctionTabs(t *testing.T) {
 	driver, _ := open(t)
 	click(t, driver, "分析")
-	if !shows(driver, "名称") || !hasControl(driver, "新增图表") {
+	if !shows(driver, "名称") || !pagetest.HasControl(driver, "新增图表") {
 		t.Fatal("the 分析 tab did not show its screen")
 	}
 	click(t, driver, "标签")
-	if !hasControl(driver, "新增分类") || !shows(driver, "餐饮美食") {
+	if !pagetest.HasControl(driver, "新增分类") || !shows(driver, "餐饮美食") {
 		t.Fatal("the 标签 tab did not show its screen")
 	}
 	click(t, driver, "模板")
-	if !hasControl(driver, "新建模板") {
+	if !pagetest.HasControl(driver, "新建模板") {
 		t.Fatal("the 模板 tab did not show its screen")
 	}
 }
@@ -217,7 +188,7 @@ func TestSubFunctionTabs(t *testing.T) {
 func TestTagsPage(t *testing.T) {
 	driver, _ := open(t)
 	click(t, driver, "标签")
-	if !hasControl(driver, "新增分类") || !hasControl(driver, "新增标签") {
+	if !pagetest.HasControl(driver, "新增分类") || !pagetest.HasControl(driver, "新增标签") {
 		t.Fatal("the tags page has no add buttons")
 	}
 	if !shows(driver, "选择分类查看标签") {
@@ -241,7 +212,7 @@ func TestTagsPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	click(t, driver, "创建")
-	if !hasControl(driver, "宠物") {
+	if !pagetest.HasControl(driver, "宠物") {
 		t.Fatal("the new category is not in the list")
 	}
 	if !shows(driver, "暂无标签") {
@@ -254,7 +225,7 @@ func TestTagsPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	click(t, driver, "创建")
-	if !hasControl(driver, "洗澡") {
+	if !pagetest.HasControl(driver, "洗澡") {
 		t.Fatal("the new tag is not in the list")
 	}
 
@@ -273,14 +244,14 @@ func TestTagsPage(t *testing.T) {
 	hoverRow(t, driver, "洗澡")
 	click(t, driver, "删除标签 洗澡")
 	click(t, driver, "删除")
-	if hasControl(driver, "洗澡") {
+	if pagetest.HasControl(driver, "洗澡") {
 		t.Fatal("the tag was not deleted")
 	}
 
 	hoverRow(t, driver, "宠物")
 	click(t, driver, "删除分类 宠物")
 	click(t, driver, "删除")
-	if hasControl(driver, "宠物") {
+	if pagetest.HasControl(driver, "宠物") {
 		t.Fatal("the category was not deleted")
 	}
 	if !shows(driver, "选择分类查看标签") {
@@ -311,7 +282,7 @@ func hoverRow(t *testing.T, driver *app.Driver, name string) {
 func TestTemplatesPage(t *testing.T) {
 	driver, _ := open(t)
 	click(t, driver, "模板")
-	if !hasControl(driver, "新建模板") || !hasControl(driver, "删除模板 午餐 · 餐饮美食") {
+	if !pagetest.HasControl(driver, "新建模板") || !pagetest.HasControl(driver, "删除模板 午餐 · 餐饮美食") {
 		t.Fatal("the template table is missing")
 	}
 	if !shows(driver, "模板名称") || !shows(driver, "离群值") {
@@ -336,7 +307,7 @@ func TestTemplatesPage(t *testing.T) {
 	click(t, driver, "餐饮美食")
 	settle(t, driver)
 	clickRole(t, driver, "标签", gfx.RoleCombobox)
-	if !hasControl(driver, "外卖") {
+	if !pagetest.HasControl(driver, "外卖") {
 		t.Fatal("the tags multi-select offers no category tag")
 	}
 	click(t, driver, "外卖")
@@ -348,7 +319,7 @@ func TestTemplatesPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	click(t, driver, "创建")
-	if !hasControl(driver, "删除模板 咖啡外带") {
+	if !pagetest.HasControl(driver, "删除模板 咖啡外带") {
 		t.Fatal("the new template is not in the table")
 	}
 
@@ -372,7 +343,7 @@ func TestTemplatesPage(t *testing.T) {
 	click(t, driver, "模板")
 	click(t, driver, "删除模板 咖啡外带")
 	click(t, driver, "删除")
-	if hasControl(driver, "删除模板 咖啡外带") {
+	if pagetest.HasControl(driver, "删除模板 咖啡外带") {
 		t.Fatal("the template was not deleted")
 	}
 }
@@ -558,10 +529,10 @@ func TestRecordCategorySelect(t *testing.T) {
 	driver, _ := open(t)
 	click(t, driver, "记一笔")
 	click(t, driver, "分类")
-	if !hasControl(driver, "餐饮美食") {
+	if !pagetest.HasControl(driver, "餐饮美食") {
 		t.Fatal("the 分类 list offers no 支出 category")
 	}
-	if hasControl(driver, "工资奖金") {
+	if pagetest.HasControl(driver, "工资奖金") {
 		t.Fatal("the 分类 list offered an 收入 category under 支出")
 	}
 	click(t, driver, "餐饮美食")
@@ -576,10 +547,10 @@ func TestRecordCategorySelect(t *testing.T) {
 		t.Fatal("changing the type blanked the chosen category")
 	}
 	click(t, driver, "分类")
-	if !hasControl(driver, "工资奖金") {
+	if !pagetest.HasControl(driver, "工资奖金") {
 		t.Fatal("the 分类 list offers no 收入 category")
 	}
-	if !hasControl(driver, "餐饮美食") {
+	if !pagetest.HasControl(driver, "餐饮美食") {
 		t.Fatal("the kept category is missing from the list")
 	}
 }
@@ -591,7 +562,7 @@ func TestRecordTagsMultiSelect(t *testing.T) {
 	click(t, driver, "餐饮美食")
 	settle(t, driver)
 	clickRole(t, driver, "标签", gfx.RoleCombobox)
-	if !hasControl(driver, "外卖") {
+	if !pagetest.HasControl(driver, "外卖") {
 		t.Fatal("the tags multi-select did not offer the category's tags")
 	}
 	click(t, driver, "外卖")
@@ -612,14 +583,14 @@ func TestRecordMarkSelectKeepsTheDialogStill(t *testing.T) {
 		t.Fatal("the dialog has no 取消")
 	}
 	click(t, driver, "选择标记")
-	if !hasControl(driver, "离群值") {
+	if !pagetest.HasControl(driver, "离群值") {
 		t.Fatal("the mark select did not open its options")
 	}
 	if after, _ := labelBounds(driver, "取消"); after != before {
 		t.Fatalf("opening 标记 moved the dialog: 取消 %v -> %v", before, after)
 	}
 	click(t, driver, "离群值")
-	if hasControl(driver, "离群值") {
+	if pagetest.HasControl(driver, "离群值") {
 		t.Fatal("choosing a mark left its list open")
 	}
 }
@@ -633,8 +604,8 @@ func TestRecordDatePicker(t *testing.T) {
 	click(t, driver, "记一笔")
 	settle(t, driver)
 	still := labelBoundsOf(t, driver, "取消")
-	clickLast(t, driver, time.Now().Format("2006-01-02"))
-	if !hasControl(driver, "关闭日期选择") {
+	pagetest.ClickLast(t, driver, time.Now().Format("2006-01-02"))
+	if !pagetest.HasControl(driver, "关闭日期选择") {
 		t.Fatal("the date panel did not open")
 	}
 	if inDialog(driver, "上一周期") || inDialog(driver, "月") {
@@ -652,7 +623,7 @@ func TestRecordDatePicker(t *testing.T) {
 	if !shows(driver, want) {
 		t.Fatalf("the date picker did not write %s", want)
 	}
-	if hasControl(driver, "关闭日期选择") {
+	if pagetest.HasControl(driver, "关闭日期选择") {
 		t.Fatal("picking a day left the panel open")
 	}
 }
@@ -688,7 +659,7 @@ func TestTimeRangePicker(t *testing.T) {
 	settle(t, driver)
 	still := labelBoundsOf(t, driver, "记录")
 	click(t, driver, time.Now().Format("2006-01-02"))
-	if !hasControl(driver, "关闭日期选择") {
+	if !pagetest.HasControl(driver, "关闭日期选择") {
 		t.Fatal("the range panel did not open")
 	}
 	if moved := labelBoundsOf(t, driver, "记录"); moved != still {
@@ -717,7 +688,7 @@ func TestRecordsRowContextMenu(t *testing.T) {
 	driver, _ := open(t)
 	rightClickText(t, driver, "早餐 · 豆浆油条")
 	for _, item := range []string{"编辑记录", "复制到其他账本", "删除记录"} {
-		if !hasControl(driver, item) {
+		if !pagetest.HasControl(driver, item) {
 			t.Fatalf("the row menu has no %q", item)
 		}
 	}
@@ -748,7 +719,7 @@ func TestRecordsEmptyState(t *testing.T) {
 		t.Fatal("a range without records showed no empty state")
 	}
 	for _, action := range []string{"上月", "今年", "记一笔"} {
-		if !hasControl(driver, action) {
+		if !pagetest.HasControl(driver, action) {
 			t.Fatalf("the empty state has no %q", action)
 		}
 	}
@@ -763,12 +734,12 @@ func TestRecordsEmptyState(t *testing.T) {
 func TestRecordPanelsCloseOnNavigation(t *testing.T) {
 	driver, _ := open(t)
 	click(t, driver, time.Now().Format("2006-01-02"))
-	if !hasControl(driver, "关闭日期选择") {
+	if !pagetest.HasControl(driver, "关闭日期选择") {
 		t.Fatal("the range panel did not open")
 	}
 	click(t, driver, "分析")
 	click(t, driver, "记录")
-	if hasControl(driver, "关闭日期选择") {
+	if pagetest.HasControl(driver, "关闭日期选择") {
 		t.Fatal("the range panel followed the user to another screen")
 	}
 }
@@ -778,7 +749,7 @@ func TestRecordPanelsCloseOnNavigation(t *testing.T) {
 // the columns sort in the order they are clicked.
 func TestRecordsHeaderSort(t *testing.T) {
 	driver, _ := open(t)
-	if hasControl(driver, "排序") {
+	if pagetest.HasControl(driver, "排序") {
 		t.Fatal("the toolbar still has the old 排序 button")
 	}
 	sortButton, ok := controlBounds(driver, "按金额排序")
@@ -846,7 +817,7 @@ func TestRecordsPagination(t *testing.T) {
 	// The page-size Select changes how many rows one page holds.
 	click(t, driver, "每页条数")
 	click(t, driver, "30")
-	if hasControl(driver, "下一页") {
+	if pagetest.HasControl(driver, "下一页") {
 		t.Fatal("30 per page should leave a single page for twenty rows")
 	}
 }
@@ -855,15 +826,15 @@ func TestSidebarExpandsOneSectionAtATime(t *testing.T) {
 	driver, _ := open(t)
 
 	// 记账 starts expanded, so its sub-functions are on the rail.
-	if !hasControl(driver, "分析") {
+	if !pagetest.HasControl(driver, "分析") {
 		t.Fatal("记账 is not expanded on start")
 	}
 
 	click(t, driver, "股票")
-	if !hasControl(driver, "天梯") {
+	if !pagetest.HasControl(driver, "天梯") {
 		t.Fatal("股票 did not expand its sub-functions")
 	}
-	if hasControl(driver, "分析") {
+	if pagetest.HasControl(driver, "分析") {
 		t.Fatal("股票 did not collapse 记账")
 	}
 	if !shows(driver, "总资产") {
@@ -871,25 +842,25 @@ func TestSidebarExpandsOneSectionAtATime(t *testing.T) {
 	}
 
 	click(t, driver, "待办")
-	if !hasControl(driver, "历史") {
+	if !pagetest.HasControl(driver, "历史") {
 		t.Fatal("待办 did not expand its sub-functions")
 	}
-	if hasControl(driver, "天梯") {
+	if pagetest.HasControl(driver, "天梯") {
 		t.Fatal("待办 did not collapse 股票")
 	}
 
 	// A section without sub-functions is a standalone item and closes the open
 	// list.
 	click(t, driver, "事件")
-	if hasControl(driver, "历史") {
+	if pagetest.HasControl(driver, "历史") {
 		t.Fatal("事件 did not collapse 待办")
 	}
-	if !hasControl(driver, "新增事件") {
+	if !pagetest.HasControl(driver, "新增事件") {
 		t.Fatal("事件 did not show its screen")
 	}
 
 	click(t, driver, "记账")
-	if !hasControl(driver, "分析") {
+	if !pagetest.HasControl(driver, "分析") {
 		t.Fatal("记账 did not expand again")
 	}
 	if !shows(driver, "记一笔") {
@@ -931,7 +902,7 @@ func TestSettingsCategoriesSwitchThePage(t *testing.T) {
 	click(t, driver, "设置")
 
 	for _, name := range []string{"通用设置", "数据备份", "日记配置", "关于软件"} {
-		if !hasControl(driver, name) {
+		if !pagetest.HasControl(driver, name) {
 			t.Fatalf("settings list has no %q entry", name)
 		}
 	}
@@ -945,7 +916,7 @@ func TestSettingsCategoriesSwitchThePage(t *testing.T) {
 	}
 	// 功能开关 is a group of 通用设置 now, not a section of the panel: the rail
 	// has no row for it, and the page the settings open on shows both groups.
-	if hasControl(driver, "功能开关") {
+	if pagetest.HasControl(driver, "功能开关") {
 		t.Fatal("功能开关 is still a section of the settings rail")
 	}
 	for _, name := range []string{"常规", "功能开关"} {
@@ -1072,7 +1043,7 @@ func TestSettingsPageAndThemeToggle(t *testing.T) {
 	driver, model := open(t)
 
 	click(t, driver, "设置")
-	if !hasControl(driver, "直接退出") {
+	if !pagetest.HasControl(driver, "直接退出") {
 		t.Fatal("设置 did not show the settings page")
 	}
 	if model.section != SectionSettings {
@@ -1081,7 +1052,7 @@ func TestSettingsPageAndThemeToggle(t *testing.T) {
 
 	// 功能开关 is 通用设置's second group: its switches are on the page the
 	// settings open on, with no section of their own to visit.
-	if !hasControl(driver, "记账功能开关") {
+	if !pagetest.HasControl(driver, "记账功能开关") {
 		t.Fatal("通用设置 does not show the feature switches")
 	}
 
@@ -1108,7 +1079,7 @@ func TestSettingsPageAndThemeToggle(t *testing.T) {
 	if !model.dark || model.dark == dark {
 		t.Fatal("the appearance toggle did not switch the theme")
 	}
-	if !hasControl(driver, "切换到浅色模式") {
+	if !pagetest.HasControl(driver, "切换到浅色模式") {
 		t.Fatal("the toggle does not offer the light theme after switching")
 	}
 }
@@ -1118,7 +1089,7 @@ func TestSettingsPageAndThemeToggle(t *testing.T) {
 func TestSettingsAppearanceAndCloseBehavior(t *testing.T) {
 	driver, model := open(t)
 	click(t, driver, "设置")
-	if !hasControl(driver, "直接退出") {
+	if !pagetest.HasControl(driver, "直接退出") {
 		t.Fatal("通用设置 is missing its close-behavior choice")
 	}
 
@@ -1126,7 +1097,7 @@ func TestSettingsAppearanceAndCloseBehavior(t *testing.T) {
 	if model.config.Appearance != config.AppearanceDark || !model.dark {
 		t.Fatalf("appearance = %q, dark = %v", model.config.Appearance, model.dark)
 	}
-	if !hasControl(driver, "切换到浅色模式") {
+	if !pagetest.HasControl(driver, "切换到浅色模式") {
 		t.Fatal("the titlebar toggle did not follow the appearance")
 	}
 	click(t, driver, "浅色")
@@ -1285,7 +1256,7 @@ func TestAboutPageShowsTheBuildAndOpensItsLinks(t *testing.T) {
 func TestFeatureSwitchHidesItsSection(t *testing.T) {
 	driver, model := open(t)
 	click(t, driver, "设置")
-	if !hasControl(driver, "记账功能开关") {
+	if !pagetest.HasControl(driver, "记账功能开关") {
 		t.Fatal("通用设置 did not show the five switches")
 	}
 
@@ -1293,19 +1264,19 @@ func TestFeatureSwitchHidesItsSection(t *testing.T) {
 	if model.config.Features.Stock {
 		t.Fatal("the switch did not turn 股票 off")
 	}
-	if hasControl(driver, "股票") {
+	if pagetest.HasControl(driver, "股票") {
 		t.Fatal("股票 is still in the navigation after being switched off")
 	}
 	click(t, driver, "股票功能开关")
-	if !model.config.Features.Stock || !hasControl(driver, "股票") {
+	if !model.config.Features.Stock || !pagetest.HasControl(driver, "股票") {
 		t.Fatal("turning 股票 back on did not restore it")
 	}
 
 	click(t, driver, "记账功能开关")
-	if hasControl(driver, "记账") {
+	if pagetest.HasControl(driver, "记账") {
 		t.Fatal("记账 is still in the navigation after being switched off")
 	}
-	if !hasControl(driver, "股票") {
+	if !pagetest.HasControl(driver, "股票") {
 		t.Fatal("disabling 记账 removed another section")
 	}
 }
@@ -1660,7 +1631,7 @@ func TestAnalysisPage(t *testing.T) {
 	if !shows(driver, "月度消费趋势") || !shows(driver, "名称") || !shows(driver, "包含离群值") {
 		t.Fatal("the analysis presets or the curve table are missing")
 	}
-	if !hasControl(driver, "新增图表") {
+	if !pagetest.HasControl(driver, "新增图表") {
 		t.Fatal("the analysis toolbar has no 新增图表")
 	}
 	click(t, driver, "年度消费趋势")
@@ -1678,12 +1649,12 @@ func TestAnalysisPage(t *testing.T) {
 	if !shows(driver, "支出构成") || !shows(driver, "占比") {
 		t.Fatal("the pie chart was not created or selected")
 	}
-	if !hasControl(driver, "删除图表 支出构成") {
+	if !pagetest.HasControl(driver, "删除图表 支出构成") {
 		t.Fatal("the custom chart is not in the rail")
 	}
 	click(t, driver, "删除图表 支出构成")
 	click(t, driver, "删除")
-	if hasControl(driver, "删除图表 支出构成") {
+	if pagetest.HasControl(driver, "删除图表 支出构成") {
 		t.Fatal("the custom chart was not deleted")
 	}
 }
@@ -1698,7 +1669,7 @@ func TestAnalysisLineEditor(t *testing.T) {
 		t.Fatal(err)
 	}
 	click(t, driver, "创建")
-	if !hasControl(driver, "添加曲线") {
+	if !pagetest.HasControl(driver, "添加曲线") {
 		t.Fatal("a custom line chart has no 添加曲线")
 	}
 	click(t, driver, "添加曲线")
@@ -1715,7 +1686,7 @@ func TestAnalysisLineEditor(t *testing.T) {
 		t.Fatal(err)
 	}
 	click(t, driver, "保存")
-	if !hasControl(driver, "删除曲线 餐饮") {
+	if !pagetest.HasControl(driver, "删除曲线 餐饮") {
 		t.Fatal("the filtered curve was not added")
 	}
 	if !shows(driver, "饮料") || !shows(driver, "零食") {
@@ -1739,3 +1710,9 @@ func TestRemoveRecentWorkspaceForgetsPath(t *testing.T) {
 		t.Fatalf("removing a missing path changed recent = %v", model.config.RecentWorkspaces)
 	}
 }
+
+// hasControl and clickLast are this package's names for the harness verbs; the
+// walk itself lives in pagetest.
+func hasControl(driver *app.Driver, name string) bool { return pagetest.HasControl(driver, name) }
+
+func clickLast(t *testing.T, driver *app.Driver, name string) { pagetest.ClickLast(t, driver, name) }

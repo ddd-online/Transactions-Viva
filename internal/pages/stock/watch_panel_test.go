@@ -233,25 +233,6 @@ func newWatchDriver(t *testing.T, p *watchPanel) *app.Driver {
 	return driver
 }
 
-// clickLast presses the middle of the last control named label: a menu item and
-// the button behind it may share a name, and the menu is the later one.
-func clickLast(t *testing.T, driver *app.Driver, want string) {
-	t.Helper()
-	var found bool
-	var bounds gfx.Rect
-	for _, hit := range driver.Snapshot().Hits {
-		if hit.Label == want && !hit.IsLabel {
-			bounds, found = hit.Bounds, true
-		}
-	}
-	if !found {
-		t.Fatalf("no control named %q on screen", want)
-	}
-	if err := driver.Click(bounds.X+bounds.Width/2, bounds.Y+bounds.Height/2); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func watchSnapshotTexts(driver *app.Driver) []string {
 	snapshot := driver.Snapshot()
 	values := make([]string, len(snapshot.Texts))

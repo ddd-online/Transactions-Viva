@@ -8,6 +8,7 @@ import (
 
 	"github.com/vivaui/viva/app"
 
+	"transactions/internal/pages/pagetest"
 	"transactions/internal/pages/settings"
 )
 
@@ -104,15 +105,5 @@ func TestUpdateDownloadSurvivesLeavingSettings(t *testing.T) {
 // waitShows paints until a text containing want is on screen.
 func waitShows(t *testing.T, driver *app.Driver, want string) {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if err := driver.Paint(); err != nil {
-			t.Fatal(err)
-		}
-		if shows(driver, want) {
-			return
-		}
-		time.Sleep(time.Millisecond)
-	}
-	t.Fatalf("no text containing %q on screen", want)
+	pagetest.WaitShows(t, driver, want)
 }

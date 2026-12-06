@@ -75,7 +75,7 @@ func TestDiaryLocateFindsTheOpenDay(t *testing.T) {
 		}
 	}
 	paint()
-	if !hasControl(driver, "定位到当前日记") {
+	if !pagetest.HasControl(driver, "定位到当前日记") {
 		t.Fatal("the header should offer 定位到当前日记")
 	}
 	// Open every branch, then read the tree from its top: the open day is far
@@ -108,16 +108,6 @@ func TestDiaryLocateFindsTheOpenDay(t *testing.T) {
 	}
 }
 
-// hasControl reports whether a control is named name on screen.
-func hasControl(driver *app.Driver, name string) bool {
-	for _, hit := range driver.Snapshot().Hits {
-		if hit.Label == name && !hit.IsLabel {
-			return true
-		}
-	}
-	return false
-}
-
 // TestDiaryDraftIsWrittenOnLeave is the exit / workspace-swap path: the shell
 // calls Leave, not CloseOverlays, so a debounced draft has to be written there.
 func TestDiaryDraftIsWrittenOnLeave(t *testing.T) {
@@ -143,3 +133,5 @@ func TestDiaryDraftIsWrittenOnLeave(t *testing.T) {
 		t.Fatal("Leave left the draft dirty")
 	}
 }
+
+func hasControl(driver *app.Driver, name string) bool { return pagetest.HasControl(driver, name) }

@@ -439,39 +439,9 @@ func click(t *testing.T, driver *app.Driver, name string) {
 	pagetest.Click(t, driver, name)
 }
 
-// clickLast presses the last control with the given name: a menu paints after
-// the page, so the row that belongs to the menu is the last one.
-func clickLast(t *testing.T, driver *app.Driver, name string) {
-	t.Helper()
-	var last *gfx.Hit
-	for index := range driver.Snapshot().Hits {
-		hit := driver.Snapshot().Hits[index]
-		if hit.Label == name && !hit.IsLabel {
-			last = &hit
-		}
-	}
-	if last == nil {
-		t.Fatalf("no control named %q on screen", name)
-	}
-	b := last.Bounds
-	if err := driver.Click(b.X+b.Width/2, b.Y+b.Height/2); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // shows reports whether the page paints text containing want.
 func shows(driver *app.Driver, want string) bool {
 	return pagetest.Shows(driver, want)
-}
-
-// hasControl reports whether a control named name is on screen.
-func hasControl(driver *app.Driver, name string) bool {
-	for _, hit := range driver.Snapshot().Hits {
-		if hit.Label == name && !hit.IsLabel {
-			return true
-		}
-	}
-	return false
 }
 
 // painted reports whether a line of text is painted exactly as want. It is shows
@@ -792,3 +762,9 @@ func createNote(t *testing.T, driver *app.Driver) {
 	t.Helper()
 	click(t, driver, "新建笔记")
 }
+
+// hasControl and clickLast are this package's names for the harness verbs; the
+// walk itself lives in pagetest.
+func hasControl(driver *app.Driver, name string) bool { return pagetest.HasControl(driver, name) }
+
+func clickLast(t *testing.T, driver *app.Driver, name string) { pagetest.ClickLast(t, driver, name) }

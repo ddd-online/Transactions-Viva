@@ -12,6 +12,7 @@ import (
 
 	"transactions/internal/domain"
 	"transactions/internal/pages/accounting/ledger"
+	"transactions/internal/pages/pagetest"
 	"transactions/internal/repository"
 	"transactions/internal/store/storetest"
 )
@@ -319,10 +320,10 @@ func TestChartDeleteKeyShowsOnTheLitRow(t *testing.T) {
 	t.Cleanup(driver.Close)
 
 	shown, other := "删除图表 月度消费趋势", "删除图表 年度消费趋势"
-	if !hasControl(driver, shown) {
+	if !pagetest.HasControl(driver, shown) {
 		t.Fatal("the chart the page shows has no delete key")
 	}
-	if hasControl(driver, other) {
+	if pagetest.HasControl(driver, other) {
 		t.Fatal("a row nobody points at shows its delete key")
 	}
 
@@ -330,22 +331,12 @@ func TestChartDeleteKeyShowsOnTheLitRow(t *testing.T) {
 	if err := driver.Move(row.X+row.Width/2, row.Y+row.Height/2); err != nil {
 		t.Fatal(err)
 	}
-	if !hasControl(driver, other) {
+	if !pagetest.HasControl(driver, other) {
 		t.Fatal("the delete key did not appear under the pointer")
 	}
-	if !hasControl(driver, shown) {
+	if !pagetest.HasControl(driver, shown) {
 		t.Fatal("hovering one row took the shown chart's delete key away")
 	}
-}
-
-// hasControl reports whether a control with exactly this name is painted.
-func hasControl(driver *app.Driver, name string) bool {
-	for _, hit := range driver.Snapshot().Hits {
-		if hit.Label == name && !hit.IsLabel {
-			return true
-		}
-	}
-	return false
 }
 
 // hitBounds finds one control by its name.
@@ -359,3 +350,5 @@ func hitBounds(t *testing.T, driver *app.Driver, name string) gfx.Rect {
 	t.Fatalf("no control named %q", name)
 	return gfx.Rect{}
 }
+
+func hasControl(driver *app.Driver, name string) bool { return pagetest.HasControl(driver, name) }

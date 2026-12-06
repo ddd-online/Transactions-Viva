@@ -2,12 +2,13 @@ package settings
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/ui"
+
+	"transactions/internal/pages/pagetest"
 )
 
 func TestUpdateFlow(t *testing.T) {
@@ -123,50 +124,17 @@ func drain(t *testing.T, answers chan struct{}) {
 
 func waitForHit(t *testing.T, driver *app.Driver, name string) {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if err := driver.Paint(); err != nil {
-			t.Fatal(err)
-		}
-		for _, hit := range driver.Snapshot().Hits {
-			if hit.Label == name && !hit.IsLabel {
-				return
-			}
-		}
-		time.Sleep(2 * time.Millisecond)
-	}
-	t.Fatalf("no control named %q", name)
+	pagetest.WaitHasControl(t, driver, name)
 }
 
 func clickLabel(t *testing.T, driver *app.Driver, name string) {
 	t.Helper()
-	for _, hit := range driver.Snapshot().Hits {
-		if hit.Label == name && !hit.IsLabel {
-			b := hit.Bounds
-			if err := driver.Click(b.X+b.Width/2, b.Y+b.Height/2); err != nil {
-				t.Fatal(err)
-			}
-			return
-		}
-	}
-	t.Fatalf("no control named %q", name)
+	pagetest.Click(t, driver, name)
 }
 
 func waitFor(t *testing.T, driver *app.Driver, want string) {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if err := driver.Paint(); err != nil {
-			t.Fatal(err)
-		}
-		for _, label := range driver.Snapshot().Labels {
-			if strings.Contains(label.Value, want) {
-				return
-			}
-		}
-		time.Sleep(2 * time.Millisecond)
-	}
-	t.Fatalf("no text containing %q", want)
+	pagetest.WaitShows(t, driver, want)
 }
 
 // TestCancelUpdateStopsTheTask: the task's context lives until the shell exits;
