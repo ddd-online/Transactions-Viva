@@ -21,12 +21,14 @@ func TestAboutLinksOpenAfterThePaint(t *testing.T) {
 	insidePaint := false
 	var opened []string
 	spec := Spec{
-		OpenURL: func(target string) error {
-			opened = append(opened, target)
-			if declaring {
-				insidePaint = true
-			}
-			return nil
+		About: AboutSection{
+			OpenURL: func(target string) error {
+				opened = append(opened, target)
+				if declaring {
+					insidePaint = true
+				}
+				return nil
+			},
 		},
 	}
 	model.SetSnapshot(spec)

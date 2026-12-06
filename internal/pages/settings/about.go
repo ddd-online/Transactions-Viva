@@ -179,10 +179,10 @@ func (m *Model) aboutColophon(c ui.C, spec Spec) {
 // copyBuildInfo puts the build's facts on the clipboard, ready to paste into a
 // bug report.
 func (m *Model) copyBuildInfo(spec Spec, facts buildinfo.Facts) {
-	if spec.CopyText == nil {
+	if spec.About.CopyText == nil {
 		return
 	}
-	if err := spec.CopyText(facts.CopyText()); err != nil {
+	if err := spec.About.CopyText(facts.CopyText()); err != nil {
 		m.toaster.Show("复制版本信息失败："+err.Error(), "", ui.ToastError)
 		return
 	}
@@ -194,10 +194,10 @@ func (m *Model) copyBuildInfo(spec Spec, facts buildinfo.Facts) {
 // pumps the window's messages, so a browser started mid-paint is re-entered by a
 // nested repaint and the page finishes declaring after the frame was laid out.
 func (m *Model) openExternal(spec Spec, target string) {
-	if spec.OpenURL == nil {
+	if spec.About.OpenURL == nil {
 		return
 	}
-	if err := spec.OpenURL(target); err != nil {
+	if err := spec.About.OpenURL(target); err != nil {
 		m.toaster.Show("打开链接失败："+err.Error(), "", ui.ToastError)
 	}
 }

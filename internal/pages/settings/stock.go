@@ -78,16 +78,16 @@ func (m *Model) stockSettingsSection(c ui.C, spec Spec) {
 		Title: "账户",
 		Body:  func() { m.stockAccountRows(c, spec) },
 	}}
-	if spec.Stock == nil {
-		if spec.StockError != "" {
+	if spec.Stock.Config == nil {
+		if spec.Stock.Error != "" {
 			groups = append(groups, controls.GroupSpec{Raw: true, Body: func() {
-				typography.Caption(c, spec.StockError).Color(c.Theme().Danger)
+				typography.Caption(c, spec.Stock.Error).Color(c.Theme().Danger)
 			}})
 		}
 		controls.Page(c, &m.stock.scroll, "股票设置", groups...)
 		return
 	}
-	stock := spec.Stock
+	stock := spec.Stock.Config
 	groups = append(groups,
 		controls.GroupSpec{Title: "交易与复盘", Body: func() {
 			m.stockTradeSettings(c, spec, stock)
@@ -220,10 +220,10 @@ func (m *Model) addStockTag(spec Spec, stock *StockConfig) {
 }
 
 func (m *Model) saveStockTags(spec Spec, tags []string) {
-	if spec.OnSaveStockTags == nil {
+	if spec.Stock.SaveTags == nil {
 		return
 	}
-	saved, err := spec.OnSaveStockTags(tags)
+	saved, err := spec.Stock.SaveTags(tags)
 	if err != nil {
 		m.toaster.Show(stockConfigError(err), "", ui.ToastError)
 		return
@@ -297,14 +297,14 @@ func (m *Model) stockTemplateDialogFor(c ui.C, spec Spec, daily bool) {
 }
 
 func (m *Model) saveStockTemplate(spec Spec, daily bool) {
-	if spec.OnSaveStockReviewTemplate == nil {
+	if spec.Stock.SaveTemplate == nil {
 		return
 	}
 	var dailyTemplate *string
 	if daily {
 		dailyTemplate = &m.stock.dailyDraft
 	}
-	saved, err := spec.OnSaveStockReviewTemplate(m.stock.templateDraft, dailyTemplate)
+	saved, err := spec.Stock.SaveTemplate(m.stock.templateDraft, dailyTemplate)
 	if err != nil {
 		m.setStockTemplateError(daily, stockConfigError(err))
 		return
@@ -320,7 +320,7 @@ func (m *Model) saveStockTemplate(spec Spec, daily bool) {
 }
 
 func (m *Model) resetStockTemplate(spec Spec, daily bool) {
-	if spec.OnSaveStockReviewTemplate == nil {
+	if spec.Stock.SaveTemplate == nil {
 		return
 	}
 	template := m.stock.templateDraft
@@ -331,7 +331,7 @@ func (m *Model) resetStockTemplate(spec Spec, daily bool) {
 	} else {
 		template = ""
 	}
-	saved, err := spec.OnSaveStockReviewTemplate(template, dailyTemplate)
+	saved, err := spec.Stock.SaveTemplate(template, dailyTemplate)
 	if err != nil {
 		m.setStockTemplateError(daily, stockConfigError(err))
 		return
@@ -386,7 +386,7 @@ func stockFeeField(c ui.C, label, unit string, value *string, placeholder string
 }
 
 func (m *Model) saveStockFee(spec Spec) {
-	if spec.OnSaveStockFee == nil {
+	if spec.Stock.SaveFee == nil {
 		return
 	}
 	commission, err := parseStockFeeNumber(m.stock.feeForm.commission)
@@ -417,7 +417,7 @@ func (m *Model) saveStockFee(spec Spec) {
 		m.stock.feeError = err.Error()
 		return
 	}
-	if err := spec.OnSaveStockFee(fee); err != nil {
+	if err := spec.Stock.SaveFee(fee); err != nil {
 		m.stock.feeError = stockConfigError(err)
 		return
 	}
@@ -435,16 +435,16 @@ func parseStockFeeNumber(value string) (float64, error) {
 }
 
 func (m *Model) stockOperationsDialog(c ui.C, spec Spec) {
-	if !m.stock.operationsOpen || spec.Stock == nil {
+	if !m.stock.operationsOpen || spec.Stock.Config == nil {
 		return
 	}
 	ui.Modal(c, &m.stock.operationsOpen, "操作记录", ui.ModalSpec{Width: 640}, func() {
-		if len(spec.Stock.Operations) == 0 {
+		if len(spec.Stock.Config.Operations) == 0 {
 			typography.Body(c, "暂无可回滚的操作").Muted().PadY(8)
 			return
 		}
 		ui.Column(c).FillWidth().Children(func() {
-			for index, operation := range spec.Stock.Operations {
+			for index, operation := range spec.Stock.Config.Operations {
 				operation := operation
 				if index > 0 {
 					ui.Divider(c)
@@ -460,10 +460,10 @@ func (m *Model) stockOperationsDialog(c ui.C, spec Spec) {
 }
 
 func (m *Model) rollbackStock(spec Spec) {
-	if spec.OnRollbackStockOperation == nil {
+	if spec.Stock.Rollback == nil {
 		return
 	}
-	outcome, err := spec.OnRollbackStockOperation()
+	outcome, err := spec.Stock.Rollback()
 	if err != nil {
 		m.toaster.Show(stockConfigError(err), "", ui.ToastError)
 		return
@@ -508,10 +508,10 @@ func (m *Model) submitStockArchive(spec Spec) {
 		m.stock.archiveError = "新账户名称不能为空"
 		return
 	}
-	if spec.OnArchiveStockAccount == nil {
+	if spec.Stock.Archive == nil {
 		return
 	}
-	if err := spec.OnArchiveStockAccount(name); err != nil {
+	if err := spec.Stock.Archive(name); err != nil {
 		m.stock.archiveError = stockConfigError(err)
 		return
 	}
@@ -531,10 +531,10 @@ func (m *Model) stockResetDialog(c ui.C, spec Spec) {
 			m.stock.resetOpen = false
 		}
 		if ui.Button(c, "重置股票数据").Destructive().Clicked() {
-			if spec.OnResetStockAccount == nil {
+			if spec.Stock.Reset == nil {
 				return
 			}
-			if err := spec.OnResetStockAccount(); err != nil {
+			if err := spec.Stock.Reset(); err != nil {
 				m.toaster.Show(stockConfigError(err), "", ui.ToastError)
 				return
 			}

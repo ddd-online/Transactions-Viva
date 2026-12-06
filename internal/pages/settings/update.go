@@ -77,7 +77,7 @@ func (m *Model) update(c ui.C, spec Spec) {
 		case updateNoUpdate:
 			m.updateResultRow(c, true, "已是最新版本", m.checkedNote(spec), func() {
 				if ui.Button(c, "重新检查").Outline().Clicked() {
-					m.startUpdateCheck(spec.UpdateCheck, spec.UpdateInvalidate)
+					m.startUpdateCheck(spec.About.Check, spec.About.Invalidate)
 				}
 			})
 		case updateAvailable:
@@ -87,7 +87,7 @@ func (m *Model) update(c ui.C, spec Spec) {
 						m.updateNotesOpen = true
 					}
 					if ui.Button(c, "下载更新").Clicked() {
-						m.startUpdateDownload(spec.UpdateDownload, spec.UpdateInvalidate)
+						m.startUpdateDownload(spec.About.Download, spec.About.Invalidate)
 					}
 				})
 		case updateDownloading:
@@ -109,7 +109,7 @@ func (m *Model) update(c ui.C, spec Spec) {
 						m.updateNotesOpen = true
 					}
 					if ui.Button(c, "开始更新").Clicked() {
-						m.installUpdate(spec.UpdateInstall)
+						m.installUpdate(spec.About.Install)
 					}
 				})
 				ui.Row(c).FillWidth().Height(6).Radius(3).Background(theme.Success)
@@ -120,7 +120,7 @@ func (m *Model) update(c ui.C, spec Spec) {
 				// filled secondary the card's actions wear; the quiet outline stays for
 				// the retry beside a finished check that has nothing to offer.
 				if ui.Button(c, "重新检查").Secondary().Clicked() {
-					m.startUpdateCheck(spec.UpdateCheck, spec.UpdateInvalidate)
+					m.startUpdateCheck(spec.About.Check, spec.About.Invalidate)
 				}
 			})
 		default:
@@ -130,7 +130,7 @@ func (m *Model) update(c ui.C, spec Spec) {
 					typography.Caption(c, "从 GitHub 的发布页获取最新版本。")
 				})
 				if ui.Button(c, "检查更新").Secondary().Clicked() {
-					m.startUpdateCheck(spec.UpdateCheck, spec.UpdateInvalidate)
+					m.startUpdateCheck(spec.About.Check, spec.About.Invalidate)
 				}
 			})
 		}
@@ -141,7 +141,7 @@ func (m *Model) update(c ui.C, spec Spec) {
 // when the answer was fetched. A re-check that finds nothing new changes no word of
 // the title, so the time is what says it ran.
 func (m *Model) checkedNote(spec Spec) string {
-	note := "当前版本 " + spec.UpdateVersion
+	note := "当前版本 " + spec.About.Version
 	if m.updateCheckedAt.IsZero() {
 		return note
 	}

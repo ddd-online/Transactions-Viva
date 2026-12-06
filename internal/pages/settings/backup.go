@@ -38,8 +38,8 @@ func (m *Model) dataBackup(c ui.C, spec Spec) {
 	if !m.backupLoaded {
 		m.backupLoaded = true
 		m.backupError = ""
-		if spec.OnListBackups != nil {
-			entries, err := spec.OnListBackups()
+		if spec.Data.List != nil {
+			entries, err := spec.Data.List()
 			if err != nil {
 				m.backupError = err.Error()
 			} else {
@@ -61,7 +61,7 @@ func (m *Model) dataBackup(c ui.C, spec Spec) {
 func (m *Model) backupManualGroup(c ui.C, spec Spec) {
 	controls.Row(c, "备份当前工作空间", "数据库与图片资产，保留最近 2 份。", func() {
 		button := ui.Button(c, "立即备份").Secondary()
-		if spec.OnBackupNow == nil || spec.Workspace == "" {
+		if spec.Data.BackupNow == nil || spec.Data.Workspace == "" {
 			button = button.Disabled(true)
 		}
 		if button.Clicked() {
@@ -75,49 +75,49 @@ func (m *Model) backupManualGroup(c ui.C, spec Spec) {
 // messages: their click runs after the click's paint (c.After), like the 更改
 // key's picker, so a nested repaint cannot end the frame the page is declaring.
 func (m *Model) backupSettingsGroup(c ui.C, spec Spec) {
-	controls.Row(c, "备份位置", spec.BackupDir, func() {
+	controls.Row(c, "备份位置", spec.Data.Directory, func() {
 		change := ui.Button(c, "更改").Secondary()
-		if spec.OnChangeBackupDir == nil {
+		if spec.Data.ChangeDir == nil {
 			change = change.Disabled(true)
 		}
 		if change.Clicked() {
-			pick := spec.OnChangeBackupDir
+			pick := spec.Data.ChangeDir
 			c.After(func() {
 				m.report("更改备份位置失败", pick)
 				m.backupLoaded = false
 			})
 		}
 		open := ui.Button(c, "打开").Secondary()
-		if spec.BackupDir == "" || spec.OnRevealPath == nil {
+		if spec.Data.Directory == "" || spec.Data.Reveal == nil {
 			open = open.Disabled(true)
 		}
 		if open.Clicked() {
 			c.After(func() {
-				m.report("打开备份位置失败", func() error { return spec.OnRevealPath(spec.BackupDir) })
+				m.report("打开备份位置失败", func() error { return spec.Data.Reveal(spec.Data.Directory) })
 			})
 		}
 	})
 	ui.Divider(c)
 	controls.Row(c, "工作空间目录", "", func() {
 		open := ui.Button(c, "打开").Secondary()
-		if spec.Workspace == "" || spec.OnRevealPath == nil {
+		if spec.Data.Workspace == "" || spec.Data.Reveal == nil {
 			open = open.Disabled(true)
 		}
 		if open.Clicked() {
 			c.After(func() {
-				m.report("打开工作空间失败", func() error { return spec.OnRevealPath(spec.Workspace) })
+				m.report("打开工作空间失败", func() error { return spec.Data.Reveal(spec.Data.Workspace) })
 			})
 		}
 	})
 	ui.Divider(c)
 	controls.Row(c, "自动备份", "每天第一次打开时存一份只含数据库的快照，保留最近 2 份。", func() {
-		value := spec.AutoBackup
+		value := spec.Data.AutoBackup
 		control := ui.Switch(c, &value, "")
-		if spec.OnSetAutoBackup == nil {
+		if spec.Data.SetAutoBackup == nil {
 			control = control.Disabled(true)
 		}
 		if control.Label("自动备份").Changed() {
-			m.report("保存自动备份设置失败", func() error { return spec.OnSetAutoBackup(value) })
+			m.report("保存自动备份设置失败", func() error { return spec.Data.SetAutoBackup(value) })
 		}
 	})
 }
@@ -125,11 +125,11 @@ func (m *Model) backupSettingsGroup(c ui.C, spec Spec) {
 func (m *Model) backupRestoreGroup(c ui.C, spec Spec) {
 	controls.Row(c, "从文件恢复…", "选择已有的 transactions.db 或手动备份目录。", func() {
 		button := ui.Button(c, "选择文件").Secondary()
-		if spec.OnPickRestoreFile == nil || spec.Workspace == "" {
+		if spec.Data.PickRestore == nil || spec.Data.Workspace == "" {
 			button = button.Disabled(true)
 		}
 		if button.Clicked() {
-			pick := spec.OnPickRestoreFile
+			pick := spec.Data.PickRestore
 			c.After(func() {
 				entry, ok, err := pick()
 				if err != nil {
@@ -190,7 +190,7 @@ func (m *Model) backupRestoreGroup(c ui.C, spec Spec) {
 				typography.Caption(c, "不可恢复").Muted()
 			}
 			remove := ui.Button(c, "删除").Secondary().Small()
-			if spec.OnDeleteBackup == nil {
+			if spec.Data.Delete == nil {
 				remove = remove.Disabled(true)
 			}
 			if remove.Clicked() {
@@ -201,34 +201,34 @@ func (m *Model) backupRestoreGroup(c ui.C, spec Spec) {
 }
 
 func (m *Model) backupRecentGroup(c ui.C, spec Spec) {
-	if len(spec.RecentWorkspaces) == 0 {
+	if len(spec.Data.Recent) == 0 {
 		controls.Row(c, "还没有最近工作空间", "选择工作空间后会出现在这里。", nil)
 	} else {
-		for index, directory := range spec.RecentWorkspaces {
+		for index, directory := range spec.Data.Recent {
 			if index > 0 {
 				ui.Divider(c)
 			}
 			directory := directory
-			current := sameDirectory(directory, spec.Workspace)
+			current := sameDirectory(directory, spec.Data.Workspace)
 			c.Key("recent-" + directory)
 			controls.Row(c, filepath.Base(directory), directory, func() {
 				if current {
 					typography.Caption(c, "当前")
 				} else {
 					button := ui.Button(c, "切换").Link()
-					if spec.OnOpenRecentWorkspace == nil {
+					if spec.Data.OpenRecent == nil {
 						button = button.Disabled(true)
 					}
 					if button.Clicked() {
-						m.report("切换工作空间失败", func() error { return spec.OnOpenRecentWorkspace(directory) })
+						m.report("切换工作空间失败", func() error { return spec.Data.OpenRecent(directory) })
 					}
 				}
 				remove := ui.Button(c, "移除").Secondary().Small()
-				if spec.OnRemoveRecentWorkspace == nil {
+				if spec.Data.RemoveRecent == nil {
 					remove = remove.Disabled(true)
 				}
 				if remove.Clicked() {
-					m.report("移除最近工作空间失败", func() error { return spec.OnRemoveRecentWorkspace(directory) })
+					m.report("移除最近工作空间失败", func() error { return spec.Data.RemoveRecent(directory) })
 				}
 			})
 		}
@@ -237,13 +237,13 @@ func (m *Model) backupRecentGroup(c ui.C, spec Spec) {
 	ui.Row(c).Height(c.Theme().Metrics.ControlHeight + 2*c.Theme().Metrics.GapItem).FillWidth().
 		PadX(c.Theme().Metrics.PadSurface).Items(ui.Center).Children(func() {
 		button := ui.Button(c, "选择工作空间…").Ghost()
-		if spec.OnPickWorkspace == nil {
+		if spec.Data.PickWorkspace == nil {
 			button = button.Disabled(true)
 		}
 		if button.Clicked() {
 			// The picker is a native modal: opened during the paint, its message
 			// loop re-dispatches this very click, and the dialog opens twice.
-			pick := spec.OnPickWorkspace
+			pick := spec.Data.PickWorkspace
 			c.After(func() {
 				m.report("打开工作空间失败", pick)
 				m.backupLoaded = false
@@ -253,10 +253,10 @@ func (m *Model) backupRecentGroup(c ui.C, spec Spec) {
 }
 
 func (m *Model) runManualBackup(spec Spec) {
-	if spec.OnBackupNow == nil {
+	if spec.Data.BackupNow == nil {
 		return
 	}
-	result, err := spec.OnBackupNow()
+	result, err := spec.Data.BackupNow()
 	if err != nil {
 		m.toaster.Show(err.Error(), "", ui.ToastError)
 		return
@@ -286,10 +286,10 @@ func (m *Model) backupRestoreDialog(c ui.C, spec Spec) {
 			m.backupRestoreOn = false
 		}
 		if ui.Button(c, "恢复这份备份").Destructive().Clicked() {
-			if spec.OnRestoreBackup == nil {
+			if spec.Data.Restore == nil {
 				return
 			}
-			if err := spec.OnRestoreBackup(entry); err != nil {
+			if err := spec.Data.Restore(entry); err != nil {
 				m.toaster.Show(err.Error(), "", ui.ToastError)
 				return
 			}
@@ -318,10 +318,10 @@ func (m *Model) backupDeleteDialog(c ui.C, spec Spec) {
 			m.backupDeleteOn = false
 		}
 		if ui.Button(c, "删除").Destructive().Clicked() {
-			if spec.OnDeleteBackup == nil {
+			if spec.Data.Delete == nil {
 				return
 			}
-			if err := spec.OnDeleteBackup(entry); err != nil {
+			if err := spec.Data.Delete(entry); err != nil {
 				m.toaster.Show(err.Error(), "", ui.ToastError)
 				return
 			}

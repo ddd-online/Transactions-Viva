@@ -3,9 +3,10 @@
 // settings replace the functional page.
 //
 // The layout: the sections are a list on the left, and the chosen section is a
-// title plus grouped cards on the right. The commands are the shell's: this
-// package only reports what the user chose, so it holds no configuration of its
-// own.
+// title plus grouped cards on the right. The page declares one seam per section
+// (Spec's six section types) instead of one union every section reaches into;
+// the shell adapts the running application to the chosen section's seam. The
+// configuration itself belongs to the shell, so the page holds none of it.
 package settings
 
 import (
@@ -109,10 +110,25 @@ func sectionOf(tab tab) section {
 	return sections[0]
 }
 
-// Spec is what the shell hands the page for one section: the configuration's
-// current values and the commands that write it. A command returns an error; the page
-// shows it as a toast and leaves the value to the shell.
+// Spec is what the shell hands the page: one small seam per section. A section
+// sees only its own data and commands, so adding a field lands in one place and
+// a section cannot reach for another's. The shell stays the composition root —
+// it owns the active ledger / stock account / diary book the pages share, and
+// the platform work that leaves the window — and adapts those here. Each
+// command returns an error; the page shows it as a toast and leaves the value
+// to the shell.
 type Spec struct {
+	General GeneralSection
+	Ledgers LedgerSection
+	Stock   StockSection
+	Diary   DiarySection
+	Data    DataSection
+	About   AboutSection
+}
+
+// GeneralSection is 通用设置: the configuration's current values and the
+// commands that write it.
+type GeneralSection struct {
 	Workspace     string
 	Appearance    config.Appearance
 	CloseBehavior config.CloseBehavior
@@ -122,99 +138,105 @@ type Spec struct {
 	// no way back, so the close behavior row explains that it quits instead.
 	TrayAvailable bool
 
-	// Ledgers are the open workspace's ledgers, newest last. The settings page
-	// manages them; the accounting pages read the same list through their
-	// shared store, so a rename here is the name they show.
-	Ledgers []domain.Ledger
-	// ActiveLedger is the id the accounting pages are reading, marked 当前 in
-	// the list; empty when no workspace is open.
-	ActiveLedger string
+	PickWorkspace    func() error
+	SetAppearance    func(config.Appearance) error
+	SetCloseBehavior func(config.CloseBehavior) error
+	SetFeature       func(config.FeatureKey, bool) error
+}
 
-	OnPickWorkspace func() error
-	OnAppearance    func(config.Appearance) error
-	OnCloseBehavior func(config.CloseBehavior) error
-	OnFeature       func(config.FeatureKey, bool) error
-	// CreateLedger adds a ledger and makes it the accounting pages' active one;
-	// UpdateLedger rewrites its name and description; DeleteLedger removes it
-	// with its records. Each returns what the user should read on failure.
-	OnCreateLedger func(name, description string) error
-	OnUpdateLedger func(id, name, description string) error
-	OnDeleteLedger func(id string) error
+// LedgerSection is 账本管理: the open workspace's ledgers, the one the accounting
+// pages are reading, and the three commands that change them.
+type LedgerSection struct {
+	List   []domain.Ledger
+	Active string
 
-	// StockAccounts are the workspace's stock accounts; the 股票 tabs read the
-	// same list through their shared store. ActiveStockAccount is marked 当前.
-	StockAccounts        []domain.StockAccount
-	ActiveStockAccount   string
-	OnCreateStockAccount func(name, description string) error
-	OnUpdateStockAccount func(id, name, description string) error
-	OnDeleteStockAccount func(id string) error
+	Create func(name, description string) error
+	Update func(id, name, description string) error
+	Delete func(id string) error
+}
 
-	// Stock is the active account's settings, read by the shell each paint; the
-	// callbacks write them and return what the section should show.
-	Stock                     *StockConfig
-	StockError                string
-	OnSetStockAccount         func(id string) error
-	OnSaveStockTags           func(tags []string) ([]string, error)
-	OnSaveStockReviewTemplate func(template string, daily *string) (domain.StockReviewSetting, error)
-	OnSaveStockFee            func(fee domain.RoundFee) error
-	OnRollbackStockOperation  func() (domain.StockOperationRollback, error)
-	OnArchiveStockAccount     func(name string) error
-	OnResetStockAccount       func() error
+// StockSection is 股票设置: the workspace's stock accounts, the one the 股票 tabs
+// show, the active account's settings and the commands that write them.
+type StockSection struct {
+	Accounts []domain.StockAccount
+	Active   string
+	Config   *StockConfig
+	Error    string
 
-	// OpenURL opens a place outside the window in the user's browser, and
-	// CopyText puts text on the clipboard; 关于软件 uses both.
+	Create    func(name, description string) error
+	Update    func(id, name, description string) error
+	Delete    func(id string) error
+	SetActive func(id string) error
+
+	SaveTags     func(tags []string) ([]string, error)
+	SaveTemplate func(template string, daily *string) (domain.StockReviewSetting, error)
+	SaveFee      func(fee domain.RoundFee) error
+	Rollback     func() (domain.StockOperationRollback, error)
+	Archive      func(name string) error
+	Reset        func() error
+}
+
+// DiarySection is 日记配置: the workspace's diary books, the one the 日记 page
+// shows, and the commands that change or move them.
+type DiarySection struct {
+	Books  []domain.DiaryBook
+	Active string
+
+	Create func(name, description string) error
+	Update func(id, name, description string) error
+	Delete func(id string) error
+	// Import and Export ask the user for a directory and move the files, so the
+	// page stays free of the file system. nil means no workspace is open and the
+	// buttons are disabled.
+	Import func() (DiaryImport, error)
+	Export func(scope domain.DiaryExportScope, period string) (DiaryExport, error)
+}
+
+// DataSection is 数据备份: the backup directory, the recent workspaces and the
+// commands that write, restore and show the files.
+type DataSection struct {
+	Workspace  string
+	Directory  string
+	AutoBackup bool
+	Recent     []string
+
+	PickWorkspace func() error
+	BackupNow     func() (BackupResult, error)
+	List          func() ([]BackupEntry, error)
+	Restore       func(BackupEntry) error
+	Delete        func(BackupEntry) error
+	PickRestore   func() (BackupEntry, bool, error)
+	ChangeDir     func() error
+	// Reveal shows a directory in the system file manager — the 打开 keys — and
+	// runs after the paint, like every command that leaves the window.
+	Reveal        func(string) error
+	SetAutoBackup func(bool) error
+	OpenRecent    func(string) error
+	RemoveRecent  func(string) error
+}
+
+// AboutSection is 关于软件: the links, the clipboard, the update proxy and the
+// update task.
+type AboutSection struct {
 	OpenURL  func(target string) error
 	CopyText func(value string) error
 
-	// DiaryBooks are the open workspace's diary books and ActiveDiaryBook the one
-	// the 日记 page shows; the import and export act on that book.
-	DiaryBooks      []domain.DiaryBook
-	ActiveDiaryBook string
-	// OnCreateDiaryBook adds a book and makes it the active one; the update
-	// rewrites name and description; the delete removes a book with its entries.
-	OnCreateDiaryBook func(name, description string) error
-	OnUpdateDiaryBook func(id, name, description string) error
-	OnDeleteDiaryBook func(id string) error
-
-	// ImportDiary and ExportDiary are 日记配置's two commands: the shell asks the
-	// user for a directory and moves the files, so the page stays free of the
-	// file system. nil means no workspace is open and the buttons are disabled.
-	ImportDiary func() (DiaryImport, error)
-	ExportDiary func(scope domain.DiaryExportScope, period string) (DiaryExport, error)
-
-	// 数据备份 works on the open workspace. The shell resolves the backup
-	// directory, writes / restores the files and reopens the workspace after a
-	// restore; the page only asks and reports. OnRevealPath shows a directory in
-	// the system file manager — the 打开 keys — and runs after the paint, like
-	// every command that leaves the window for the shell.
-	BackupDir               string
-	AutoBackup              bool
-	RecentWorkspaces        []string
-	OnBackupNow             func() (BackupResult, error)
-	OnListBackups           func() ([]BackupEntry, error)
-	OnRestoreBackup         func(BackupEntry) error
-	OnDeleteBackup          func(BackupEntry) error
-	OnPickRestoreFile       func() (BackupEntry, bool, error)
-	OnChangeBackupDir       func() error
-	OnRevealPath            func(string) error
-	OnSetAutoBackup         func(bool) error
-	OnOpenRecentWorkspace   func(string) error
-	OnRemoveRecentWorkspace func(string) error
-
-	// 更新代理: only the update check and the download go through it; quotes and the
-	// ladder connect directly. The shell validates it and keeps it in the config.
+	// Proxy: only the update check and the download go through it; quotes and
+	// the ladder connect directly. The shell validates it and keeps it in the
+	// config.
 	Proxy         config.ProxySetting
 	ProxyResolved string
-	OnSaveProxy   func(config.ProxySetting) (config.ProxySetting, error)
-	OnTestProxy   func(config.ProxySetting) (ProxyTestResult, error)
+	SaveProxy     func(config.ProxySetting) (config.ProxySetting, error)
+	TestProxy     func(config.ProxySetting) (ProxyTestResult, error)
 
-	// 更新: the shell fetches, downloads and starts the installer; the page owns
-	// the visible state and the release-notes modal.
-	UpdateVersion    string
-	UpdateCheck      func(context.Context) (UpdateRelease, error)
-	UpdateDownload   func(context.Context, string, string, func(UpdateProgress)) (string, error)
-	UpdateInstall    func(string) error
-	UpdateInvalidate func()
+	// Version is the running build; the page owns the visible update state and
+	// the release-notes modal, the shell fetches, downloads and starts the
+	// installer.
+	Version    string
+	Check      func(context.Context) (UpdateRelease, error)
+	Download   func(context.Context, string, string, func(UpdateProgress)) (string, error)
+	Install    func(string) error
+	Invalidate func()
 }
 
 // DiaryImport is what one batch import did, as the section's status line reads
@@ -661,27 +683,27 @@ func (m *Model) general(c ui.C, spec Spec) {
 // behavior.
 func (m *Model) generalPreferences(c ui.C, spec Spec) {
 	trayNote := ""
-	if !spec.TrayAvailable {
+	if !spec.General.TrayAvailable {
 		trayNote = "当前系统没有可用的托盘，选「最小化到托盘」时关闭会直接退出。"
 	}
-	controls.Row(c, "工作空间", workspaceNote(spec.Workspace), func() {
+	controls.Row(c, "工作空间", workspaceNote(spec.General.Workspace), func() {
 		if ui.Button(c, "切换").Secondary().Clicked() {
-			pick := spec.OnPickWorkspace
+			pick := spec.General.PickWorkspace
 			c.After(func() { m.report("打开工作空间失败", pick) })
 		}
 	})
 	ui.Divider(c)
 	controls.Row(c, "外观", "", func() {
-		value := spec.Appearance
+		value := spec.General.Appearance
 		if ui.Choice(c, &value, appearanceOptions[:], appearanceLabel).Changed() {
-			m.report("保存外观失败", func() error { return spec.OnAppearance(value) })
+			m.report("保存外观失败", func() error { return spec.General.SetAppearance(value) })
 		}
 	})
 	ui.Divider(c)
 	controls.Row(c, "关闭行为", trayNote, func() {
-		value := spec.CloseBehavior
+		value := spec.General.CloseBehavior
 		if ui.Choice(c, &value, closeBehaviorOptions[:], closeBehaviorLabel).Changed() {
-			m.report("保存关闭行为失败", func() error { return spec.OnCloseBehavior(value) })
+			m.report("保存关闭行为失败", func() error { return spec.General.SetCloseBehavior(value) })
 		}
 	})
 }
@@ -696,11 +718,11 @@ func (m *Model) featureSwitches(c ui.C, spec Spec) {
 		}
 		entry := entry
 		controls.Row(c, entry.title, "", func() {
-			on := spec.Features.Enabled(entry.key)
+			on := spec.General.Features.Enabled(entry.key)
 			// The row's title already says what this switch is; the label
 			// stays for assistive technology and for the tests.
 			if ui.Switch(c, &on, "").Label(entry.title + "功能开关").Changed() {
-				m.report("保存功能开关失败", func() error { return spec.OnFeature(entry.key, on) })
+				m.report("保存功能开关失败", func() error { return spec.General.SetFeature(entry.key, on) })
 			}
 		})
 	}
@@ -717,17 +739,17 @@ func (m *Model) ledgers(c ui.C, spec Spec) {
 func (m *Model) ledgerRows(c ui.C, spec Spec) {
 	theme := c.Theme()
 	metrics := theme.Metrics
-	if len(spec.Ledgers) == 0 {
+	if len(spec.Ledgers.List) == 0 {
 		controls.Row(c, "还没有账本", "打开工作空间后可以在这里新增、重命名或删除账本。", nil)
 		return
 	}
-	for index := range spec.Ledgers {
+	for index := range spec.Ledgers.List {
 		if index > 0 {
 			ui.Divider(c)
 		}
-		one := spec.Ledgers[index]
+		one := spec.Ledgers.List[index]
 		controls.Row(c, one.Name, describe(one.Description), func() {
-			if spec.ActiveLedger == one.ID {
+			if spec.Ledgers.Active == one.ID {
 				typography.Caption(c, "当前")
 			}
 			if ui.Button(c, "编辑账本 "+one.Name).Ghost().Icon(icons.Pencil).
@@ -736,7 +758,7 @@ func (m *Model) ledgerRows(c ui.C, spec Spec) {
 			}
 			// The last ledger stays: a workspace without one would reopen on
 			// a fresh 默认账本, as if the deletion had failed.
-			last := len(spec.Ledgers) <= 1
+			last := len(spec.Ledgers.List) <= 1
 			remove := ui.Button(c, "删除账本 "+one.Name).Ghost().Icon(icons.Trash2).
 				IconOnly().Disabled(last)
 			if last {
@@ -764,7 +786,7 @@ func (m *Model) ledgerRows(c ui.C, spec Spec) {
 // chosen ledger.
 func (m *Model) openLedgerForm(spec Spec, id string) {
 	name, description := "", ""
-	for _, one := range spec.Ledgers {
+	for _, one := range spec.Ledgers.List {
 		if one.ID == id {
 			name, description = one.Name, one.Description
 		}
@@ -777,15 +799,15 @@ func (m *Model) ledgerDialog(c ui.C, spec Spec) {
 	created := m.ledgerSection.form.id == ""
 	if m.ledgerSection.form.dialog(c, ledgerNameForm, func(id, name, description string) error {
 		if id == "" {
-			if spec.OnCreateLedger == nil {
+			if spec.Ledgers.Create == nil {
 				return errNameFormKeepOpen
 			}
-			return spec.OnCreateLedger(name, description)
+			return spec.Ledgers.Create(name, description)
 		}
-		if spec.OnUpdateLedger == nil {
+		if spec.Ledgers.Update == nil {
 			return errNameFormKeepOpen
 		}
-		return spec.OnUpdateLedger(id, name, description)
+		return spec.Ledgers.Update(id, name, description)
 	}) {
 		if created {
 			m.toaster.Show("账本已创建", "", ui.ToastSuccess)
@@ -809,10 +831,10 @@ func (m *Model) ledgerDeleteDialog(c ui.C, spec Spec) {
 		}
 		if ui.Button(c, "删除").Destructive().Clicked() {
 			id := m.ledgerSection.remove.id
-			if spec.OnDeleteLedger == nil {
+			if spec.Ledgers.Delete == nil {
 				return
 			}
-			if err := spec.OnDeleteLedger(id); err != nil {
+			if err := spec.Ledgers.Delete(id); err != nil {
 				m.toaster.Show("删除账本失败："+err.Error(), "", ui.ToastError)
 				return
 			}
@@ -827,22 +849,22 @@ func (m *Model) ledgerDeleteDialog(c ui.C, spec Spec) {
 func (m *Model) stockAccountRows(c ui.C, spec Spec) {
 	theme := c.Theme()
 	metrics := theme.Metrics
-	if len(spec.StockAccounts) == 0 {
+	if len(spec.Stock.Accounts) == 0 {
 		controls.Row(c, "还没有股票账户", "打开股票页时会自动创建一个默认股票账户。", nil)
 	} else {
-		for index := range spec.StockAccounts {
+		for index := range spec.Stock.Accounts {
 			if index > 0 {
 				ui.Divider(c)
 			}
-			one := spec.StockAccounts[index]
+			one := spec.Stock.Accounts[index]
 			c.Key("stock-account-" + one.ID)
 			controls.Row(c, one.Name, describe(one.Description), func() {
-				if spec.ActiveStockAccount == one.ID {
+				if spec.Stock.Active == one.ID {
 					typography.Caption(c, "当前")
 				} else if ui.Button(c, "设为当前").Link().
 					Tooltip("把「" + one.Name + "」设为股票页当前账户").Clicked() {
-					if spec.OnSetStockAccount != nil {
-						if err := spec.OnSetStockAccount(one.ID); err != nil {
+					if spec.Stock.SetActive != nil {
+						if err := spec.Stock.SetActive(one.ID); err != nil {
 							m.toaster.Show(err.Error(), "", ui.ToastError)
 						}
 					}
@@ -851,7 +873,7 @@ func (m *Model) stockAccountRows(c ui.C, spec Spec) {
 					IconOnly().Tooltip("编辑名称与描述").Clicked() {
 					m.openStockAccountForm(spec, one.ID)
 				}
-				last := len(spec.StockAccounts) <= 1
+				last := len(spec.Stock.Accounts) <= 1
 				remove := ui.Button(c, "删除股票账户 "+one.Name).Ghost().Icon(icons.Trash2).
 					IconOnly().Disabled(last)
 				if last {
@@ -876,7 +898,7 @@ func (m *Model) stockAccountRows(c ui.C, spec Spec) {
 
 func (m *Model) openStockAccountForm(spec Spec, id string) {
 	name, description := "", ""
-	for _, one := range spec.StockAccounts {
+	for _, one := range spec.Stock.Accounts {
 		if one.ID == id {
 			name, description = one.Name, one.Description
 		}
@@ -889,15 +911,15 @@ func (m *Model) stockAccountDialog(c ui.C, spec Spec) {
 	created := m.stock.form.id == ""
 	if m.stock.form.dialog(c, stockNameForm, func(id, name, description string) error {
 		if id == "" {
-			if spec.OnCreateStockAccount == nil {
+			if spec.Stock.Create == nil {
 				return errNameFormKeepOpen
 			}
-			return spec.OnCreateStockAccount(name, description)
+			return spec.Stock.Create(name, description)
 		}
-		if spec.OnUpdateStockAccount == nil {
+		if spec.Stock.Update == nil {
 			return errNameFormKeepOpen
 		}
-		return spec.OnUpdateStockAccount(id, name, description)
+		return spec.Stock.Update(id, name, description)
 	}) {
 		if created {
 			m.toaster.Show("股票账户已创建", "", ui.ToastSuccess)
@@ -920,10 +942,10 @@ func (m *Model) stockAccountDeleteDialog(c ui.C, spec Spec) {
 		}
 		if ui.Button(c, "删除").Destructive().Clicked() {
 			id := m.stock.remove.id
-			if spec.OnDeleteStockAccount == nil {
+			if spec.Stock.Delete == nil {
 				return
 			}
-			if err := spec.OnDeleteStockAccount(id); err != nil {
+			if err := spec.Stock.Delete(id); err != nil {
 				m.toaster.Show("删除股票账户失败："+err.Error(), "", ui.ToastError)
 				return
 			}
@@ -960,24 +982,24 @@ func (m *Model) diaryConfig(c ui.C, spec Spec) {
 func (m *Model) diaryBooks(c ui.C, spec Spec) {
 	theme := c.Theme()
 	metrics := theme.Metrics
-	if len(spec.DiaryBooks) == 0 {
+	if len(spec.Diary.Books) == 0 {
 		controls.Row(c, "还没有日记本", "打开工作空间后可以在这里新建、重命名或删除日记本。", nil)
 		return
 	}
-	for index := range spec.DiaryBooks {
+	for index := range spec.Diary.Books {
 		if index > 0 {
 			ui.Divider(c)
 		}
-		one := spec.DiaryBooks[index]
+		one := spec.Diary.Books[index]
 		controls.Row(c, one.Name, describe(one.Description), func() {
-			if spec.ActiveDiaryBook == one.ID {
+			if spec.Diary.Active == one.ID {
 				typography.Caption(c, "当前")
 			}
 			if ui.Button(c, "编辑日记本 "+one.Name).Ghost().Icon(icons.Pencil).
 				IconOnly().Tooltip("编辑名称与描述").Clicked() {
 				m.openBookForm(spec, one.ID)
 			}
-			last := len(spec.DiaryBooks) <= 1
+			last := len(spec.Diary.Books) <= 1
 			remove := ui.Button(c, "删除日记本 "+one.Name).Ghost().Icon(icons.Trash2).
 				IconOnly().Disabled(last)
 			if last {
@@ -1003,7 +1025,7 @@ func (m *Model) diaryBooks(c ui.C, spec Spec) {
 // chosen book.
 func (m *Model) openBookForm(spec Spec, id string) {
 	name, description := "", ""
-	for _, one := range spec.DiaryBooks {
+	for _, one := range spec.Diary.Books {
 		if one.ID == id {
 			name, description = one.Name, one.Description
 		}
@@ -1016,15 +1038,15 @@ func (m *Model) bookDialog(c ui.C, spec Spec) {
 	created := m.diarySection.form.id == ""
 	if m.diarySection.form.dialog(c, bookNameForm, func(id, name, description string) error {
 		if id == "" {
-			if spec.OnCreateDiaryBook == nil {
+			if spec.Diary.Create == nil {
 				return errNameFormKeepOpen
 			}
-			return spec.OnCreateDiaryBook(name, description)
+			return spec.Diary.Create(name, description)
 		}
-		if spec.OnUpdateDiaryBook == nil {
+		if spec.Diary.Update == nil {
 			return errNameFormKeepOpen
 		}
-		return spec.OnUpdateDiaryBook(id, name, description)
+		return spec.Diary.Update(id, name, description)
 	}) {
 		if created {
 			m.toaster.Show("日记本已创建", "", ui.ToastSuccess)
@@ -1048,10 +1070,10 @@ func (m *Model) bookDeleteDialog(c ui.C, spec Spec) {
 		}
 		if ui.Button(c, "删除").Destructive().Clicked() {
 			id := m.diarySection.remove.id
-			if spec.OnDeleteDiaryBook == nil {
+			if spec.Diary.Delete == nil {
 				return
 			}
-			if err := spec.OnDeleteDiaryBook(id); err != nil {
+			if err := spec.Diary.Delete(id); err != nil {
 				m.toaster.Show("删除日记本失败："+err.Error(), "", ui.ToastError)
 				return
 			}
@@ -1064,7 +1086,7 @@ func (m *Model) bookDeleteDialog(c ui.C, spec Spec) {
 // diaryTransfer is 导入导出: the batch import and the scoped export of the book
 // the 日记 page is showing.
 func (m *Model) diaryTransfer(c ui.C, spec Spec) {
-	ready := spec.ImportDiary != nil && spec.ExportDiary != nil
+	ready := spec.Diary.Import != nil && spec.Diary.Export != nil
 	controls.Row(c, "导入日记", importNote(spec), func() {
 		button := ui.Button(c, "批量导入").Secondary().Disabled(!ready)
 		if button.Clicked() {
@@ -1159,8 +1181,8 @@ func exportNote(spec Spec) string {
 // activeBookName is the name of the book the diary page shows, "" when none is
 // open.
 func activeBookName(spec Spec) string {
-	for _, book := range spec.DiaryBooks {
-		if book.ID == spec.ActiveDiaryBook {
+	for _, book := range spec.Diary.Books {
+		if book.ID == spec.Diary.Active {
 			return book.Name
 		}
 	}
@@ -1182,11 +1204,11 @@ func (m *Model) ensurePeriod() {
 
 // importDiary runs the shell's import and reports what it did.
 func (m *Model) importDiary(spec Spec) {
-	if spec.ImportDiary == nil {
+	if spec.Diary.Import == nil {
 		return
 	}
 	m.diary.status, m.diary.failure = "", ""
-	result, err := spec.ImportDiary()
+	result, err := spec.Diary.Import()
 	if err != nil {
 		m.diary.failure = err.Error()
 		return
@@ -1200,12 +1222,12 @@ func (m *Model) importDiary(spec Spec) {
 
 // exportDiary runs the shell's export for the chosen scope and period.
 func (m *Model) exportDiary(spec Spec) {
-	if spec.ExportDiary == nil {
+	if spec.Diary.Export == nil {
 		return
 	}
 	m.diary.status, m.diary.failure = "", ""
 	m.ensurePeriod()
-	result, err := spec.ExportDiary(m.diary.scope, m.diary.period)
+	result, err := spec.Diary.Export(m.diary.scope, m.diary.period)
 	if err != nil {
 		m.diary.failure = err.Error()
 		return

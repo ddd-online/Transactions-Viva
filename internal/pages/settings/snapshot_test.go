@@ -11,7 +11,7 @@ import (
 // handed in, and asks the shell to refresh before each paint.
 func TestSnapshotIsWhatThePagePaints(t *testing.T) {
 	model := New()
-	model.SetSnapshot(Spec{Workspace: "/one"})
+	model.SetSnapshot(Spec{General: GeneralSection{Workspace: "/one"}})
 	page := ui.NewPage(ui.PageConfig{View: model.View})
 	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
 	if err != nil {
@@ -22,7 +22,7 @@ func TestSnapshotIsWhatThePagePaints(t *testing.T) {
 	if !snapshotShows(driver, "/one") {
 		t.Fatal("the first snapshot was not painted")
 	}
-	model.SetSnapshot(Spec{Workspace: "/two"})
+	model.SetSnapshot(Spec{General: GeneralSection{Workspace: "/two"}})
 	if err := driver.Paint(); err != nil {
 		t.Fatal(err)
 	}

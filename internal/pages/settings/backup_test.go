@@ -19,11 +19,13 @@ func TestBackupPickerOpensAfterThePaint(t *testing.T) {
 	insidePaint := false
 	opened := 0
 	spec := Spec{
-		Workspace: t.TempDir(),
-		OnPickWorkspace: func() error {
-			opened++
-			insidePaint = declaring
-			return nil
+		Data: DataSection{
+			Workspace: t.TempDir(),
+			PickWorkspace: func() error {
+				opened++
+				insidePaint = declaring
+				return nil
+			},
 		},
 	}
 	model.SetSnapshot(spec)
@@ -59,14 +61,16 @@ func TestBackupOpenRunsAfterThePaint(t *testing.T) {
 	insidePaint := false
 	var revealed []string
 	spec := Spec{
-		Workspace: t.TempDir(),
-		BackupDir: t.TempDir(),
-		OnRevealPath: func(path string) error {
-			revealed = append(revealed, path)
-			if declaring {
-				insidePaint = true
-			}
-			return nil
+		Data: DataSection{
+			Workspace: t.TempDir(),
+			Directory: t.TempDir(),
+			Reveal: func(path string) error {
+				revealed = append(revealed, path)
+				if declaring {
+					insidePaint = true
+				}
+				return nil
+			},
 		},
 	}
 	model.SetSnapshot(spec)
@@ -81,7 +85,7 @@ func TestBackupOpenRunsAfterThePaint(t *testing.T) {
 	}
 	defer driver.Close()
 
-	for i, want := range []string{spec.BackupDir, spec.Workspace} {
+	for i, want := range []string{spec.Data.Directory, spec.Data.Workspace} {
 		clickNthLabel(t, driver, "打开", i)
 		if insidePaint {
 			t.Fatalf("打开 #%d revealed a directory while the page was declaring", i)

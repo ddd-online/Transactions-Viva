@@ -16,28 +16,30 @@ func TestUpdateFlow(t *testing.T) {
 	progressSent := make(chan struct{})
 	finishDownload := make(chan struct{})
 	spec := Spec{
-		UpdateVersion: "0.1.0",
-		UpdateCheck: func(context.Context) (UpdateRelease, error) {
-			return UpdateRelease{
-				HasUpdate: true, Version: "0.2.0", DownloadURL: "https://github.com/x/a.exe",
-				Digest: "sha256:abc", Body: "## 修复\n\n- 更快",
-			}, nil
-		},
-		UpdateDownload: func(_ context.Context, rawURL, digest string, progress func(UpdateProgress)) (string, error) {
-			if rawURL != "https://github.com/x/a.exe" || digest != "sha256:abc" {
-				t.Errorf("download args = %q, %q", rawURL, digest)
-			}
-			progress(UpdateProgress{Percent: 40, Speed: "1.2 MB/s"})
-			close(progressSent)
-			<-finishDownload
-			progress(UpdateProgress{Percent: 100})
-			return "/tmp/Transactions.exe", nil
-		},
-		UpdateInstall: func(path string) error {
-			if path != "/tmp/Transactions.exe" {
-				t.Errorf("install path = %q", path)
-			}
-			return nil
+		About: AboutSection{
+			Version: "0.1.0",
+			Check: func(context.Context) (UpdateRelease, error) {
+				return UpdateRelease{
+					HasUpdate: true, Version: "0.2.0", DownloadURL: "https://github.com/x/a.exe",
+					Digest: "sha256:abc", Body: "## 修复\n\n- 更快",
+				}, nil
+			},
+			Download: func(_ context.Context, rawURL, digest string, progress func(UpdateProgress)) (string, error) {
+				if rawURL != "https://github.com/x/a.exe" || digest != "sha256:abc" {
+					t.Errorf("download args = %q, %q", rawURL, digest)
+				}
+				progress(UpdateProgress{Percent: 40, Speed: "1.2 MB/s"})
+				close(progressSent)
+				<-finishDownload
+				progress(UpdateProgress{Percent: 100})
+				return "/tmp/Transactions.exe", nil
+			},
+			Install: func(path string) error {
+				if path != "/tmp/Transactions.exe" {
+					t.Errorf("install path = %q", path)
+				}
+				return nil
+			},
 		},
 	}
 	invalidator := &app.Invalidator{}
@@ -77,10 +79,12 @@ func TestUpdateRecheckAsksAgain(t *testing.T) {
 	model.tab = tabAbout
 	asked := make(chan struct{}, 4)
 	spec := Spec{
-		UpdateVersion: "0.4.1",
-		UpdateCheck: func(context.Context) (UpdateRelease, error) {
-			asked <- struct{}{}
-			return UpdateRelease{}, nil
+		About: AboutSection{
+			Version: "0.4.1",
+			Check: func(context.Context) (UpdateRelease, error) {
+				asked <- struct{}{}
+				return UpdateRelease{}, nil
+			},
 		},
 	}
 	model.SetSnapshot(spec)

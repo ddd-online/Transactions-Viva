@@ -41,15 +41,15 @@ func proxyModeLabel(mode config.ProxyMode) string {
 func (m *Model) proxy(c ui.C, spec Spec) {
 	theme := c.Theme()
 	metrics := theme.Metrics
-	if !m.proxyLoaded && spec.Proxy.Mode != "" {
+	if !m.proxyLoaded && spec.About.Proxy.Mode != "" {
 		// The first paint of 关于软件 can still carry the previous section's zero
 		// snapshot. Do not mark the draft loaded until a real mode arrives, or the
 		// segmented control stays unselected for the rest of the session.
 		m.proxyLoaded = true
-		m.proxyURL = spec.Proxy.URL
-		m.proxyMode = spec.Proxy.Mode
+		m.proxyURL = spec.About.Proxy.URL
+		m.proxyMode = spec.About.Proxy.Mode
 	}
-	m.proxyTestFn = spec.OnTestProxy
+	m.proxyTestFn = spec.About.TestProxy
 	if m.proxyTestKey != "" && m.proxyTestDone != m.proxyTestKey {
 		ui.Effect(c, m.proxyEffect, m.proxyTestAsk)
 		if result, err, ok := m.proxyEffect.Take(); ok {
@@ -86,7 +86,7 @@ func (m *Model) proxy(c ui.C, spec Spec) {
 			}
 			if mode != config.ProxyOff {
 				test := ui.Button(c, "检测").Secondary()
-				if spec.OnTestProxy == nil {
+				if spec.About.TestProxy == nil {
 					test = test.Disabled(true)
 				}
 				if test.Clicked() {
@@ -99,7 +99,7 @@ func (m *Model) proxy(c ui.C, spec Spec) {
 		})
 		switch mode {
 		case config.ProxyAuto:
-			address := strings.TrimSpace(spec.ProxyResolved)
+			address := strings.TrimSpace(spec.About.ProxyResolved)
 			if address == "" {
 				address = "直连"
 			}
@@ -122,10 +122,10 @@ func (m *Model) proxy(c ui.C, spec Spec) {
 }
 
 func (m *Model) saveProxy(spec Spec, setting config.ProxySetting) {
-	if spec.OnSaveProxy == nil {
+	if spec.About.SaveProxy == nil {
 		return
 	}
-	saved, err := spec.OnSaveProxy(setting)
+	saved, err := spec.About.SaveProxy(setting)
 	if err != nil {
 		m.toaster.Show(err.Error(), "", ui.ToastError)
 		return

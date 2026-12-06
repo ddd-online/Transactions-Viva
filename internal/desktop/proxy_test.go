@@ -53,7 +53,7 @@ func TestAboutSnapshotCarriesResolvedProxy(t *testing.T) {
 	m := New()
 	m.config.Proxy = config.ProxySetting{Mode: config.ProxyAuto}
 	spec := m.settingsSpecFor(settings.SectionAbout)
-	if spec.ProxyResolved == "" {
+	if spec.About.ProxyResolved == "" {
 		t.Fatal("the about snapshot has no resolved proxy address")
 	}
 }

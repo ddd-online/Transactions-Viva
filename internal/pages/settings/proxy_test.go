@@ -22,10 +22,12 @@ func TestProxyTestResultPaintsItsStatusDot(t *testing.T) {
 	model.tab = tabAbout
 	var tested int
 	spec := Spec{
-		Proxy: config.ProxySetting{Mode: config.ProxyAuto},
-		OnTestProxy: func(config.ProxySetting) (ProxyTestResult, error) {
-			tested++
-			return ProxyTestResult{OK: true, Message: "代理连通"}, nil
+		About: AboutSection{
+			Proxy: config.ProxySetting{Mode: config.ProxyAuto},
+			TestProxy: func(config.ProxySetting) (ProxyTestResult, error) {
+				tested++
+				return ProxyTestResult{OK: true, Message: "代理连通"}, nil
+			},
 		},
 	}
 	model.SetSnapshot(spec)
@@ -86,8 +88,10 @@ func TestProxyModeLoadsWithTheRealSnapshot(t *testing.T) {
 	}
 
 	model.SetSnapshot(Spec{
-		Proxy:         config.ProxySetting{Mode: config.ProxyAuto},
-		ProxyResolved: "http://127.0.0.1:7890",
+		About: AboutSection{
+			Proxy:         config.ProxySetting{Mode: config.ProxyAuto},
+			ProxyResolved: "http://127.0.0.1:7890",
+		},
 	})
 	if err := driver.Paint(); err != nil {
 		t.Fatal(err)
