@@ -180,3 +180,63 @@ func TestStockTradesKeepTheirOrder(t *testing.T) {
 		t.Fatalf("the archived round still reads as open: %+v", current)
 	}
 }
+
+// TestSettleStockTradeIsTheOneCostRule locks the arithmetic both the order
+// write and the rebuild settle through: a buy adds cost, a sell takes the cost
+// basis of its shares, and the last sell leaves no cost behind.
+func TestSettleStockTradeIsTheOneCostRule(t *testing.T) {
+	position := domain.StockPosition{}
+	buy := domain.StockTrade{
+		TradeType: domain.TradeOpen, Shares: 200, AmountCents: 20_000, FeeCents: 5,
+	}
+	if err := settleStockTrade(&position, &buy); err != nil {
+		t.Fatal(err)
+	}
+	if position.Quantity != 200 || position.TotalCostCents != 20_005 {
+		t.Fatalf("after buy: quantity=%d cost=%d", position.Quantity, position.TotalCostCents)
+	}
+
+	sell := domain.StockTrade{
+		TradeType: domain.TradeReduce, Shares: 100, AmountCents: 11_000, FeeCents: 5,
+	}
+	if err := settleStockTrade(&position, &sell); err != nil {
+		t.Fatal(err)
+	}
+	if sell.SellRealizedPnlCents == nil || *sell.SellRealizedPnlCents != 992 {
+		t.Fatalf("realized = %v, want 992", sell.SellRealizedPnlCents)
+	}
+	if position.Quantity != 100 || position.TotalCostCents != 10_002 {
+		t.Fatalf("after half sell: quantity=%d cost=%d", position.Quantity, position.TotalCostCents)
+	}
+
+	last := domain.StockTrade{
+		TradeType: domain.TradeClose, Shares: 100, AmountCents: 11_000, FeeCents: 5,
+	}
+	if err := settleStockTrade(&position, &last); err != nil {
+		t.Fatal(err)
+	}
+	if position.Quantity != 0 || position.TotalCostCents != 0 {
+		t.Fatalf("after close: quantity=%d cost=%d", position.Quantity, position.TotalCostCents)
+	}
+
+	// A close at 0 手 is a marker with no fill: it books nothing.
+	marker := domain.StockTrade{TradeType: domain.TradeClose}
+	if err := settleStockTrade(&position, &marker); err != nil {
+		t.Fatal(err)
+	}
+	if marker.SellRealizedPnlCents == nil || *marker.SellRealizedPnlCents != 0 {
+		t.Fatalf("0 手 close realized = %v", marker.SellRealizedPnlCents)
+	}
+
+	// Selling more than the position holds is refused, as both paths need.
+	if err := settleStockTrade(&position, &domain.StockTrade{TradeType: domain.TradeReduce, Shares: 100}); err == nil {
+		t.Fatal("selling more than the position holds was accepted")
+	}
+
+	position.Quantity, position.TotalCostCents = 0, 0
+	position.Review, position.Tag = "复盘", "尾盘"
+	clearClosedPosition(&position)
+	if position.Review != "" || position.Tag != "" {
+		t.Fatalf("a closed round kept its drafts: %+v", position)
+	}
+}

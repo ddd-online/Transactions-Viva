@@ -149,25 +149,11 @@ func (w *Workspace) CreateStockOrder(ctx context.Context, request repository.Sto
 				trade.StampDuty = allocated[i].StampDuty
 				trade.TransferFee = allocated[i].TransferFee
 			}
-			if buy {
-				position.Quantity += trade.Shares
-				position.TotalCostCents += trade.AmountCents + trade.FeeCents
-				continue
+			if err := settleStockTrade(&position, trade); err != nil {
+				return err
 			}
-			if trade.Shares == 0 {
-				zero := int64(0)
-				trade.SellRealizedPnlCents = &zero
-				continue
-			}
-			costBasis := domain.CostBasisOf(position.TotalCostCents, trade.Shares, position.Quantity)
-			realized := domain.SellRealizedCents(costBasis, trade.AmountCents, trade.FeeCents)
-			trade.SellRealizedPnlCents = &realized
-			realizedTotal += realized
-			position.Quantity -= trade.Shares
-			position.TotalCostCents -= costBasis
-			position.SellRealizedPnlCents += realized
-			if position.Quantity == 0 {
-				position.TotalCostCents = 0
+			if trade.SellRealizedPnlCents != nil {
+				realizedTotal += *trade.SellRealizedPnlCents
 			}
 		}
 
@@ -180,8 +166,7 @@ func (w *Workspace) CreateStockOrder(ctx context.Context, request repository.Sto
 			for i := range trades {
 				trades[i].RoundID = roundID
 			}
-			position.Review = ""
-			position.Tag = ""
+			clearClosedPosition(&position)
 		}
 		if err := updateStockPositionTx(ctx, tx, position); err != nil {
 			return err
@@ -426,6 +411,46 @@ func updateStockPositionTx(ctx context.Context, tx *sql.Tx, position domain.Stoc
 		return fmt.Errorf("更新持仓失败：%w", err)
 	}
 	return nil
+}
+
+// settleStockTrade folds one fill into the position: a buy adds its shares and
+// their cost, a sell takes the cost basis of its shares and books the realized
+// P&L. The order write and the rebuild both settle through it, so the cost
+// arithmetic has one implementation.
+func settleStockTrade(position *domain.StockPosition, trade *domain.StockTrade) error {
+	if domain.IsBuy(trade.TradeType) {
+		position.Quantity += trade.Shares
+		position.TotalCostCents += trade.AmountCents + trade.FeeCents
+		return nil
+	}
+	if trade.Shares > position.Quantity {
+		return invalidf("卖出数量超过持仓（当前 %d 股）", position.Quantity)
+	}
+	if trade.Shares == 0 {
+		// A 清仓 at 0 手 writes a marker with no fill: it books nothing.
+		zero := int64(0)
+		trade.SellRealizedPnlCents = &zero
+		return nil
+	}
+	costBasis := domain.CostBasisOf(position.TotalCostCents, trade.Shares, position.Quantity)
+	realized := domain.SellRealizedCents(costBasis, trade.AmountCents, trade.FeeCents)
+	trade.SellRealizedPnlCents = &realized
+	position.Quantity -= trade.Shares
+	position.TotalCostCents -= costBasis
+	position.SellRealizedPnlCents += realized
+	if position.Quantity == 0 {
+		position.TotalCostCents = 0
+	}
+	return nil
+}
+
+// clearClosedPosition is what closing a round leaves behind: no shares, no cost,
+// and no review or tag draft belonging to the round that just ended.
+func clearClosedPosition(position *domain.StockPosition) {
+	position.Quantity = 0
+	position.TotalCostCents = 0
+	position.Review = ""
+	position.Tag = ""
 }
 
 func closeStockRoundTx(ctx context.Context, tx *sql.Tx, accountID, stockCode, stockName string, closedAt int64, tag, review string) (string, error) {

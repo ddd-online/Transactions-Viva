@@ -474,28 +474,22 @@ func rebuildStockTrades(ctx context.Context, tx *sql.Tx, accountID string) error
 				cycleOpenedAt[trade.StockCode] = trade.TradeTime
 				cycleIndexes[trade.StockCode] = nil
 			}
-			position.Quantity += trade.Shares
-			position.TotalCostCents += trade.AmountCents + trade.FeeCents
+			if err := settleStockTrade(position, trade); err != nil {
+				return err
+			}
 			cycleIndexes[trade.StockCode] = append(cycleIndexes[trade.StockCode], index)
 			continue
 		}
 		if cycleOpenedAt[trade.StockCode] == 0 {
 			cycleOpenedAt[trade.StockCode] = trade.TradeTime
 		}
-		if trade.Shares > position.Quantity {
-			return invalidf("卖出数量超过持仓（当前 %d 股）", position.Quantity)
+		if err := settleStockTrade(position, trade); err != nil {
+			return err
 		}
-		costBasis := domain.CostBasisOf(position.TotalCostCents, trade.Shares, position.Quantity)
-		realized := domain.SellRealizedCents(costBasis, trade.AmountCents, trade.FeeCents)
-		trade.SellRealizedPnlCents = &realized
-		current.netPnl += realized
+		if trade.SellRealizedPnlCents != nil {
+			current.netPnl += *trade.SellRealizedPnlCents
+		}
 		cycleIndexes[trade.StockCode] = append(cycleIndexes[trade.StockCode], index)
-		position.Quantity -= trade.Shares
-		position.TotalCostCents -= costBasis
-		position.SellRealizedPnlCents += realized
-		if position.Quantity == 0 {
-			position.TotalCostCents = 0
-		}
 	}
 	if err := flush(); err != nil {
 		return err
@@ -521,6 +515,7 @@ func rebuildStockTrades(ctx context.Context, tx *sql.Tx, accountID string) error
 	for _, position := range positions {
 		if _, open := cycleIndexes[position.StockCode]; !open {
 			position.Review = ""
+			position.Tag = ""
 		}
 		if err := updateStockPositionTx(ctx, tx, *position); err != nil {
 			return err
