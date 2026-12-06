@@ -181,7 +181,7 @@ func (m *Model) SetRepository(sources Sources) error {
 	m.watch.setRepository(sources.Watch)
 	m.lessons.setRepository(sources.Lessons)
 	m.statistics.setRepository(sources.Statistics)
-	m.bookSource = stockBookSourceOf(sources)
+	m.bookSource = sectionBookSource(sources)
 	m.shareBook()
 	m.dataChanged()
 	return nil
@@ -195,34 +195,6 @@ func (m *Model) shareBook() {
 	m.accountPanel.book = load
 	m.positions.book = load
 	m.records.book = load
-}
-
-// stockBookSourceOf is the account picture's reads over the workspace the shell
-// bound. The 记录 seam carries most of the tables; the 持仓 and 账户 seams fill
-// in the rest when a caller passed only some of them.
-func stockBookSourceOf(sources Sources) stockBookSource {
-	var source stockBookSource
-	if sources.AccountScreen != nil {
-		source.positions = sources.AccountScreen.StockPositions
-		source.trades = sources.AccountScreen.StockTrades
-	}
-	if sources.Positions != nil {
-		source.positions = sources.Positions.StockPositions
-		source.trades = sources.Positions.StockTrades
-		source.dayReviews = sources.Positions.StockDayReviews
-		source.tags = sources.Positions.StockTradeTags
-		source.fee = sources.Positions.StockFeeSetting
-		source.templates = sources.Positions.StockReviewTemplates
-	}
-	if sources.Records != nil {
-		source.trades = sources.Records.StockTrades
-		source.rounds = sources.Records.StockRounds
-		source.histories = sources.Records.StockHistories
-		source.dayReviews = sources.Records.StockDayReviews
-		source.tags = sources.Records.StockTradeTags
-		source.templates = sources.Records.StockReviewTemplates
-	}
-	return source
 }
 
 // bookLoader is the one account read: the first screen to reload after a change

@@ -170,14 +170,7 @@ func (p *recordsPanel) setRepository(repo recordsRepository) {
 		return
 	}
 	p.book = func() (*stockBook, error) {
-		return loadStockBook(context.Background(), p.active(), stockBookSource{
-			trades:     repo.StockTrades,
-			rounds:     repo.StockRounds,
-			histories:  repo.StockHistories,
-			dayReviews: repo.StockDayReviews,
-			tags:       repo.StockTradeTags,
-			templates:  repo.StockReviewTemplates,
-		})
+		return loadStockBook(context.Background(), p.active(), recordBookSource(repo))
 	}
 	p.Reload()
 }

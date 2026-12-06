@@ -17,6 +17,11 @@ func TestAccountOverviewCountsOnlySettledRounds(t *testing.T) {
 		{StockCode: "600000", TradeType: domain.TradeOpen, Shares: 100, AmountCents: 100000, FeeCents: 10},
 		{StockCode: "600000", TradeType: domain.TradeClose, Shares: 100, AmountCents: 120000, FeeCents: 5},
 	}
+	// The book hands the panel the same trades already grouped by stock.
+	p.tradesByCode = map[string][]domain.StockTrade{}
+	for _, trade := range p.trades {
+		p.tradesByCode[trade.StockCode] = append(p.tradesByCode[trade.StockCode], trade)
+	}
 	if got := p.overview().SettledRoundPnlCents; got != 19985 {
 		t.Fatalf("settled pnl = %d, want only the closed round's 19985", got)
 	}

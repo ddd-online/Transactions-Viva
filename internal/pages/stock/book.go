@@ -10,8 +10,6 @@ import (
 // screen reads, plus the two derivations the screens already need — the
 // positions still held, and the trades keyed by stock.
 type stockBook struct {
-	accountID string
-
 	// positions is every row the account has; held is what the 持仓 screen
 	// lists: shares, or a 0-share round that is still open.
 	positions    []domain.StockPosition
@@ -44,7 +42,7 @@ type stockBookSource struct {
 // loadStockBook reads the account picture once. The first failed read is the
 // error: the store wraps it with the table it was reading.
 func loadStockBook(ctx context.Context, accountID string, source stockBookSource) (*stockBook, error) {
-	book := &stockBook{accountID: accountID, tradesByCode: map[string][]domain.StockTrade{}}
+	book := &stockBook{tradesByCode: map[string][]domain.StockTrade{}}
 	var err error
 	if source.positions != nil {
 		if book.positions, err = source.positions(ctx, accountID); err != nil {
@@ -86,9 +84,75 @@ func loadStockBook(ctx context.Context, accountID string, source stockBookSource
 			return nil, err
 		}
 	}
+	// The round rules read the stream's order, so the book guarantees it however
+	// the source answered.
+	domain.SortTrades(book.trades)
 	for _, trade := range book.trades {
 		book.tradesByCode[trade.StockCode] = append(book.tradesByCode[trade.StockCode], trade)
 	}
 	book.held = heldPositions(book.positions, book.tradesByCode)
 	return book, nil
+}
+
+// assetBookSource is 账户's picture: the positions and trades it values.
+func assetBookSource(repo accountRepository) stockBookSource {
+	return stockBookSource{positions: repo.StockPositions, trades: repo.StockTrades}
+}
+
+// positionBookSource is 持仓's picture.
+func positionBookSource(repo positionsRepository) stockBookSource {
+	return stockBookSource{
+		positions:  repo.StockPositions,
+		trades:     repo.StockTrades,
+		dayReviews: repo.StockDayReviews,
+		tags:       repo.StockTradeTags,
+		fee:        repo.StockFeeSetting,
+		templates:  repo.StockReviewTemplates,
+	}
+}
+
+// recordBookSource is 记录's picture.
+func recordBookSource(repo recordsRepository) stockBookSource {
+	return stockBookSource{
+		trades:     repo.StockTrades,
+		rounds:     repo.StockRounds,
+		histories:  repo.StockHistories,
+		dayReviews: repo.StockDayReviews,
+		tags:       repo.StockTradeTags,
+		templates:  repo.StockReviewTemplates,
+	}
+}
+
+// sectionBookSource is the whole account picture over the workspace the shell
+// bound: the 记录 seam carries most of the tables, the 持仓 seam fills the rest,
+// and the 账户 seam supplies the positions when only it was passed.
+func sectionBookSource(sections Sources) stockBookSource {
+	source := stockBookSource{}
+	if sections.Records != nil {
+		source = recordBookSource(sections.Records)
+	}
+	if sections.Positions != nil {
+		positions := positionBookSource(sections.Positions)
+		if source.trades == nil {
+			source.trades = positions.trades
+		}
+		source.positions = positions.positions
+		source.dayReviews = positions.dayReviews
+		if source.tags == nil {
+			source.tags = positions.tags
+		}
+		if source.fee == nil {
+			source.fee = positions.fee
+		}
+		if source.templates == nil {
+			source.templates = positions.templates
+		}
+	}
+	if source.positions == nil && sections.AccountScreen != nil {
+		source.positions = sections.AccountScreen.StockPositions
+	}
+	if source.trades == nil && sections.AccountScreen != nil {
+		source.trades = sections.AccountScreen.StockTrades
+	}
+	return source
 }

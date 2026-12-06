@@ -51,10 +51,11 @@ type accountPanel struct {
 	book     func() (*stockBook, error)
 	onChange func()
 
-	summary   domain.StockAccountSummary
-	positions []domain.StockPosition
-	trades    []domain.StockTrade
-	fund      domain.StockFundPage
+	summary      domain.StockAccountSummary
+	positions    []domain.StockPosition
+	trades       []domain.StockTrade
+	tradesByCode map[string][]domain.StockTrade
+	fund         domain.StockFundPage
 
 	page     int
 	pageSize int
@@ -77,10 +78,7 @@ func (p *accountPanel) setRepository(repo accountRepository) {
 		p.book = nil
 	} else {
 		p.book = func() (*stockBook, error) {
-			return loadStockBook(context.Background(), p.active(), stockBookSource{
-				positions: repo.StockPositions,
-				trades:    repo.StockTrades,
-			})
+			return loadStockBook(context.Background(), p.active(), assetBookSource(repo))
 		}
 	}
 	p.Reload()
@@ -102,6 +100,7 @@ func (p *accountPanel) Reload() {
 	if p.repo == nil || p.active() == "" {
 		p.summary = domain.StockAccountSummary{}
 		p.positions, p.trades = nil, nil
+		p.tradesByCode = nil
 		p.fund = domain.StockFundPage{}
 		return
 	}
@@ -122,6 +121,7 @@ func (p *accountPanel) Reload() {
 		return
 	}
 	p.summary, p.positions, p.trades, p.fund = summary, book.positions, book.trades, fund
+	p.tradesByCode = book.tradesByCode
 }
 
 func (p *accountPanel) CloseOverlays() { p.amount.close() }
@@ -262,10 +262,7 @@ func fundRow(c ui.C, record domain.StockFundRecord) {
 }
 
 func (p *accountPanel) overview() domain.StockOverview {
-	byCode := make(map[string][]domain.StockTrade)
-	for _, trade := range p.trades {
-		byCode[trade.StockCode] = append(byCode[trade.StockCode], trade)
-	}
+	byCode := p.tradesByCode
 	// 已实现盈亏 is the settled-round total: an open round's reduction is not
 	// counted until a close settles the round.
 	var settledPnl int64
@@ -315,11 +312,7 @@ func (p *accountPanel) overview() domain.StockOverview {
 
 // quoteCodes are the held stocks whose latest price the account overview needs.
 func (p *accountPanel) quoteCodes() []string {
-	byCode := make(map[string][]domain.StockTrade)
-	for _, trade := range p.trades {
-		byCode[trade.StockCode] = append(byCode[trade.StockCode], trade)
-	}
-	return heldQuoteCodes(p.positions, byCode)
+	return heldQuoteCodes(p.positions, p.tradesByCode)
 }
 
 func (p *accountPanel) openAmount(kind amountAction) {

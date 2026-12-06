@@ -211,14 +211,7 @@ func (p *positionsPanel) setRepository(repo positionsRepository) {
 		p.book = nil
 	} else {
 		p.book = func() (*stockBook, error) {
-			return loadStockBook(context.Background(), p.active(), stockBookSource{
-				positions:  repo.StockPositions,
-				trades:     repo.StockTrades,
-				dayReviews: repo.StockDayReviews,
-				tags:       repo.StockTradeTags,
-				fee:        repo.StockFeeSetting,
-				templates:  repo.StockReviewTemplates,
-			})
+			return loadStockBook(context.Background(), p.active(), positionBookSource(repo))
 		}
 	}
 	p.Reload()
