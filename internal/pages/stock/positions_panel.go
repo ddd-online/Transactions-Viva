@@ -81,19 +81,9 @@ type positionsPanel struct {
 	refreshCode   string
 	refreshSerial int
 
-	tradeNameEffect *ui.EffectState[positionsNameResult, positionsNameRequest]
-	tradeNameKey    string
-	tradeNameDone   string
-	tradeAutoName   string
-	// tradeAutoCode is the code the dialog's 股票名称 filled. A code someone
-	// types takes the field back, and no search overwrites it afterwards.
-	tradeAutoCode string
-	// tradeSearch resolves a typed 股票名称 to a 股票代码 — the other direction of
-	// tradeNameEffect. tradeSearchKey is the name being searched and
-	// tradeSearchDone the last one answered, so one spelling starts one search.
-	tradeSearch     *ui.EffectState[nameSearchResult, string]
-	tradeSearchKey  string
-	tradeSearchDone string
+	// tradePair is the 委托 dialog's 股票代码 / 股票名称 pair: each side fills
+	// the other in, and a field the person typed wins.
+	tradePair *namePair
 
 	errorMessage string
 
@@ -118,8 +108,6 @@ type positionsPanel struct {
 
 	tradeOpen  bool
 	tradeType  string
-	tradeCode  string
-	tradeName  string
 	tradeFills []positionsTradeFill
 	tradeDate  string
 	tradeTag   string
@@ -136,21 +124,6 @@ type positionsPanel struct {
 	deleteOpen    bool
 	deleteOrderID string
 	deleteError   string
-}
-
-// positionsNameRequest / positionsNameResult are the name-lookup effect's key
-// and value. Mode tells the consumer whether a refresh or a new order asked.
-type positionsNameRequest struct {
-	Key  string
-	Code string
-	Mode string
-}
-
-type positionsNameResult struct {
-	Code   string
-	Name   string
-	Mode   string
-	Failed bool
 }
 
 // positionsTradeFill is one fill row of the order dialog: the price is yuan as
@@ -205,8 +178,7 @@ func newPositionsPanel(accounts *accountStore, feed *quoteFeed) *positionsPanel 
 		tradePick:    datepicker.NewState(),
 	}
 	p.refreshEffect = p.newNameEffect()
-	p.tradeNameEffect = p.newNameEffect()
-	p.tradeSearch = feed.newNameSearchEffect()
+	p.tradePair = newNamePair(feed, "trade")
 	return p
 }
 
@@ -247,8 +219,7 @@ func (p *positionsPanel) active() string {
 func (p *positionsPanel) Reload() {
 	p.errorMessage = ""
 	p.refreshKey, p.refreshDone = "", ""
-	p.tradeNameKey, p.tradeNameDone = "", ""
-	p.tradeSearchKey, p.tradeSearchDone = "", ""
+	p.tradePair.forget()
 
 	if p.repo == nil || p.active() == "" {
 		p.positions = nil
@@ -913,31 +884,28 @@ func (p *positionsPanel) tradeDialog(c ui.C) {
 	if !p.tradeOpen {
 		return
 	}
-	p.ensureTradeName(c)
-	p.ensureTradeCode(c)
 	title := "委托" + domain.TradeTypeLabel(p.tradeType)
-	position := p.positionByCode(p.tradeCode)
+	position := p.positionByCode(p.tradePair.code)
 	fixedLots := p.tradeType == domain.TradeClose && position != nil && position.Quantity > 0
 	isOpen := p.tradeType == domain.TradeOpen
+	if isOpen {
+		// 建仓 is the only dialog that opens a stock: the others already know it.
+		p.tradePair.ensure(c)
+	}
 
 	ui.Modal(c, &p.tradeOpen, title, ui.ModalSpec{Width: 640}, func() {
 		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
 			ui.Row(c).Gap(layout.BlockGap).Children(func() {
 				positionsFormColumn(c, "股票名称", func() {
-					if ui.TextField(c, &p.tradeName, "股票名称", "例如：浦发银行").
+					if ui.TextField(c, &p.tradePair.name, "股票名称", "例如：浦发银行").
 						Disabled(!isOpen).Grow(1).Changed() {
-						p.tradeAutoName = ""
+						p.tradePair.TypedName()
 					}
 				})
 				positionsFormColumn(c, "股票代码", func() {
-					if ui.TextField(c, &p.tradeCode, "股票代码", "例如：600000").
+					if ui.TextField(c, &p.tradePair.code, "股票代码", "例如：600000").
 						Disabled(!isOpen).Grow(1).Changed() {
-						p.tradeAutoCode = ""
-						if p.tradeAutoName != "" && p.tradeName == p.tradeAutoName {
-							p.tradeName = ""
-						}
-						p.tradeAutoName = ""
-						p.tradeNameKey, p.tradeNameDone = "", ""
+						p.tradePair.TypedCode()
 					}
 				})
 			})
@@ -1019,7 +987,7 @@ func (p *positionsPanel) tradeDialog(c ui.C) {
 						})
 					})
 				} else {
-					typography.Caption(c, positionsFeeText(p.roundFeeOf(p.tradeCode), p.fee)).
+					typography.Caption(c, positionsFeeText(p.roundFeeOf(p.tradePair.code), p.fee)).
 						Color(c.Theme().MutedForeground)
 				}
 			})
@@ -1049,7 +1017,7 @@ func (p *positionsPanel) lotsPlaceholder() string {
 func (p *positionsPanel) tradeSummary(c ui.C) {
 	amounts, lots, total := p.tradeAmounts()
 	buy := domain.IsBuy(p.tradeType)
-	instrument := domain.TradeInstrumentOf(strings.TrimSpace(p.tradeCode))
+	instrument := domain.TradeInstrumentOf(strings.TrimSpace(p.tradePair.code))
 	feeKnown := len(amounts) > 0
 	var feeTotal int64
 	if feeKnown {
@@ -1195,82 +1163,6 @@ func (p *positionsPanel) ensureRefreshName(c ui.C) {
 	}
 	p.renameLocal(result.Code, result.Name)
 	p.notify("名称已更新："+result.Name, ui.ToastSuccess)
-}
-
-func (p *positionsPanel) ensureTradeName(c ui.C) {
-	if !p.tradeOpen || p.tradeType != domain.TradeOpen || p.tradeName != "" {
-		return
-	}
-	code := strings.TrimSpace(p.tradeCode)
-	if !domain.IsValidStockCode(code) {
-		return
-	}
-	if p.tradeNameKey != code {
-		p.tradeNameKey, p.tradeNameDone = code, ""
-	}
-	if p.tradeNameDone == p.tradeNameKey {
-		return
-	}
-	ui.Effect(c, p.tradeNameEffect, positionsNameRequest{
-		Key: "trade|" + code, Code: code, Mode: "trade",
-	})
-	result, _, ok := p.tradeNameEffect.Take()
-	if !ok {
-		return
-	}
-	p.tradeNameDone = p.tradeNameKey
-	if result.Failed || result.Name == "" {
-		return
-	}
-	if p.tradeOpen && p.tradeType == domain.TradeOpen &&
-		strings.TrimSpace(p.tradeCode) == result.Code && p.tradeName == "" {
-		p.tradeName = result.Name
-		p.tradeAutoName = result.Name
-	}
-}
-
-// ensureTradeCode is ensureTradeName's other direction: a typed 股票名称 fills
-// the 股票代码, so a round can be opened from the name alone. It only fills a
-// code nobody wrote by hand, answers each spelling once, and leaves the name
-// exactly as typed — rewriting it would fight whoever is still typing.
-func (p *positionsPanel) ensureTradeCode(c ui.C) {
-	if !p.tradeOpen || p.tradeType != domain.TradeOpen {
-		return
-	}
-	name := strings.TrimSpace(p.tradeName)
-	if name == "" || name == p.tradeAutoName || !stockNameQuery(name) {
-		return
-	}
-	if p.tradeCode != "" && p.tradeCode != p.tradeAutoCode {
-		return
-	}
-	if p.tradeSearchKey != name {
-		p.tradeSearchKey, p.tradeSearchDone = name, ""
-	}
-	if p.tradeSearchDone == p.tradeSearchKey {
-		return
-	}
-	ui.Effect(c, p.tradeSearch, name)
-	result, _, ok := p.tradeSearch.Take()
-	if !ok {
-		return
-	}
-	p.tradeSearchDone = p.tradeSearchKey
-	if result.Failed || len(result.Matches) == 0 ||
-		!p.tradeOpen || p.tradeType != domain.TradeOpen {
-		return
-	}
-	if strings.TrimSpace(p.tradeName) != name {
-		return
-	}
-	if p.tradeCode != "" && p.tradeCode != p.tradeAutoCode {
-		return
-	}
-	code := result.Matches[0].Code
-	p.tradeCode, p.tradeAutoCode = code, code
-	// The name is already known; asking the source for it again would spend a
-	// request and could only overwrite what the person typed.
-	p.tradeNameKey, p.tradeNameDone = code, code
 }
 
 // ------------------------------------------------------------------ 写入
@@ -1427,14 +1319,11 @@ func (p *positionsPanel) saveRound() {
 func (p *positionsPanel) openTrade(kind string, position *domain.StockPosition) {
 	p.tradeType = kind
 	p.tradeError = ""
-	p.tradeAutoName = ""
-	p.tradeNameKey, p.tradeNameDone = "", ""
-	p.tradeAutoCode, p.tradeSearchKey, p.tradeSearchDone = "", "", ""
+	p.tradePair.begin()
 	p.tradePick.Open = false
-	p.tradeCode, p.tradeName = "", ""
 	positionLots := ""
 	if position != nil {
-		p.tradeCode, p.tradeName = position.StockCode, position.StockName
+		p.tradePair.fill(position.StockCode, position.StockName)
 	}
 	if kind == domain.TradeClose && position != nil && position.Quantity > 0 {
 		positionLots = strconv.Itoa(position.Quantity / 100)
@@ -1453,6 +1342,7 @@ func (p *positionsPanel) openTrade(kind string, position *domain.StockPosition) 
 
 func (p *positionsPanel) closeTrade() {
 	p.tradeOpen = false
+	p.tradePair.end()
 	p.tradePick.Open = false
 	p.tradeError = ""
 }
@@ -1482,8 +1372,8 @@ func (p *positionsPanel) submitTrade() {
 	}
 	request := repository.StockOrderRequest{
 		AccountID: p.active(),
-		StockCode: strings.TrimSpace(p.tradeCode),
-		StockName: strings.TrimSpace(p.tradeName),
+		StockCode: strings.TrimSpace(p.tradePair.code),
+		StockName: strings.TrimSpace(p.tradePair.name),
 		TradeType: p.tradeType,
 		TradeTime: positionsTradeTime(p.tradeDate),
 		Tag:       tag,

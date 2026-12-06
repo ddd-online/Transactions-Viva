@@ -67,24 +67,12 @@ type watchPanel struct {
 
 	// add is the 添加观察 dialog: the code, the name the quote source filled or
 	// the user typed, and the one sentence saying why.
-	addOpen     bool
-	addCode     string
-	addName     string
-	addReason   string
-	addError    string
-	addAutoName string
-	addNameKey  string
-	addNameDone string
-	addEffect   *ui.EffectState[positionsNameResult, positionsNameRequest]
-	// addAutoCode is the code the 股票名称 field filled. A code someone types
-	// takes the field back, and no search overwrites it afterwards.
-	addAutoCode string
-	// addSearch resolves a typed 股票名称 to a 股票代码 — the other direction of
-	// addEffect. addSearchKey is the name being searched and addSearchDone the
-	// last one answered, so one spelling starts one search.
-	addSearch     *ui.EffectState[nameSearchResult, string]
-	addSearchKey  string
-	addSearchDone string
+	addOpen   bool
+	addReason string
+	addError  string
+	// addPair is the dialog's 股票代码 / 股票名称 pair: each side fills the
+	// other in, and a field the person typed wins.
+	addPair *namePair
 	// addQuote fetches the price of the code being added while the dialog is
 	// open: the basket only carries codes some page already shows, so a code just
 	// typed has no quote, and 自加入 needs the price it was added at. The fetch
@@ -164,21 +152,7 @@ func newWatchPanel(accounts *accountStore, feed *quoteFeed) *watchPanel {
 		collapsed: map[string]bool{},
 		tagInput:  inputtag.New(),
 	}
-	p.addEffect = ui.NewEffectKeyed(func(ctx context.Context, request positionsNameRequest) (positionsNameResult, error) {
-		result := positionsNameResult{Code: request.Code, Mode: request.Mode}
-		if !p.feed.available() {
-			result.Failed = true
-			return result, nil
-		}
-		name, err := p.feed.name(ctx, request.Code)
-		if err != nil {
-			result.Failed = true
-			return result, nil
-		}
-		result.Name = strings.TrimSpace(name)
-		return result, nil
-	}).Sequential()
-	p.addSearch = feed.newNameSearchEffect()
+	p.addPair = newNamePair(feed, "watch")
 	p.addQuote = ui.NewEffectKeyed(func(ctx context.Context, request watchQuoteRequest) (watchQuoteResult, error) {
 		result := watchQuoteResult{Code: request.Code}
 		if !p.feed.available() {
@@ -276,8 +250,7 @@ func (p *watchPanel) View(c ui.C) {
 	}
 	// A typed name fills the code and a typed code fills the name: the dialog
 	// accepts whichever one the person remembers.
-	p.ensureAddCode(c)
-	p.ensureAddName(c)
+	p.addPair.ensure(c)
 	p.ensureAddQuote(c)
 	layout.Page(c, p.toolbar, p.body)
 	p.addDialog(c)
@@ -792,9 +765,8 @@ func (p *watchPanel) notesSection(c ui.C, watch *domain.StockWatch) {
 // over the first and take the same keys.
 func (p *watchPanel) openAdd() {
 	p.CloseOverlays()
-	p.addOpen, p.addCode, p.addName, p.addReason, p.addError = true, "", "", "", ""
-	p.addAutoName, p.addNameKey, p.addNameDone = "", "", ""
-	p.addAutoCode, p.addSearchKey, p.addSearchDone = "", "", ""
+	p.addOpen, p.addReason, p.addError = true, "", ""
+	p.addPair.begin()
 	p.addQuoteDone, p.addQuoteRef = "", nil
 	p.addGroup, p.addGroups = "", p.groupNames()
 }
@@ -881,8 +853,8 @@ func (p *watchPanel) submitAdd() {
 	if p.repo == nil {
 		return
 	}
-	code := strings.TrimSpace(p.addCode)
-	name := strings.TrimSpace(p.addName)
+	code := strings.TrimSpace(p.addPair.code)
+	name := strings.TrimSpace(p.addPair.name)
 	reason := strings.TrimSpace(p.addReason)
 	if len([]rune(reason)) > domain.StockWatchReasonMaxChars {
 		p.addError = "关注理由最多 " + strconv.Itoa(domain.StockWatchReasonMaxChars) + " 个字"
@@ -911,6 +883,7 @@ func (p *watchPanel) writeAdd(code, name, reason, groupName string, refPrice *in
 		return
 	}
 	p.addOpen, p.addError = false, ""
+	p.addPair.end()
 	p.selected = code
 	p.tagInput = inputtag.New()
 	p.tagReject, p.tagRejectFor = "", ""
@@ -1237,12 +1210,14 @@ func (p *watchPanel) addDialog(c ui.C) {
 			// The code and the name are two rows: each field carries its own
 			// label, and the dialog says nothing the fields do not.
 			positionsFormColumn(c, "股票代码", func() {
-				if ui.TextField(c, &p.addCode, "股票代码", "").Grow(1).Changed() {
-					p.addAutoCode = ""
+				if ui.TextField(c, &p.addPair.code, "股票代码", "").Grow(1).Changed() {
+					p.addPair.TypedCode()
 				}
 			})
 			positionsFormColumn(c, "股票名称", func() {
-				ui.TextField(c, &p.addName, "股票名称", "").Grow(1)
+				if ui.TextField(c, &p.addPair.name, "股票名称", "").Grow(1).Changed() {
+					p.addPair.TypedName()
+				}
 			})
 			// The group field is 待办's theme field: it lists the groups the
 			// account has and takes a new name, which the add creates.
@@ -1272,6 +1247,7 @@ func (p *watchPanel) addDialog(c ui.C) {
 	}, func() {
 		if ui.Button(c, "取消").Outline().Clicked() {
 			p.addOpen = false
+			p.addPair.end()
 		}
 		if ui.Button(c, "添加").Clicked() {
 			p.submitAdd()
@@ -1409,7 +1385,7 @@ func (p *watchPanel) ensureAddQuote(c ui.C) {
 	if !p.addOpen {
 		return
 	}
-	code := strings.TrimSpace(p.addCode)
+	code := strings.TrimSpace(p.addPair.code)
 	if !domain.IsValidStockCode(code) || p.addQuoteDone == code {
 		return
 	}
@@ -1423,84 +1399,6 @@ func (p *watchPanel) ensureAddQuote(c ui.C) {
 		price := result.Price
 		p.addQuoteRef = &price
 	}
-}
-
-// ensureAddName fills the name of a code just typed, once per code, and never
-// over a name the person wrote themselves.
-func (p *watchPanel) ensureAddName(c ui.C) {
-	if !p.addOpen {
-		return
-	}
-	code := strings.TrimSpace(p.addCode)
-	if !domain.IsValidStockCode(code) {
-		return
-	}
-	if p.addNameKey != code {
-		p.addNameKey, p.addNameDone = code, ""
-	}
-	if p.addNameDone == p.addNameKey {
-		return
-	}
-	ui.Effect(c, p.addEffect, positionsNameRequest{Key: "watch|" + code, Code: code, Mode: "watch"})
-	result, _, ok := p.addEffect.Take()
-	if !ok {
-		return
-	}
-	p.addNameDone = p.addNameKey
-	if result.Failed || result.Name == "" {
-		return
-	}
-	if !p.addOpen || strings.TrimSpace(p.addCode) != result.Code {
-		return
-	}
-	if p.addName == "" || p.addName == p.addAutoName {
-		p.addName = result.Name
-		p.addAutoName = result.Name
-	}
-}
-
-// ensureAddCode is ensureAddName's other direction: a typed 股票名称 fills the
-// 股票代码, so someone who remembers the name can add the stock without looking
-// the code up. Each spelling is searched once, a code the person wrote is never
-// replaced, and the name is left exactly as typed — rewriting it would fight
-// whoever is still typing the next character.
-func (p *watchPanel) ensureAddCode(c ui.C) {
-	if !p.addOpen {
-		return
-	}
-	name := strings.TrimSpace(p.addName)
-	if name == "" || name == p.addAutoName || !stockNameQuery(name) {
-		return
-	}
-	if p.addCode != "" && p.addCode != p.addAutoCode {
-		return
-	}
-	if p.addSearchKey != name {
-		p.addSearchKey, p.addSearchDone = name, ""
-	}
-	if p.addSearchDone == p.addSearchKey {
-		return
-	}
-	ui.Effect(c, p.addSearch, name)
-	result, _, ok := p.addSearch.Take()
-	if !ok {
-		return
-	}
-	p.addSearchDone = p.addSearchKey
-	if result.Failed || len(result.Matches) == 0 || !p.addOpen {
-		return
-	}
-	if strings.TrimSpace(p.addName) != name {
-		return
-	}
-	if p.addCode != "" && p.addCode != p.addAutoCode {
-		return
-	}
-	code := result.Matches[0].Code
-	p.addCode, p.addAutoCode = code, code
-	// The name is already known; asking the source for it again would spend a
-	// request and could only overwrite what the person typed.
-	p.addNameKey, p.addNameDone = code, code
 }
 
 // watchAddedDate is the local day a stock joined the list.

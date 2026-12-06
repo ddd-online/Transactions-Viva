@@ -363,11 +363,11 @@ func TestWatchFillsTheCodeFromTheName(t *testing.T) {
 	pagetest.Click(t, driver, "股票名称")
 	driver.Type("茅台")
 	pagetest.Advance(t, driver, 50*time.Millisecond)
-	if p.addCode != "600519" {
-		t.Fatalf("code = %q, want the one the name resolved to", p.addCode)
+	if p.addPair.code != "600519" {
+		t.Fatalf("code = %q, want the one the name resolved to", p.addPair.code)
 	}
-	if p.addName != "茅台" {
-		t.Fatalf("name = %q, want it left alone", p.addName)
+	if p.addPair.name != "茅台" {
+		t.Fatalf("name = %q, want it left alone", p.addPair.name)
 	}
 	pagetest.Click(t, driver, "添加")
 	pagetest.Advance(t, driver, 50*time.Millisecond)
@@ -397,8 +397,8 @@ func TestWatchKeepsTheCodeTypedByHand(t *testing.T) {
 	pagetest.Click(t, driver, "股票名称")
 	driver.Type("茅台")
 	pagetest.Advance(t, driver, 50*time.Millisecond)
-	if p.addCode != "600000" {
-		t.Fatalf("code = %q, want the one typed by hand", p.addCode)
+	if p.addPair.code != "600000" {
+		t.Fatalf("code = %q, want the one typed by hand", p.addPair.code)
 	}
 }
 
@@ -692,7 +692,7 @@ func TestWatchRecordsThePriceItWasAddedAt(t *testing.T) {
 	driver := newWatchDriver(t, p)
 
 	p.openAdd()
-	p.addCode = "600519"
+	p.addPair.code = "600519"
 	driver.Paint()
 	pagetest.Advance(t, driver, 50*time.Millisecond)
 	if p.addQuoteDone != "600519" || p.addQuoteRef == nil || *p.addQuoteRef != 1_720_300 {
@@ -720,14 +720,14 @@ func TestWatchDoesNotLendAPriceToAnotherCode(t *testing.T) {
 	driver := newWatchDriver(t, p)
 
 	p.openAdd()
-	p.addCode = "600519"
+	p.addPair.code = "600519"
 	driver.Paint()
 	pagetest.Advance(t, driver, 50*time.Millisecond)
 	if p.addQuoteRef == nil {
 		t.Fatal("the first code's price was not fetched")
 	}
-	p.addCode = "000001"
-	p.addName = "平安银行"
+	p.addPair.code = "000001"
+	p.addPair.name = "平安银行"
 	p.submitAdd()
 	if len(repo.watches) != 1 {
 		t.Fatalf("watches = %+v", repo.watches)
@@ -1048,7 +1048,7 @@ func TestWatchAddsIntoANamedGroup(t *testing.T) {
 	driver := newWatchDriver(t, p)
 
 	p.openAdd()
-	p.addCode, p.addName, p.addGroup = "600519", "贵州茅台", "白酒"
+	p.addPair.code, p.addPair.name, p.addGroup = "600519", "贵州茅台", "白酒"
 	p.submitAdd()
 	if len(repo.groups) != 1 || repo.groups[0].Name != "白酒" {
 		t.Fatalf("groups = %+v", repo.groups)

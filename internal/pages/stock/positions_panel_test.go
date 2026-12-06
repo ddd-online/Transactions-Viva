@@ -372,11 +372,11 @@ func TestPositionsFillsTheCodeFromTheName(t *testing.T) {
 	positionsTestClick(t, driver, "建仓")
 	positionsTestType(t, driver, "股票名称", "贵州茅台")
 	pagetest.Advance(t, driver, 50*time.Millisecond)
-	if panel.tradeCode != "600519" {
-		t.Fatalf("code = %q, want the one the name resolved to", panel.tradeCode)
+	if panel.tradePair.code != "600519" {
+		t.Fatalf("code = %q, want the one the name resolved to", panel.tradePair.code)
 	}
-	if panel.tradeName != "贵州茅台" {
-		t.Fatalf("name = %q, want it left alone", panel.tradeName)
+	if panel.tradePair.name != "贵州茅台" {
+		t.Fatalf("name = %q, want it left alone", panel.tradePair.name)
 	}
 
 	// The 股票名称 field writes a code only while the field is empty or still
@@ -390,8 +390,8 @@ func TestPositionsFillsTheCodeFromTheName(t *testing.T) {
 	pagetest.Advance(t, driver, 50*time.Millisecond)
 	positionsTestType(t, driver, "股票名称", "贵州茅台")
 	pagetest.Advance(t, driver, 50*time.Millisecond)
-	if other.tradeCode != "600000" {
-		t.Fatalf("code = %q, want the one typed by hand", other.tradeCode)
+	if other.tradePair.code != "600000" {
+		t.Fatalf("code = %q, want the one typed by hand", other.tradePair.code)
 	}
 }
 
