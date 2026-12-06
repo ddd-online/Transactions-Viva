@@ -63,28 +63,41 @@ func (m *Model) openWorkspace(directory string) error {
 	return m.openWorkspaceWith(directory, true, true)
 }
 
-// openWorkspaceWith is the one way a workspace becomes open: validate and open
-// it (Open checks the schema and, for an existing database, runs quick_check),
-// bind every page to it, optionally remember the directory and recent list in
-// one transaction, and only then close the previous database. The day's
-// automatic backup runs only when asked and only after that success. A failed
-// bind or save restores the previous bindings and closes the candidate.
+// workspaceChange is one replacement of the open workspace: the directory to
+// open, whether to remember it, and whether the day's automatic backup runs
+// once it succeeded.
+type workspaceChange struct {
+	directory string
+	remember  bool
+	backup    bool
+}
+
+// openWorkspaceWith opens a workspace and optionally remembers it and runs the
+// day's automatic backup.
 func (m *Model) openWorkspaceWith(directory string, remember, backup bool) error {
-	directory = strings.TrimSpace(directory)
+	return m.replaceWorkspace(workspaceChange{directory: directory, remember: remember, backup: backup})
+}
+
+// replaceWorkspace is the one way the open workspace changes: the pages leave
+// the workspace that is still bound (so a draft is written there), then the
+// candidate is opened — Open checks the schema and, for an existing database,
+// runs quick_check — bound, and only after a successful bind made current,
+// closing the previous database. A failed open or bind leaves the previous
+// workspace bound.
+func (m *Model) replaceWorkspace(change workspaceChange) error {
+	directory := strings.TrimSpace(change.directory)
+	m.leavePages()
 	workspace, err := storepkg.Open(directory)
 	if err != nil {
 		return err
 	}
-	// Every page holding a draft writes it to the workspace that is still bound
-	// before the new bindings replace it.
-	m.leavePages()
 	previous := m.workspace
 	if err := m.bindWorkspace(workspace); err != nil {
 		_ = workspace.Close()
 		_ = m.bindWorkspace(previous)
 		return err
 	}
-	if remember {
+	if change.remember {
 		if err := m.updateConfig(func(c *config.AppConfig) error {
 			c.WorkspaceDir = directory
 			c.RecentWorkspaces = prependWorkspace(directory, c.RecentWorkspaces)
@@ -96,9 +109,20 @@ func (m *Model) openWorkspaceWith(directory string, remember, backup bool) error
 		}
 	}
 	m.commitWorkspace(workspace)
-	if backup {
+	if change.backup {
 		m.autoBackupIfNeeded()
 	}
+	return nil
+}
+
+// adoptWorkspace makes an already-open workspace current, without touching the
+// configuration or the automatic backup. The desktop's own tests start over a
+// fixture through it; the product always opens a workspace first.
+func (m *Model) adoptWorkspace(workspace *storepkg.Workspace) error {
+	if err := m.bindWorkspace(workspace); err != nil {
+		return err
+	}
+	m.commitWorkspace(workspace)
 	return nil
 }
 

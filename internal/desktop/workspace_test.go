@@ -2,6 +2,8 @@ package desktop
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 
@@ -178,4 +180,33 @@ func TestOpenWorkspaceKeepsTheOldOneOnAFailedSave(t *testing.T) {
 		t.Fatalf("accounting still reads %d ledgers, want the old %d", got, beforeLedgers)
 	}
 	model.closeWorkspace()
+}
+
+// TestReplaceWorkspaceKeepsThePreviousOneOnFailure locks the one open verb's
+// promise: a candidate that cannot be opened leaves the current workspace bound,
+// so the window never ends up with no workspace because of a typo in a path.
+func TestReplaceWorkspaceKeepsThePreviousOneOnFailure(t *testing.T) {
+	directory := t.TempDir()
+	workspace, err := storepkg.Open(directory)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	model := New()
+	if err := model.adoptWorkspace(workspace); err != nil {
+		t.Fatalf("adopt: %v", err)
+	}
+	t.Cleanup(model.closeWorkspace)
+	previous := model.workspace
+
+	// A file where a directory is expected cannot become a workspace.
+	notADirectory := filepath.Join(directory, "file")
+	if err := os.WriteFile(notADirectory, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.replaceWorkspace(workspaceChange{directory: notADirectory}); err == nil {
+		t.Fatal("a file opened as a workspace")
+	}
+	if model.workspace != previous {
+		t.Fatal("a failed open replaced the bound workspace")
+	}
 }

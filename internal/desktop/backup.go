@@ -102,6 +102,10 @@ func (m *Model) restoreBackup(entry settings.BackupEntry) error {
 		return repository.ErrNoWorkspace
 	}
 	directory := m.workspace.Directory()
+	// Leave the pages first: their drafts belong to the database that is still
+	// open. Restore closes it before it swaps the files, so a flush afterwards
+	// would write into a closed handle.
+	m.leavePages()
 	pre, restoreErr := m.backups.Restore(context.Background(), m.workspace, m.backupDir(), entry.Path)
 	if pre == "" && restoreErr != nil {
 		return restoreErr
