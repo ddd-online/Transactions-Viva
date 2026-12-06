@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"transactions/internal/domain"
@@ -135,5 +136,47 @@ func TestCreateStockOrderArchiveOnly(t *testing.T) {
 	}
 	if rounds != 1 {
 		t.Fatalf("rounds = %d", rounds)
+	}
+}
+
+// TestStockTradesKeepTheirOrder: the trades of one round are recorded in one
+// wall-clock second (the dialog only asks for the day), so created_at is what
+// keeps their order — the 清仓 that closes the round has to read as its last
+// trade, or the round still looks open after it was archived.
+func TestStockTradesKeepTheirOrder(t *testing.T) {
+	workspace := testWorkspace(t)
+	ctx := context.Background()
+	account := stockTestAccount(t, workspace)
+	seedStockCash(t, workspace, account.ID, 100_000)
+	order := func(kind string, lots int) {
+		t.Helper()
+		request := repository.StockOrderRequest{
+			AccountID: account.ID, StockCode: "000001", StockName: "平安银行",
+			TradeType: kind,
+		}
+		if lots > 0 {
+			request.Fills = []repository.StockFill{{PriceMilli: 5_000, Lots: lots}}
+		}
+		if _, err := workspace.CreateStockOrder(ctx, request); err != nil {
+			t.Fatalf("%s: %v", kind, err)
+		}
+	}
+	order(domain.TradeOpen, 2)
+	order(domain.TradeReduce, 2)
+	order(domain.TradeClose, 0)
+
+	trades, err := workspace.StockTrades(ctx, account.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kinds := make([]string, 0, len(trades))
+	for _, trade := range trades {
+		kinds = append(kinds, trade.TradeType)
+	}
+	if got, want := strings.Join(kinds, " "), "open reduce close"; got != want {
+		t.Fatalf("trades read back as %q, want %q", got, want)
+	}
+	if current := domain.CurrentRoundTrades(trades); len(current) != 0 {
+		t.Fatalf("the archived round still reads as open: %+v", current)
 	}
 }

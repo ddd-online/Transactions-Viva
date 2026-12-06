@@ -392,3 +392,106 @@ func TestPositionsFillsTheCodeFromTheName(t *testing.T) {
 		t.Fatalf("code = %q, want the one typed by hand", other.tradeCode)
 	}
 }
+
+// TestPositionsReduceToZeroThenArchive: 减仓 may sell every share — the round
+// stays open, the stock stays on the rail at 0 手 and a buy-back joins the same
+// round, because 高抛低吸 sells and buys again within one round. Only 清仓
+// zeroes and archives it.
+func TestPositionsReduceToZeroThenArchive(t *testing.T) {
+	fixture := storetest.Open(t)
+	ctx := context.Background()
+	account, err := fixture.Workspace.CreateStockAccount(ctx, "主账户", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.Workspace.AddStockPrincipal(ctx, account.ID, 100_000, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.Workspace.CreateStockOrder(ctx, repository.StockOrderRequest{
+		AccountID: account.ID, StockCode: "600000", StockName: "浦发银行",
+		TradeType: domain.TradeOpen,
+		Fills:     []repository.StockFill{{PriceMilli: 10_000, Lots: 2}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	accounts := newAccountStore()
+	accounts.reset([]domain.StockAccount{account})
+	panel := newPositionsPanel(accounts, newQuoteFeed(nil))
+	panel.toaster = &ui.Toaster{}
+	panel.setRepository(fixture.Workspace)
+	driver := positionsTestDriver(t, panel)
+
+	// 减仓 sells both lots. Nothing is archived and the stock keeps its place.
+	positionsTestClick(t, driver, "减仓")
+	positionsTestType(t, driver, "成交价（元）", "10.50")
+	positionsTestType(t, driver, "手数", "2")
+	positionsTestClickLast(t, driver, "减仓")
+	pagetest.Advance(t, driver, 20*time.Millisecond)
+	if len(panel.positions) != 1 || panel.positions[0].Quantity != 0 {
+		t.Fatalf("positions after 减仓 to 0 = %+v", panel.positions)
+	}
+	histories, err := fixture.Workspace.StockHistories(ctx, account.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(histories) != 0 {
+		t.Fatalf("减仓 to 0 archived the round: %+v", histories)
+	}
+	if !positionsTestShows(driver, "0 手") || !positionsTestShows(driver, "浦发银行") {
+		t.Fatalf("the rail dropped the 0 手 position; hits=%v", positionsTestHitNames(driver))
+	}
+
+	// 加仓 buys back into the same round: no second round, nothing archived.
+	positionsTestClick(t, driver, "加仓")
+	positionsTestType(t, driver, "成交价（元）", "9.80")
+	positionsTestType(t, driver, "手数", "1")
+	positionsTestClickLast(t, driver, "加仓")
+	pagetest.Advance(t, driver, 20*time.Millisecond)
+	trades, err := fixture.Workspace.StockTrades(ctx, account.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if current := domain.CurrentRoundTrades(trades); len(current) != 3 {
+		t.Fatalf("the buy-back did not join the open round: %+v", current)
+	}
+	histories, err = fixture.Workspace.StockHistories(ctx, account.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(histories) != 0 {
+		t.Fatalf("the buy-back started a new round: %+v", histories)
+	}
+	positions, err := fixture.Workspace.StockPositions(ctx, account.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(positions) != 1 || positions[0].Quantity != 100 {
+		t.Fatalf("positions after 加仓 = %+v", positions)
+	}
+
+	// 清仓 sells what is left, zeroes the position and archives the round.
+	positionsTestClick(t, driver, "清仓")
+	positionsTestType(t, driver, "成交价（元）", "10.80")
+	positionsTestClickLast(t, driver, "清仓")
+	pagetest.Advance(t, driver, 20*time.Millisecond)
+	if len(panel.positions) != 0 {
+		t.Fatalf("清仓 left the position in 持仓: %+v", panel.positions)
+	}
+	histories, err = fixture.Workspace.StockHistories(ctx, account.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(histories) != 1 {
+		t.Fatalf("清仓 archived %d rounds, want 1", len(histories))
+	}
+	rounds, err := fixture.Workspace.StockRounds(ctx, account.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rounds) != 1 {
+		t.Fatalf("清仓 recorded %d rounds, want 1", len(rounds))
+	}
+	if positionsTestShows(driver, "浦发银行") {
+		t.Fatalf("清仓 left the stock on the rail; hits=%v", positionsTestHitNames(driver))
+	}
+}

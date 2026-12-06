@@ -51,7 +51,6 @@ func (w *Workspace) CreateStockOrder(ctx context.Context, request repository.Sto
 	if tradeTime <= 0 {
 		tradeTime = nowUnix()
 	}
-	now := nowUnix()
 	orderID := newID()
 	trades := make([]domain.StockTrade, 0, len(fills)+1)
 	amounts := make([]int64, 0, len(fills))
@@ -68,7 +67,7 @@ func (w *Workspace) CreateStockOrder(ctx context.Context, request repository.Sto
 			StockName: request.StockName, TradeType: request.TradeType,
 			OrderID: orderID, OrderSeq: index + 1, PriceMilli: fill.PriceMilli,
 			Lots: fill.Lots, Shares: shares, AmountCents: amount,
-			TradeTime: tradeTime, Remark: request.Remark, CreatedAt: now + int64(index),
+			TradeTime: tradeTime, Remark: request.Remark,
 		})
 	}
 	if archiveOnly {
@@ -76,11 +75,18 @@ func (w *Workspace) CreateStockOrder(ctx context.Context, request repository.Sto
 			ID: newID(), AccountID: request.AccountID, StockCode: request.StockCode,
 			StockName: request.StockName, TradeType: domain.TradeClose,
 			OrderID: orderID, OrderSeq: 1, TradeTime: tradeTime,
-			Remark: request.Remark, CreatedAt: now,
+			Remark: request.Remark,
 		})
 	}
 
 	err = inTx(ctx, db, func(tx *sql.Tx) error {
+		createdAt, err := nextStockTradeCreatedAt(ctx, tx, request.AccountID)
+		if err != nil {
+			return err
+		}
+		for i := range trades {
+			trades[i].CreatedAt = createdAt + int64(i)
+		}
 		tags, err := stockTradeTagsTx(ctx, tx, request.AccountID)
 		if err != nil {
 			return err
@@ -504,6 +510,24 @@ func getOrCreateStockHistoryTx(ctx context.Context, tx *sql.Tx, accountID, stock
 		return domain.StockTradeHistory{}, fmt.Errorf("创建交易历史失败：%w", err)
 	}
 	return history, nil
+}
+
+// nextStockTradeCreatedAt keeps a new trade's created_at after every trade the
+// account already recorded. The 委托时间 the dialog saves is the day, so trades
+// of one day share trade_time and created_at is what keeps the round's order —
+// in particular the 清仓 that closes a round has to read as its last trade.
+func nextStockTradeCreatedAt(ctx context.Context, tx *sql.Tx, accountID string) (int64, error) {
+	var latest int64
+	if err := tx.QueryRowContext(ctx,
+		"SELECT COALESCE(MAX(created_at), 0) FROM stock_trade WHERE account_id = ?",
+		accountID).Scan(&latest); err != nil {
+		return 0, fmt.Errorf("读取成交失败：%w", err)
+	}
+	now := nowUnix()
+	if now <= latest {
+		return latest + 1, nil
+	}
+	return now, nil
 }
 
 func insertStockTradeTx(ctx context.Context, tx *sql.Tx, trade domain.StockTrade) error {
