@@ -14,7 +14,6 @@ import (
 	"transactions/internal/components/emptystate"
 	"transactions/internal/components/layout"
 	"transactions/internal/components/selectbox"
-	"transactions/internal/components/semantic"
 	"transactions/internal/components/state"
 	"transactions/internal/components/typography"
 	"transactions/internal/domain"
@@ -179,12 +178,20 @@ const (
 	positionsTradeFeeWidth    float32 = 96
 	positionsTradeCashWidth   float32 = 120
 	positionsTradeActionWidth float32 = 56
-	// The table carries one spacer before 操作, so it has eight gaps.
-	positionsTradeTableWidth = positionsTradeDateWidth + positionsTradeTypeWidth +
-		positionsTradePriceWidth + positionsTradeLotsWidth + positionsTradeAmountWidth +
-		positionsTradeFeeWidth + positionsTradeCashWidth + positionsTradeActionWidth +
-		8*layout.Gap + 2*layout.Gap
 )
+
+// positionsTradeColumns is the 持仓 detail's 成交 table: every column, fixed
+// widths, scrolled sideways when the detail is narrower than the table.
+var positionsTradeColumns = []tradeColumnSpec{
+	fixedTradeColumn(tradeColumnDate, positionsTradeDateWidth),
+	fixedTradeColumn(tradeColumnType, positionsTradeTypeWidth),
+	fixedTradeColumn(tradeColumnPrice, positionsTradePriceWidth),
+	fixedTradeColumn(tradeColumnLots, positionsTradeLotsWidth),
+	fixedTradeColumn(tradeColumnAmount, positionsTradeAmountWidth),
+	fixedTradeColumn(tradeColumnFee, positionsTradeFeeWidth),
+	fixedTradeColumn(tradeColumnCash, positionsTradeCashWidth),
+	fixedTradeColumn(tradeColumnActions, positionsTradeActionWidth),
+}
 
 func newPositionsPanel(accounts *accountStore, feed *quoteFeed) *positionsPanel {
 	p := &positionsPanel{
@@ -763,94 +770,17 @@ func (p *positionsPanel) tradesSection(c ui.C, position *domain.StockPosition) {
 			height := layout.TableHeaderHeight +
 				layout.RowHeight*float32(len(trades)) + 12
 			ui.Scroll(c).Height(height).Sideways().Scrollbars().Children(func() {
-				ui.Column(c).FillWidth().MinWidth(positionsTradeTableWidth).Children(func() {
-					p.tradeHeader(c)
-					for _, trade := range trades {
-						p.tradeRow(c, trade)
-					}
+				ui.Column(c).FillWidth().MinWidth(tradeTableWidth(positionsTradeColumns)).Children(func() {
+					tradeTable(c, tradeTableSpec{
+						trades:  trades,
+						columns: positionsTradeColumns,
+						edit:    p.openTradeEdit,
+						remove:  p.openDeleteOrder,
+					})
 				})
 			})
 		})
 	})
-}
-
-func (p *positionsPanel) tradeHeader(c ui.C) {
-	layout.TableHeader(c, layout.TableHeaderSpec{PadX: layout.Gap, Gap: layout.Gap}, func(c ui.C) {
-		positionsTradeHeaderCell(c, "日期", positionsTradeDateWidth, tradeAlignCenter)
-		positionsTradeHeaderCell(c, "类型", positionsTradeTypeWidth, tradeAlignCenter)
-		positionsTradeHeaderCell(c, "成交价", positionsTradePriceWidth, tradeAlignEnd)
-		positionsTradeHeaderCell(c, "手数", positionsTradeLotsWidth, tradeAlignEnd)
-		positionsTradeHeaderCell(c, "成交金额", positionsTradeAmountWidth, tradeAlignEnd)
-		positionsTradeHeaderCell(c, "费用", positionsTradeFeeWidth, tradeAlignEnd)
-		positionsTradeHeaderCell(c, "资金变动", positionsTradeCashWidth, tradeAlignEnd)
-		ui.Spacer(c)
-		positionsTradeHeaderCell(c, "操作", positionsTradeActionWidth, tradeAlignCenter)
-	})
-}
-
-type tradeCellAlign uint8
-
-const (
-	tradeAlignCenter tradeCellAlign = iota
-	tradeAlignEnd
-)
-
-func positionsTradeHeaderCell(c ui.C, label string, width float32, align tradeCellAlign) {
-	box := ui.Text(c, label).FontSize(typography.SizeCaption).Width(width).
-		Color(c.Theme().MutedForeground)
-	switch align {
-	case tradeAlignCenter:
-		box.TextCenter()
-	case tradeAlignEnd:
-		box.TextEnd()
-	}
-}
-
-func (p *positionsPanel) tradeRow(c ui.C, trade domain.StockTrade) {
-	theme := c.Theme()
-	cash := trade.AmountCents - trade.FeeCents
-	if domain.IsBuy(trade.TradeType) {
-		cash = -(trade.AmountCents + trade.FeeCents)
-	}
-	ui.Row(c.Key(trade.ID)).Height(layout.RowHeight).FillWidth().
-		PadX(layout.Gap).Gap(layout.Gap).Items(ui.Center).Children(func() {
-		ui.Text(c, positionsDateText(trade.TradeTime)).FontSize(typography.SizeBody).
-			Mono().Width(positionsTradeDateWidth).TextCenter()
-		ui.Text(c, domain.TradeTypeLabel(trade.TradeType)).FontSize(typography.SizeBody).
-			Color(positionsTradeTypeColor(*theme, trade.TradeType)).
-			Width(positionsTradeTypeWidth).TextCenter()
-		ui.Text(c, domain.MilliToYuan(trade.PriceMilli)).FontSize(typography.SizeBody).
-			Mono().Width(positionsTradePriceWidth).TextEnd()
-		ui.Text(c, strconv.Itoa(trade.Lots)).FontSize(typography.SizeBody).
-			Mono().Width(positionsTradeLotsWidth).TextEnd()
-		ui.Text(c, money(trade.AmountCents)).FontSize(typography.SizeBody).
-			Mono().Width(positionsTradeAmountWidth).TextEnd()
-		ui.Text(c, money(trade.FeeCents)).FontSize(typography.SizeBody).
-			Mono().Width(positionsTradeFeeWidth).TextEnd()
-		ui.Text(c, signedMoney(cash)).FontSize(typography.SizeBody).
-			Mono().Width(positionsTradeCashWidth).TextEnd().Color(pnlColor(*theme, cash))
-		ui.Spacer(c)
-		ui.Row(c).Width(positionsTradeActionWidth).Gap(2).Items(ui.Center).Children(func() {
-			if ui.Button(c, "编辑").Ghost().Small().IconOnly().
-				Icon(icons.Pencil).Tooltip("编辑成交").Clicked() {
-				p.openTradeEdit(trade)
-			}
-			if ui.Button(c, "删除").Ghost().Small().IconOnly().
-				Icon(icons.Trash2).Tooltip("删除整笔委托").Clicked() {
-				p.openDeleteOrder(trade)
-			}
-		})
-	})
-}
-
-func positionsTradeTypeColor(theme gfx.Theme, tradeType string) gfx.Color {
-	switch tradeType {
-	case domain.TradeOpen:
-		return semantic.Expense(theme)
-	case domain.TradeClose:
-		return semantic.Income(theme)
-	}
-	return theme.MutedForeground
 }
 
 // ------------------------------------------------------------------ 弹窗

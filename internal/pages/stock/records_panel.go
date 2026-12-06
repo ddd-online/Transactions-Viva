@@ -837,78 +837,33 @@ func (p *recordsPanel) recordSection(c ui.C, name string, action func(), body fu
 	stockSection(c, name, layout.Inset, action, body)
 }
 
-// tradeTable is the read-only trade table of one round. Editing and deleting
-// are the optional actions; a close fill cannot be edited, as in the page.
-func (p *recordsPanel) tradeTable(c ui.C, round domain.StockRoundDetail) {
-	ui.Column(c).FillWidth().Children(func() {
-		layout.TableHeader(c, layout.TableHeaderSpec{PadX: layout.Gap, Gap: layout.Gap}, func(c ui.C) {
-			typography.Caption(c, "日期").Width(tradeDateWidth).TextCenter()
-			typography.Caption(c, "类型").Width(tradeTypeWidth).TextCenter()
-			typography.Caption(c, "成交价").Grow(1).Basis(tradePriceMin).
-				MinWidth(tradePriceMin).TextEnd()
-			typography.Caption(c, "手数").Width(tradeLotsWidth).TextEnd()
-			typography.Caption(c, "金额").Grow(1).Basis(tradeAmountMin).
-				MinWidth(tradeAmountMin).TextEnd()
-			typography.Caption(c, "费用").Grow(1).Basis(tradeFeeMin).
-				MinWidth(tradeFeeMin).TextEnd()
-			ui.Spacer(c)
-			typography.Caption(c, "操作").Width(tradeActionWidth).TextCenter()
-		})
-		for _, trade := range round.Trades {
-			p.tradeRow(c, trade)
-		}
-		if len(round.Trades) == 0 {
-			typography.Body(c, "本轮暂无成交").Muted().PadX(layout.Inset).PadY(8)
-		}
-	})
+// recordsTradeColumns is a 记录 round's 成交 table: the money columns share the
+// detail's width, and the date column is narrow enough for a month and a day.
+var recordsTradeColumns = []tradeColumnSpec{
+	fixedTradeColumn(tradeColumnDate, tradeDateWidth),
+	fixedTradeColumn(tradeColumnType, tradeTypeWidth),
+	flexibleTradeColumn(tradeColumnPrice, tradePriceMin),
+	fixedTradeColumn(tradeColumnLots, tradeLotsWidth),
+	flexibleTradeColumn(tradeColumnAmount, tradeAmountMin),
+	flexibleTradeColumn(tradeColumnFee, tradeFeeMin),
+	fixedTradeColumn(tradeColumnActions, tradeActionWidth),
 }
 
-func (p *recordsPanel) tradeRow(c ui.C, trade domain.StockTrade) {
-	theme := c.Theme()
-	c.Key(trade.ID)
-	ui.Row(c).Height(layout.RowHeight).FillWidth().PadX(layout.Gap).Gap(layout.Gap).Items(ui.Center).
-		Children(func() {
-			ui.Text(c, historyShortDate(trade.TradeTime)).
-				FontSize(typography.SizeBody).Mono().
-				Width(tradeDateWidth).TextCenter().Ellipsis()
-			ui.Text(c, domain.TradeTypeLabel(trade.TradeType)).
-				FontSize(typography.SizeBody).Mono().
-				Color(positionsTradeTypeColor(*theme, trade.TradeType)).
-				Width(tradeTypeWidth).TextCenter()
-			ui.Text(c, domain.MilliToYuan(trade.PriceMilli)).
-				FontSize(typography.SizeBody).Mono().
-				Grow(1).Basis(tradePriceMin).MinWidth(tradePriceMin).TextEnd()
-			ui.Text(c, strconv.Itoa(trade.Lots)).
-				FontSize(typography.SizeBody).Mono().
-				Width(tradeLotsWidth).TextEnd()
-			ui.Text(c, domain.CentsToYuan(trade.AmountCents)).
-				FontSize(typography.SizeBody).Mono().
-				Grow(1).Basis(tradeAmountMin).MinWidth(tradeAmountMin).TextEnd()
-			ui.Text(c, money(trade.FeeCents)).
-				FontSize(typography.SizeBody).Mono().
-				Grow(1).Basis(tradeFeeMin).MinWidth(tradeFeeMin).TextEnd()
-			ui.Spacer(c)
-			ui.Row(c).Width(tradeActionWidth).Gap(2).Items(ui.Center).
-				Justify(ui.Center).Children(func() {
-				if trade.TradeType != domain.TradeClose {
-					edit := ui.Button(c, "编辑成交").
-						Ghost().Icon(icons.Pencil).XSmall().IconOnly().Tooltip("编辑")
-					if edit.Clicked() {
-						p.openTradeEdit(trade)
-					}
-				} else {
-					// A close fill cannot be edited, but its row keeps the empty
-					// 编辑 slot, one icon button wide, so this row's 删除 button
-					// sits under the one in the row above.
-					ui.Row(c).Width(c.Theme().Metrics.ControlHeight)
-				}
-				remove := ui.Button(c, "删除整笔委托").
-					Ghost().Icon(icons.Trash2).XSmall().IconOnly().Tooltip("删除")
-				if remove.Clicked() {
-					p.askDeleteOrder(trade)
-				}
-			})
+// tradeTable is the read-only 成交 table of one round: the same table as the
+// 持仓 detail, without 资金变动 and without 编辑 on a close fill.
+func (p *recordsPanel) tradeTable(c ui.C, round domain.StockRoundDetail) {
+	ui.Column(c).FillWidth().Children(func() {
+		tradeTable(c, tradeTableSpec{
+			trades:     round.Trades,
+			columns:    recordsTradeColumns,
+			shortDates: true,
+			editable:   func(trade domain.StockTrade) bool { return trade.TradeType != domain.TradeClose },
+			edit:       p.openTradeEdit,
+			remove:     p.askDeleteOrder,
+			compact:    true,
+			empty:      "本轮暂无成交",
 		})
+	})
 }
 
 // ledgerSection is the round's trade ledger, read-only here.
