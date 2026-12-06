@@ -6,7 +6,6 @@ import (
 
 	"transactions/internal/components/state"
 	"transactions/internal/components/typography"
-	"transactions/internal/icons"
 )
 
 // sidebarWidth is the navigation rail's fixed width, shared by every page.
@@ -37,8 +36,9 @@ func (m *Model) sidebar(c ui.C) {
 			})
 		})
 		current := m.section == SectionSettings
-		settings := m.navRow(c, len(navSections), SectionSettings.Label(),
-			icons.Settings, current, current)
+		settingsEntry := sectionEntryOf(SectionSettings)
+		settings := m.navRow(c, len(railEntries()), settingsEntry.label,
+			settingsEntry.icon, current, current)
 		if settings.Clicked() {
 			m.openSection(SectionSettings)
 		}
@@ -50,7 +50,7 @@ func (m *Model) sidebar(c ui.C) {
 func (m *Model) navList(c ui.C) {
 	metrics := c.Theme().Metrics
 	gap := metrics.GapItem / 2
-	for _, entry := range navSections {
+	for _, entry := range railEntries() {
 		if !m.sectionEnabled(entry.section) {
 			continue
 		}
@@ -77,7 +77,7 @@ func (m *Model) navList(c ui.C) {
 		section, selected := entry.section, m.pageFor(entry.section).Tab()
 		// The list is keyed apart from the rows and the settings entry, so
 		// opening another section does not hand its state to this column.
-		c.KeyInt(len(navSections)*2 + int(section))
+		c.KeyInt(len(railEntries())*2 + int(section))
 		ui.Column(c).Gap(gap).PadY(metrics.GapItem / 4).
 			MarginLeft(subItemIndent).Children(func() {
 			for tabIndex, label := range labels {

@@ -188,32 +188,11 @@ func (m *Model) commitWorkspace(workspace *storepkg.Workspace) {
 // bindWorkspace assembles every page over ws. A nil workspace clears the
 // bindings; nothing is closed here, so a caller can restore the old bindings.
 func (m *Model) bindWorkspace(workspace *storepkg.Workspace) error {
-	if workspace == nil {
-		m.accounting.SetRepository(accounting.Sources{})
-		m.todo.SetRepository(nil)
-		m.diary.SetDataSource(nil)
-		m.events.SetDataSource(nil)
-		m.notes.SetDataSource(notes.Sources{})
-		_ = m.stock.SetRepository(stock.Sources{})
-		m.stock.SetLimitService(nil)
-		return nil
+	for _, entry := range sectionEntries {
+		if err := entry.bind(m, workspace); err != nil {
+			return err
+		}
 	}
-	if err := m.accounting.SetRepository(accountingSources(workspace)); err != nil {
-		return err
-	}
-	// The 日记 page reads the same workspace and the same ledger list.
-	m.todo.SetRepository(workspace)
-	m.diary.SetDataSource(workspace)
-	m.notes.SetDataSource(notesSources(workspace))
-	// Events belong to the workspace itself, so the page reads it and nothing
-	// about a ledger.
-	m.events.SetDataSource(workspace)
-	// Stock accounts belong to the workspace too; the section keeps its own
-	// account list and reads no ledger.
-	if err := m.stock.SetRepository(stockSources(workspace)); err != nil {
-		return err
-	}
-	m.stock.SetLimitService(m.stockLimitService(workspace))
 	return nil
 }
 
@@ -230,11 +209,8 @@ func (m *Model) closeWorkspace() {
 // leavePages commits every page's draft before a workspace is replaced or the
 // app exits. A page without unsaved work does nothing.
 func (m *Model) leavePages() {
-	for _, section := range []Section{
-		SectionAccounting, SectionStock, SectionTodo, SectionEvents,
-		SectionDiary, SectionNotes, SectionSettings,
-	} {
-		m.pageFor(section).Leave()
+	for _, entry := range sectionEntries {
+		m.pageFor(entry.section).Leave()
 	}
 }
 

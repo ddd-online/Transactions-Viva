@@ -1,9 +1,6 @@
 package desktop
 
 import (
-	"github.com/vivaui/viva/gfx"
-
-	"transactions/internal/icons"
 	"transactions/internal/pages/page"
 )
 
@@ -20,22 +17,6 @@ const (
 	SectionNotes
 	SectionSettings
 )
-
-type navEntry struct {
-	section Section
-	label   string
-	icon    gfx.Icon
-}
-
-// navSections is the rail without 设置, which sits at the bottom.
-var navSections = [...]navEntry{
-	{SectionAccounting, "记账", icons.Wallet},
-	{SectionStock, "股票", icons.ChartCandlestick},
-	{SectionTodo, "待办", icons.Todo},
-	{SectionEvents, "事件", icons.Events},
-	{SectionDiary, "日记", icons.Diary},
-	{SectionNotes, "笔记", icons.Notebook},
-}
 
 // pageFor is the section's page contract, resolved once when the shell was
 // built: View plus the optional capabilities the section declared.
@@ -87,14 +68,4 @@ func (m *Model) closeLeft(previous Section, previousTab int) {
 }
 
 // Label is the section's name in the title bar and accessible labels.
-func (s Section) Label() string {
-	if s == SectionSettings {
-		return "设置"
-	}
-	for _, entry := range navSections {
-		if entry.section == s {
-			return entry.label
-		}
-	}
-	return ""
-}
+func (s Section) Label() string { return sectionEntryOf(s).label }

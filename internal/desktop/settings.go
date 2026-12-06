@@ -388,23 +388,7 @@ func (m *Model) setFeature(key config.FeatureKey, enabled bool) error {
 }
 
 // feature is the switch that shows the section; settings has none.
-func (s Section) feature() config.FeatureKey {
-	switch s {
-	case SectionAccounting:
-		return config.FeatureAccounting
-	case SectionStock:
-		return config.FeatureStock
-	case SectionTodo:
-		return config.FeatureTodo
-	case SectionEvents:
-		return config.FeatureKeyEvent
-	case SectionDiary:
-		return config.FeatureDiary
-	case SectionNotes:
-		return config.FeatureNotes
-	}
-	return ""
-}
+func (s Section) feature() config.FeatureKey { return sectionEntryOf(s).feature }
 
 // sectionEnabled reports whether a feature switch lets the section show.
 // Settings is always available, as in the application.
@@ -419,7 +403,7 @@ func (m *Model) sectionEnabled(section Section) bool {
 // firstEnabledSection is the fallback when the current section is switched off:
 // the first feature still on, else settings.
 func (m *Model) firstEnabledSection() Section {
-	for _, entry := range navSections {
+	for _, entry := range railEntries() {
 		if m.sectionEnabled(entry.section) {
 			return entry.section
 		}

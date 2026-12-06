@@ -206,14 +206,9 @@ func NewWithConfig(cfg config.AppConfig, store *config.Store) *Model {
 	m.events.SetCommands(m.eventCommands())
 	m.notes.SetCommands(m.notesCommands())
 	m.settingsDirty = true
-	m.pages = map[Section]page.Set{
-		SectionAccounting: page.New(m.accounting),
-		SectionStock:      page.New(m.stock),
-		SectionTodo:       page.New(m.todo),
-		SectionEvents:     page.New(m.events),
-		SectionDiary:      page.New(m.diary),
-		SectionNotes:      page.New(m.notes),
-		SectionSettings:   page.New(m.settings),
+	m.pages = make(map[Section]page.Set, len(sectionEntries))
+	for _, entry := range sectionEntries {
+		m.pages[entry.section] = page.New(entry.build(m))
 	}
 	m.refreshTheme()
 	m.section = m.firstEnabledSection()
