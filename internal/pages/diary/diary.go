@@ -302,10 +302,15 @@ func (m *Model) DeleteBook(id string) error {
 	return nil
 }
 
-// CloseOverlays writes a pending draft before the shell hides the page and
-// closes the date panel and the confirmation.
-func (m *Model) CloseOverlays() {
+// Leave writes the pending draft before the shell hides the page or swaps the
+// workspace, the way every page commits its draft.
+func (m *Model) Leave() {
 	m.flush()
+}
+
+// CloseOverlays closes the date panel and the confirmation; a draft is written
+// by Leave, not here.
+func (m *Model) CloseOverlays() {
 	m.pick.Open = false
 	m.deleteOpen = false
 }

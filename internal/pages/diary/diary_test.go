@@ -117,3 +117,29 @@ func hasControl(driver *app.Driver, name string) bool {
 	}
 	return false
 }
+
+// TestDiaryDraftIsWrittenOnLeave is the exit / workspace-swap path: the shell
+// calls Leave, not CloseOverlays, so a debounced draft has to be written there.
+func TestDiaryDraftIsWrittenOnLeave(t *testing.T) {
+	fixture := storetest.Open(t)
+	model := New()
+	model.SetDataSource(fixture.Workspace)
+	model.Reload()
+	model.selectDate(domain.Today())
+	model.content = "收尾这一句"
+	model.mood = ""
+	model.dirty = true
+
+	model.Leave()
+
+	entry, err := model.repo.DiaryEntry(context.Background(), model.ActiveBook(), domain.Today())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entry.Content != "收尾这一句" {
+		t.Fatalf("entry = %q, want the draft written by Leave", entry.Content)
+	}
+	if model.dirty {
+		t.Fatal("Leave left the draft dirty")
+	}
+}
