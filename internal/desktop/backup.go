@@ -95,33 +95,25 @@ func (m *Model) pickRestoreBackup() (settings.BackupEntry, bool, error) {
 	}, true, nil
 }
 
-// restoreBackup replaces the workspace database and reopens it in place, so the
-// pages pick up the restored data without restarting the process.
+// restoreBackup replaces the workspace database with a backup and reopens it in
+// place. It is one workspace replacement: the pages leave, the files swap while
+// nothing is bound, and the same verb opens and binds the restored database.
 func (m *Model) restoreBackup(entry settings.BackupEntry) error {
 	if m.workspace == nil {
 		return repository.ErrNoWorkspace
 	}
 	directory := m.workspace.Directory()
-	// Leave the pages first: their drafts belong to the database that is still
-	// open. Restore closes it before it swaps the files, so a flush afterwards
-	// would write into a closed handle.
-	m.leavePages()
-	pre, restoreErr := m.backups.Restore(context.Background(), m.workspace, m.backupDir(), entry.Path)
-	if pre == "" && restoreErr != nil {
-		return restoreErr
+	// Prepare validates the backup and writes the pre-restore snapshot while the
+	// database is still open; Swap runs inside the replacement, after the pages
+	// left and the handle closed.
+	plan, err := m.backups.Prepare(context.Background(), m.workspace, m.backupDir(), entry.Path)
+	if err != nil {
+		return err
 	}
-	// Restore closes the workspace before it swaps the files, so even a failed
-	// copy has left this handle unusable. Reopen whatever is on disk now through
-	// the one open operation, which revalidates and rebinds every page.
-	m.workspace = nil
-	if openErr := m.openWorkspaceWith(directory, false, false); openErr != nil {
-		m.workspaceErr = openErr.Error()
-		if restoreErr != nil {
-			return fmt.Errorf("%w；重新打开工作空间失败：%v", restoreErr, openErr)
-		}
-		return fmt.Errorf("恢复后重新打开工作空间失败：%w", openErr)
-	}
-	return restoreErr
+	return m.replaceWorkspace(workspaceChange{
+		directory:    directory,
+		replaceFiles: func() error { return m.backups.Swap(plan) },
+	})
 }
 
 func (m *Model) changeBackupDir() error {

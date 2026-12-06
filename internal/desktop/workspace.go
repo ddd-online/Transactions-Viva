@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/vivaui/viva/ui"
@@ -70,6 +71,10 @@ type workspaceChange struct {
 	directory string
 	remember  bool
 	backup    bool
+	// replaceFiles runs after the pages left and the previous database closed,
+	// while nothing is bound: a restore swaps the files there. The verb then
+	// opens and binds whatever is on disk, even when the swap failed.
+	replaceFiles func() error
 }
 
 // openWorkspaceWith opens a workspace and optionally remembers it and runs the
@@ -87,6 +92,9 @@ func (m *Model) openWorkspaceWith(directory string, remember, backup bool) error
 func (m *Model) replaceWorkspace(change workspaceChange) error {
 	directory := strings.TrimSpace(change.directory)
 	m.leavePages()
+	if change.replaceFiles != nil {
+		return m.replaceOpenWorkspace(directory, change)
+	}
 	workspace, err := storepkg.Open(directory)
 	if err != nil {
 		return err
@@ -113,6 +121,47 @@ func (m *Model) replaceWorkspace(change workspaceChange) error {
 		m.autoBackupIfNeeded()
 	}
 	return nil
+}
+
+// replaceOpenWorkspace is the replacement whose files change on disk: the pages
+// left, the previous database closed, the caller's step swapped the files, and
+// the workspace is opened and bound again. A failed swap still reopens what is
+// on disk — the swap itself restored the pre-restore snapshot — and is reported
+// after the window has a workspace again.
+func (m *Model) replaceOpenWorkspace(directory string, change workspaceChange) error {
+	previous := m.workspace
+	m.workspace = nil
+	if previous != nil {
+		_ = previous.Close()
+	}
+	swapErr := change.replaceFiles()
+	workspace, err := storepkg.Open(directory)
+	if err != nil {
+		m.workspaceErr = err.Error()
+		if swapErr != nil {
+			return fmt.Errorf("%w；重新打开工作空间失败：%v", swapErr, err)
+		}
+		return fmt.Errorf("重新打开工作空间失败：%w", err)
+	}
+	if err := m.bindWorkspace(workspace); err != nil {
+		_ = workspace.Close()
+		m.workspaceErr = err.Error()
+		return err
+	}
+	m.commitWorkspace(workspace)
+	if change.remember {
+		if err := m.updateConfig(func(c *config.AppConfig) error {
+			c.WorkspaceDir = directory
+			c.RecentWorkspaces = prependWorkspace(directory, c.RecentWorkspaces)
+			return nil
+		}); err != nil {
+			return err
+		}
+	}
+	if change.backup {
+		m.autoBackupIfNeeded()
+	}
+	return swapErr
 }
 
 // adoptWorkspace makes an already-open workspace current, without touching the

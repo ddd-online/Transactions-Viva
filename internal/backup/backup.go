@@ -342,21 +342,32 @@ func (s *Service) AutoBackupIfNeeded(ctx context.Context, workspace *store.Works
 	return &Result{Entry: entry}, nil
 }
 
-// Restore replaces the workspace database with source (a manual directory or a
-// single .db). It snapshots the current database into backupDir first, closes
-// the workspace, swaps the files and returns the pre-restore path. The caller
-// must reopen the workspace afterwards.
-func (s *Service) Restore(ctx context.Context, workspace *store.Workspace, backupDir, source string) (string, error) {
+// RestorePlan is a validated restore: source checked, schema probed, and the
+// pre-restore snapshot written. Swap replaces the files; the caller must close
+// the workspace between Prepare and Swap.
+type RestorePlan struct {
+	prePath      string
+	databasePath string
+	database     string
+	assets       string // the backup's assets directory, when it has one
+}
+
+// PreRestore is the snapshot written before the swap, for the caller to report.
+func (p RestorePlan) PreRestore() string { return p.prePath }
+
+// Prepare validates source and writes the pre-restore snapshot while the
+// workspace is still open. It answers a plan to hand to Swap.
+func (s *Service) Prepare(ctx context.Context, workspace *store.Workspace, backupDir, source string) (RestorePlan, error) {
 	if workspace == nil {
-		return "", repository.ErrNoWorkspace
+		return RestorePlan{}, repository.ErrNoWorkspace
 	}
 	requested, err := filepath.Abs(source)
 	if err != nil {
-		return "", fmt.Errorf("备份路径无效：%w", err)
+		return RestorePlan{}, fmt.Errorf("备份路径无效：%w", err)
 	}
 	info, err := os.Stat(requested)
 	if err != nil {
-		return "", fmt.Errorf("备份不存在：%s", source)
+		return RestorePlan{}, fmt.Errorf("备份不存在：%s", source)
 	}
 	manual := info.IsDir()
 	database := requested
@@ -364,53 +375,81 @@ func (s *Service) Restore(ctx context.Context, workspace *store.Workspace, backu
 		database = filepath.Join(requested, "transactions.db")
 	}
 	if _, err := os.Stat(database); err != nil {
-		return "", fmt.Errorf("备份里没有 transactions.db")
+		return RestorePlan{}, fmt.Errorf("备份里没有 transactions.db")
 	}
 	if samePath(database, workspace.DatabasePath()) {
-		return "", fmt.Errorf("不能从当前正在使用的库恢复")
+		return RestorePlan{}, fmt.Errorf("不能从当前正在使用的库恢复")
 	}
 	if problem := DirProblem(backupDir, workspace.Directory()); problem != "" {
-		return "", errors.New(problem)
+		return RestorePlan{}, errors.New(problem)
 	}
 	probe := store.ProbeDatabase(database, true)
 	ok, problem := judge(probe, s.SupportedSchema)
 	if !ok {
-		return "", errors.New(problem)
+		return RestorePlan{}, errors.New(problem)
 	}
 	if err := os.MkdirAll(backupDir, 0o755); err != nil {
-		return "", fmt.Errorf("创建备份目录失败：%w", err)
+		return RestorePlan{}, fmt.Errorf("创建备份目录失败：%w", err)
 	}
 	preName := uniqueName(preRestoreName(s.Now()), func(candidate string) bool {
 		_, err := os.Stat(filepath.Join(backupDir, candidate))
 		return err == nil
 	})
-	prePath := filepath.Join(backupDir, preName)
-	if err := workspace.SnapshotTo(ctx, prePath); err != nil {
-		return "", err
-	}
-	if err := workspace.Close(); err != nil {
-		return "", fmt.Errorf("关闭工作空间失败：%w", err)
-	}
-	for _, suffix := range []string{"", "-wal", "-shm"} {
-		if err := os.Remove(workspace.DatabasePath() + suffix); err != nil && !os.IsNotExist(err) {
-			return prePath, fmt.Errorf("清理当前数据库失败：%w", err)
-		}
-	}
-	if err := copyFile(database, workspace.DatabasePath()); err != nil {
-		// The database is already gone. Put the pre-restore snapshot back so
-		// the caller can reopen a complete workspace instead of creating an empty
-		// one on the next Open.
-		_ = copyFile(prePath, workspace.DatabasePath())
-		return prePath, fmt.Errorf("写入恢复数据库失败：%w", err)
+	plan := RestorePlan{
+		prePath:      filepath.Join(backupDir, preName),
+		databasePath: workspace.DatabasePath(),
+		database:     database,
 	}
 	if manual && exists(filepath.Join(requested, "data", "assets")) {
-		assets := filepath.Join(workspace.Directory(), "data", "assets")
-		_ = os.RemoveAll(assets)
-		if err := copyDirectory(filepath.Join(requested, "data", "assets"), assets); err != nil {
-			return prePath, fmt.Errorf("恢复图片资产失败：%w", err)
+		plan.assets = filepath.Join(requested, "data", "assets")
+	}
+	if err := workspace.SnapshotTo(ctx, plan.prePath); err != nil {
+		return RestorePlan{prePath: plan.prePath}, err
+	}
+	return plan, nil
+}
+
+// Swap replaces the workspace database (and, for a directory backup, its assets)
+// with the plan's files. The workspace must already be closed. A failed copy
+// puts the pre-restore snapshot back, so the caller can reopen a complete
+// workspace instead of creating an empty one.
+func (s *Service) Swap(plan RestorePlan) error {
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		if err := os.Remove(plan.databasePath + suffix); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("清理当前数据库失败：%w", err)
 		}
 	}
-	return prePath, nil
+	if err := copyFile(plan.database, plan.databasePath); err != nil {
+		_ = copyFile(plan.prePath, plan.databasePath)
+		return fmt.Errorf("写入恢复数据库失败：%w", err)
+	}
+	if plan.assets != "" {
+		assets := filepath.Join(filepath.Dir(plan.databasePath), "data", "assets")
+		_ = os.RemoveAll(assets)
+		if err := copyDirectory(plan.assets, assets); err != nil {
+			return fmt.Errorf("恢复图片资产失败：%w", err)
+		}
+	}
+	return nil
+}
+
+// Restore replaces the workspace database with source (a manual directory or a
+// single .db). It snapshots the current database into backupDir first, closes
+// the workspace, swaps the files and returns the pre-restore path. The caller
+// must reopen the workspace afterwards; the shell instead composes Prepare and
+// Swap inside its own replacement.
+func (s *Service) Restore(ctx context.Context, workspace *store.Workspace, backupDir, source string) (string, error) {
+	plan, err := s.Prepare(ctx, workspace, backupDir, source)
+	if err != nil {
+		return plan.PreRestore(), err
+	}
+	if err := workspace.Close(); err != nil {
+		return plan.PreRestore(), fmt.Errorf("关闭工作空间失败：%w", err)
+	}
+	if err := s.Swap(plan); err != nil {
+		return plan.PreRestore(), err
+	}
+	return plan.PreRestore(), nil
 }
 
 func (s *Service) pruneManual(directory, preserve string) error {
