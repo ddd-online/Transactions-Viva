@@ -783,9 +783,9 @@ func (m *Model) bodyEvent(event window.TextEvent) (window.TextState, error) {
 		m.draft.document.applyText(event)
 		return m.state(), nil
 	case window.TextSetMarked, window.TextUnmark, window.TextCancelComposition:
-		// Composition edits change the text without going through afterEdit. The
-		// body layout still describes the old lines, and an input method can
-		// shrink a preedit after a longer one; drop it before the next paint.
+		// Composition edits are previewEdit: the input method owns the undo
+		// history, so there is no step, but the body layout still describes the
+		// old lines and a preedit can shrink after a longer one.
 		m.previewEdit(func() {
 			m.draft.document.applyText(event)
 		})
@@ -968,10 +968,11 @@ func (m *Model) insertPicture(block domain.NoteBlock) {
 	if m.selected == "" {
 		return
 	}
-	m.draft.step()
-	m.insertColdBlock(block, true)
-	m.imageRev++
-	m.imageKey = noteImageKey{note: m.selected, rev: m.imageRev}
+	m.metaEdit(func() {
+		m.insertColdBlock(block, true)
+		m.imageRev++
+		m.imageKey = noteImageKey{note: m.selected, rev: m.imageRev}
+	})
 }
 
 // insertDivider puts a rule at the caret: it takes the empty block's place, or a
@@ -982,8 +983,9 @@ func (m *Model) insertDivider() {
 	if m.selected == "" {
 		return
 	}
-	m.draft.step()
-	m.insertColdBlock(domain.NoteBlock{Kind: domain.NoteBlockDivider}, false)
+	m.metaEdit(func() {
+		m.insertColdBlock(domain.NoteBlock{Kind: domain.NoteBlockDivider}, false)
+	})
 }
 
 // deleteDivider takes a rule away from under the caret, the backspace at the start of
@@ -994,13 +996,11 @@ func (m *Model) deleteDivider(index int) {
 		m.draft.document.blocks[index].Kind != domain.NoteBlockDivider {
 		return
 	}
-	m.draft.step()
-	if !m.draft.document.deleteDivider(index) {
-		return
-	}
-	m.bodyLayout = bodyLayout{}
-	m.selectedImage = -1
-	m.edited()
+	// The guard above is the only way deleteDivider refuses, so the rule always
+	// comes away when this runs.
+	m.metaEdit(func() {
+		m.draft.document.deleteDivider(index)
+	})
 }
 
 // dividerMarks turns the "--" that a third dash completes into a divider: the
@@ -1019,9 +1019,10 @@ func (m *Model) dividerMarks(typed string) bool {
 	if line != "--" || inLine != len(line) {
 		return false
 	}
-	m.draft.step()
-	m.draft.document.setBlockText(block, "")
-	m.insertColdBlock(domain.NoteBlock{Kind: domain.NoteBlockDivider}, false)
+	m.metaEdit(func() {
+		m.draft.document.setBlockText(block, "")
+		m.insertColdBlock(domain.NoteBlock{Kind: domain.NoteBlockDivider}, false)
+	})
 	return true
 }
 
@@ -1036,9 +1037,6 @@ func (m *Model) insertColdBlock(block domain.NoteBlock, trail bool) {
 		return
 	}
 	m.draft.document.insertCold(block, trail)
-	m.bodyLayout = bodyLayout{}
-	m.selectedImage = -1
-	m.edited()
 	m.focusBody = true
 }
 

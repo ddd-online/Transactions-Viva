@@ -558,23 +558,24 @@ func (m *Model) codeTab(shift bool) {
 	}
 	text := m.draft.document.blockText(block)
 	lineStart := strings.LastIndex(text[:min(inBlock, len(text))], "\n") + 1
+	count := 0
 	if shift {
-		count := 0
 		for lineStart+count < len(text) && count < 4 && text[lineStart+count] == ' ' {
 			count++
 		}
 		if count == 0 {
 			return
 		}
-		m.draft.step()
-		m.draft.document.setBlockText(block, text[:lineStart]+text[lineStart+count:])
-		m.draft.document.moveTo(m.draft.document.blockStart(block)+max(lineStart, inBlock-count), false)
-	} else {
-		m.draft.step()
+	}
+	m.metaEdit(func() {
+		if shift {
+			m.draft.document.setBlockText(block, text[:lineStart]+text[lineStart+count:])
+			m.draft.document.moveTo(m.draft.document.blockStart(block)+max(lineStart, inBlock-count), false)
+			m.focusBody = true
+			return
+		}
 		m.draft.document.setBlockText(block, text[:inBlock]+"    "+text[inBlock:])
 		m.draft.document.moveTo(m.draft.document.blockStart(block)+inBlock+4, false)
-	}
-	m.bodyLayout = bodyLayout{}
-	m.focusBody = true
-	m.edited()
+		m.focusBody = true
+	})
 }

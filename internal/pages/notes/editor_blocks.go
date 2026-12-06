@@ -646,29 +646,27 @@ func (m *Model) moveBlock(from, to int, after bool) {
 	if from < 0 || from >= len(m.draft.document.blocks) || to < 0 || to >= len(m.draft.document.blocks) || from == to {
 		return
 	}
-	m.draft.step()
-	order := make([]int, 0, len(m.draft.document.blocks))
-	for index := range m.draft.document.blocks {
-		if index != from {
-			order = append(order, index)
-		}
-	}
-	at := 0
-	for index, one := range order {
-		if one == to {
-			at = index
-			if after {
-				at = index + 1
+	m.metaEdit(func() {
+		order := make([]int, 0, len(m.draft.document.blocks))
+		for index := range m.draft.document.blocks {
+			if index != from {
+				order = append(order, index)
 			}
-			break
 		}
-	}
-	order = append(order, 0)
-	copy(order[at+1:], order[at:])
-	order[at] = from
-	m.draft.document.reorder(order)
-	m.bodyLayout = bodyLayout{}
-	m.selectedImage = -1
-	m.focusBody = true
-	m.edited()
+		at := 0
+		for index, one := range order {
+			if one == to {
+				at = index
+				if after {
+					at = index + 1
+				}
+				break
+			}
+		}
+		order = append(order, 0)
+		copy(order[at+1:], order[at:])
+		order[at] = from
+		m.draft.document.reorder(order)
+		m.focusBody = true
+	})
 }

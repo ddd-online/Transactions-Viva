@@ -286,8 +286,9 @@ func TestNotesLinkKeyNeedsASelection(t *testing.T) {
 // TestNotesLinkSavesWithTheBlock: the link reaches the workspace with its block.
 func TestNotesLinkSavesWithTheBlock(t *testing.T) {
 	driver, model, fake := linkNote(t)
-	model.draft.document.setLink(0, 3, 12, "https://example.com")
-	model.afterLinkChange()
+	model.metaEdit(func() {
+		model.draft.document.setLink(0, 3, 12, "https://example.com")
+	})
 	advance(t, driver)
 	note := noteByTitle(t, fake, "链接")
 	if len(note.Blocks) != 1 || len(note.Blocks[0].Links) != 1 {

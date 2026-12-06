@@ -152,14 +152,18 @@ func (m *Model) linkCommand() {
 		return
 	}
 	target := m.draft.document.blocks[block].Text[start:end]
-	m.draft.step()
-	if !m.draft.document.setLink(block, start, end, target) {
+	linked := false
+	m.metaEdit(func() {
+		linked = m.draft.document.setLink(block, start, end, target)
+		if !linked {
+			return
+		}
+		from := m.draft.document.blockStart(block)
+		m.draft.document.selectRange(from+start, from+end)
+	})
+	if !linked {
 		return
 	}
-	from := m.draft.document.blockStart(block)
-	m.draft.document.selectRange(from+start, from+end)
-	m.bodyLayout = bodyLayout{}
-	m.edited()
 }
 
 // openLinkEditor opens the link's menu at a point, the way a right-click on its
@@ -235,12 +239,12 @@ func (m *Model) applyLinkEditor() {
 
 // afterLinkChange closes the menu after an action already changed the document:
 // the drafts must not be written over that change.
-func (m *Model) afterLinkChange() {
+// closeLinkEditor is what a link edit leaves behind besides the note itself:
+// the menu closes without taking its drafts again, and the body has focus.
+func (m *Model) closeLinkEditor() {
 	m.linkEditor.open = false
 	m.linkEditor.skip = true
 	m.focusBody = true
-	m.bodyLayout = bodyLayout{}
-	m.edited()
 }
 
 // linkTarget is the address the popup holds now.
@@ -268,9 +272,10 @@ func (m *Model) linkDelete() {
 		m.linkEditor.open = false
 		return
 	}
-	m.draft.step()
-	m.draft.document.deleteLink(editor.block, editor.link)
-	m.afterLinkChange()
+	m.metaEdit(func() {
+		m.draft.document.deleteLink(editor.block, editor.link)
+		m.closeLinkEditor()
+	})
 }
 
 // linkToText removes the link and keeps its words.
@@ -280,9 +285,10 @@ func (m *Model) linkToText() {
 		m.linkEditor.open = false
 		return
 	}
-	m.draft.step()
-	m.draft.document.removeLink(editor.block, editor.link)
-	m.afterLinkChange()
+	m.metaEdit(func() {
+		m.draft.document.removeLink(editor.block, editor.link)
+		m.closeLinkEditor()
+	})
 }
 
 // copyLinkText puts text on the clipboard through the shell's command.
