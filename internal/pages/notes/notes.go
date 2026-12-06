@@ -1511,7 +1511,7 @@ func (m *Model) markDirty() { m.edited() }
 // text until it commits: saving under an open preedit would take the editor the
 // preedit lives in, and the letters still being converted would stay in the note.
 func (m *Model) settleDraft(c ui.C) {
-	if !m.draft.dirty || m.draft.document.editor.CompositionActive() {
+	if !m.draft.dirty || m.draft.editor().CompositionActive() {
 		return
 	}
 	wait := saveDelay - m.draft.now().Sub(m.draft.editedAt)

@@ -3,6 +3,8 @@ package notes
 import (
 	"time"
 
+	"github.com/vivaui/viva/text"
+
 	"transactions/internal/domain"
 )
 
@@ -117,3 +119,21 @@ func (d *draft) saved(blocks []domain.NoteBlock) {
 
 // failed keeps the draft for the next attempt.
 func (d *draft) failed() { d.phase = saveFailed }
+
+// The note's read surface: painting, hit-testing and the caret read the blocks,
+// their text and offsets through these, so an edit is the only thing that names
+// the document itself. Writes go through the edit functions.
+
+func (d *draft) blocks() []domain.NoteBlock { return d.document.blocks }
+
+func (d *draft) lines() []string { return d.document.lines }
+
+func (d *draft) starts() []int { return d.document.starts }
+
+func (d *draft) editor() *text.Editor { return d.document.editor }
+
+func (d *draft) blockText(index int) string { return d.document.blockText(index) }
+
+func (d *draft) blockStart(index int) int { return d.document.blockStart(index) }
+
+func (d *draft) position(offset int) (int, int) { return d.document.position(offset) }

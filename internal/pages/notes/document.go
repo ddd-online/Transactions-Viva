@@ -11,7 +11,9 @@ import (
 )
 
 // document owns one note's editor text, its block list and the byte range each
-// block occupies in that text. A block's text may contain newlines: code blocks
+// block occupies in that text. It is the draft's inner structure: the page reads
+// it through draft's accessors, and every write happens inside an edit (see
+// note_edit.go), never from a paint. A block's text may contain newlines: code blocks
 // are one block spanning several lines, while text and headings still split at
 // every newline. The editor remains one buffer, so selection, undo and saving
 // stay note-wide.

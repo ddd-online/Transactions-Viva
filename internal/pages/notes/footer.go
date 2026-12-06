@@ -45,14 +45,14 @@ func (m *Model) footer(c ui.C) {
 // blocks are left out.
 func (m *Model) countNote() {
 	m.chars, m.words, m.images = 0, 0, 0
-	for index, line := range m.draft.document.lines {
+	for index, line := range m.draft.lines() {
 		m.chars += utf8.RuneCountInString(strings.ReplaceAll(line, "\n", ""))
-		if index < len(m.draft.document.blocks) && m.draft.document.blocks[index].Kind == domain.NoteBlockCode {
+		if index < len(m.draft.blocks()) && m.draft.blocks()[index].Kind == domain.NoteBlockCode {
 			continue
 		}
 		m.words += domain.NoteWordCount(line)
 	}
-	for _, block := range m.draft.document.blocks {
+	for _, block := range m.draft.blocks() {
 		if block.Kind == domain.NoteBlockImage {
 			m.images++
 		}

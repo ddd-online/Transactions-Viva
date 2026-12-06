@@ -76,8 +76,8 @@ func (m *Model) codeActive(block int) bool {
 func (m *Model) paintCode(canvas *gfx.Canvas, theme *ui.Theme, rect gfx.Rect,
 	column, offsetY, width float32) {
 	m.codeActions = m.codeActions[:0]
-	for block := range m.draft.document.blocks {
-		if m.draft.document.blocks[block].Kind != domain.NoteBlockCode {
+	for block := range m.draft.blocks() {
+		if m.draft.blocks()[block].Kind != domain.NoteBlockCode {
 			continue
 		}
 		extent := m.bodyLayout.extent[block]
@@ -97,7 +97,7 @@ func (m *Model) paintCode(canvas *gfx.Canvas, theme *ui.Theme, rect gfx.Rect,
 // and copy actions. It declares each visible control's hit at the same time.
 func (m *Model) paintCodeHead(canvas *gfx.Canvas, theme *ui.Theme, block int,
 	surface gfx.Rect, width float32) {
-	language := m.draft.document.blocks[block].Language
+	language := m.draft.blocks()[block].Language
 	label := codeLanguageLabel(language)
 	labelWidth := canvas.TextWidth(label, typography.SizeCaption)
 	langRect := gfx.Rect{
@@ -124,7 +124,7 @@ func (m *Model) paintCodeHead(canvas *gfx.Canvas, theme *ui.Theme, block int,
 	if !m.codeActive(block) {
 		return
 	}
-	text := m.draft.document.blockText(block)
+	text := m.draft.blockText(block)
 	right := surface.X + width - codePadX
 	if strings.TrimSpace(text) != "" {
 		right = m.codeHeadAction(canvas, theme, block, codeActionCopy, "复制", right, surface.Y)
@@ -157,7 +157,7 @@ func (m *Model) codeHeadAction(canvas *gfx.Canvas, theme *ui.Theme, block int,
 // block. The head is already painted, so this clips to the code area.
 func (m *Model) paintCodeRows(canvas *gfx.Canvas, theme *ui.Theme, block int,
 	surface gfx.Rect, column, offsetY, width float32) {
-	text := m.draft.document.blockText(block)
+	text := m.draft.blockText(block)
 	style := gfx.TextStyle{Size: codeFontSize, Weight: gfx.WeightRegular, Mono: true, Color: theme.Foreground}
 	m.followCodeScroll(canvas, block, surface, width, text, style)
 	scroll := m.codeScroll[block]
@@ -168,22 +168,22 @@ func (m *Model) paintCodeRows(canvas *gfx.Canvas, theme *ui.Theme, block int,
 	}
 	canvas.Clip(area)
 	defer canvas.Unclip()
-	if text == "" && !m.draft.document.editor.CompositionActive() &&
-		m.draft.document.blocks[block].Kind == domain.NoteBlockCode {
+	if text == "" && !m.draft.editor().CompositionActive() &&
+		m.draft.blocks()[block].Kind == domain.NoteBlockCode {
 		placeholder := gfx.TextStyle{Size: codeFontSize, Weight: gfx.WeightRegular, Mono: true, Color: theme.MutedForeground}
 		canvas.Label("输入代码", gfx.Rect{X: textX, Y: surface.Y + codeHeaderHeight + codePadY,
 			Width: max(width-2*codePadX, 0), Height: lineHeight(codeFontSize)}, placeholder)
 		return
 	}
-	selection := m.draft.document.editor.Selection()
-	selStart, selEnd := m.draft.document.editor.ByteOffset(selection.Start), m.draft.document.editor.ByteOffset(selection.End)
+	selection := m.draft.editor().Selection()
+	selStart, selEnd := m.draft.editor().ByteOffset(selection.Start), m.draft.editor().ByteOffset(selection.End)
 	if selStart > selEnd {
 		selStart, selEnd = selEnd, selStart
 	}
 	compositionStart, compositionEnd := 0, 0
-	if composition, ok := m.draft.document.editor.Composition(); ok {
-		compositionStart = m.draft.document.editor.ByteOffset(composition.Start)
-		compositionEnd = m.draft.document.editor.ByteOffset(composition.End)
+	if composition, ok := m.draft.editor().Composition(); ok {
+		compositionStart = m.draft.editor().ByteOffset(composition.Start)
+		compositionEnd = m.draft.editor().ByteOffset(composition.End)
 	}
 	outline := theme.Primary.WithAlpha(0.22)
 	for _, row := range m.bodyLayout.rows {
@@ -196,7 +196,7 @@ func (m *Model) paintCodeRows(canvas *gfx.Canvas, theme *ui.Theme, block int,
 		if y+row.height < area.Y || y > area.Y+area.Height {
 			continue
 		}
-		global := m.draft.document.blockStart(block) + row.start
+		global := m.draft.blockStart(block) + row.start
 		if selEnd > selStart && selEnd > global && selStart < global+len(line) {
 			start := max(selStart, global) - global
 			end := min(selEnd, global+len(line)) - global
@@ -204,7 +204,7 @@ func (m *Model) paintCodeRows(canvas *gfx.Canvas, theme *ui.Theme, block int,
 			right := textX + canvas.TextCaretStyle(line, style, end)
 			canvas.Fill(gfx.Rect{X: x, Y: y, Width: right - x, Height: row.height}, outline)
 		}
-		m.paintCodeLine(canvas, theme, line, textX, y, row.height, style, m.draft.document.blocks[block].Language)
+		m.paintCodeLine(canvas, theme, line, textX, y, row.height, style, m.draft.blocks()[block].Language)
 		if compositionEnd > compositionStart && compositionEnd > global && compositionStart < global+len(line) {
 			start := max(compositionStart, global) - global
 			end := min(compositionEnd, global+len(line)) - global
@@ -251,7 +251,7 @@ func (m *Model) paintCodeRun(canvas *gfx.Canvas, run string, x, y, height float3
 func (m *Model) codeBlockAtY(y float32) int {
 	local := y - bodyOffset(m.bodyPane)
 	for block, extent := range m.bodyLayout.extent {
-		if block >= len(m.draft.document.blocks) || m.draft.document.blocks[block].Kind != domain.NoteBlockCode {
+		if block >= len(m.draft.blocks()) || m.draft.blocks()[block].Kind != domain.NoteBlockCode {
 			continue
 		}
 		if local >= extent.top && local <= extent.top+extent.height {
@@ -264,11 +264,11 @@ func (m *Model) codeBlockAtY(y float32) int {
 // scrollCode moves one code block sideways by delta pixels and clamps the offset
 // to the longest line it holds.
 func (m *Model) scrollCode(block int, delta float32) {
-	if m.canvas == nil || block < 0 || block >= len(m.draft.document.blocks) {
+	if m.canvas == nil || block < 0 || block >= len(m.draft.blocks()) {
 		return
 	}
 	style := codeTextStyle(m.theme)
-	text := m.draft.document.blockText(block)
+	text := m.draft.blockText(block)
 	maxLine := float32(0)
 	for _, line := range strings.Split(text, "\n") {
 		maxLine = max(maxLine, m.canvas.TextWidthStyle(line, style))
@@ -285,8 +285,8 @@ func (m *Model) followCodeScroll(canvas *gfx.Canvas, block int, surface gfx.Rect
 	if m.caretBlock() != block {
 		return
 	}
-	caret := m.draft.document.editor.ByteOffset(m.draft.document.editor.Caret())
-	_, inBlock := m.draft.document.position(caret)
+	caret := m.draft.editor().ByteOffset(m.draft.editor().Caret())
+	_, inBlock := m.draft.position(caret)
 	row, ok := m.rowOf(block, inBlock)
 	if !ok {
 		return
@@ -321,13 +321,13 @@ func (m *Model) codeLanguageMenu(c ui.C, body ui.Box) {
 		return
 	}
 	block := m.codeMenu.block
-	if block < 0 || block >= len(m.draft.document.blocks) ||
-		m.draft.document.blocks[block].Kind != domain.NoteBlockCode {
+	if block < 0 || block >= len(m.draft.blocks()) ||
+		m.draft.blocks()[block].Kind != domain.NoteBlockCode {
 		m.codeMenu.open = false
 		return
 	}
 	ui.ContextMenuAt(c, body, &m.codeMenu.open, m.codeMenu.at, func(items *ui.MenuItems) {
-		current := m.draft.document.blocks[block].Language
+		current := m.draft.blocks()[block].Language
 		for _, option := range codeLanguages {
 			item := items.Item(option.label).Chosen(option.value == current)
 			if item.Clicked() {
@@ -368,7 +368,7 @@ func (m *Model) codeActionAtPoint(x, y float32) (codeAction, bool) {
 // handleCodeAction runs one head control. The caller has already checked that
 // the press is a primary click on an action.
 func (m *Model) handleCodeAction(action codeAction) {
-	if action.block < 0 || action.block >= len(m.draft.document.blocks) {
+	if action.block < 0 || action.block >= len(m.draft.blocks()) {
 		return
 	}
 	switch action.kind {
@@ -385,9 +385,9 @@ func (m *Model) handleCodeAction(action codeAction) {
 // setCodeLanguage changes one code block's language and keeps the change in the
 // draft's undo history.
 func (m *Model) setCodeLanguage(block int, language string) {
-	if block < 0 || block >= len(m.draft.document.blocks) ||
-		m.draft.document.blocks[block].Kind != domain.NoteBlockCode ||
-		m.draft.document.blocks[block].Language == domain.NoteLanguage(language) {
+	if block < 0 || block >= len(m.draft.blocks()) ||
+		m.draft.blocks()[block].Kind != domain.NoteBlockCode ||
+		m.draft.blocks()[block].Language == domain.NoteLanguage(language) {
 		m.codeMenu.open = false
 		return
 	}
@@ -400,14 +400,14 @@ func (m *Model) setCodeLanguage(block int, language string) {
 // formatCodeBlock formats one Go or JSON block. The text is replaced only when
 // the formatter accepts it; a failure leaves the note untouched.
 func (m *Model) formatCodeBlock(block int) {
-	if block < 0 || block >= len(m.draft.document.blocks) {
+	if block < 0 || block >= len(m.draft.blocks()) {
 		return
 	}
-	code := m.draft.document.blocks[block]
+	code := m.draft.blocks()[block]
 	if code.Kind != domain.NoteBlockCode || !domain.NoteLanguageFormattable(code.Language) {
 		return
 	}
-	formatted, err := formatCode(code.Language, m.draft.document.blockText(block))
+	formatted, err := formatCode(code.Language, m.draft.blockText(block))
 	if err != nil {
 		m.toaster.Show(err.Error(), "", ui.ToastError)
 		return
@@ -419,10 +419,10 @@ func (m *Model) formatCodeBlock(block int) {
 
 // copyCodeBlock puts the block's source, without its head, on the clipboard.
 func (m *Model) copyCodeBlock(block int) {
-	if block < 0 || block >= len(m.draft.document.blocks) || m.cmds.CopyText == nil {
+	if block < 0 || block >= len(m.draft.blocks()) || m.cmds.CopyText == nil {
 		return
 	}
-	if err := m.cmds.CopyText(m.draft.document.blockText(block)); err != nil {
+	if err := m.cmds.CopyText(m.draft.blockText(block)); err != nil {
 		m.toaster.Show(err.Error(), "", ui.ToastError)
 		return
 	}
@@ -447,7 +447,7 @@ func (m *Model) insertCodeBlock() {
 // codeBlockMenu is the grip menu for a code block: language, format and copy,
 // then delete. Conversion out of code is deliberately absent.
 func (m *Model) codeBlockMenu(items *ui.MenuItems, block int) {
-	code := m.draft.document.blocks[block]
+	code := m.draft.blocks()[block]
 	items.Sub("代码语言", func(sub *ui.MenuItems) {
 		for _, option := range codeLanguages {
 			item := sub.Item(option.label).Chosen(option.value == code.Language)
@@ -457,7 +457,7 @@ func (m *Model) codeBlockMenu(items *ui.MenuItems, block int) {
 			}
 		}
 	})
-	text := m.draft.document.blockText(block)
+	text := m.draft.blockText(block)
 	if domain.NoteLanguageFormattable(code.Language) && strings.TrimSpace(text) != "" {
 		if items.Item("格式化代码").Icon(icons.Code).Clicked() {
 			m.formatCodeBlock(block)
@@ -483,13 +483,13 @@ var codeFenceMarks = [...]string{"```", "···"}
 // codeFence reports the block whose text is a complete fence and the language
 // named after it. It is read before Enter commits the fence.
 func (m *Model) codeFence() (int, string, bool) {
-	offset := m.draft.document.editor.ByteOffset(m.draft.document.editor.Caret())
-	block, inBlock := m.draft.document.position(offset)
-	if block < 0 || block >= len(m.draft.document.blocks) ||
-		m.draft.document.blocks[block].Kind != domain.NoteBlockText {
+	offset := m.draft.editor().ByteOffset(m.draft.editor().Caret())
+	block, inBlock := m.draft.position(offset)
+	if block < 0 || block >= len(m.draft.blocks()) ||
+		m.draft.blocks()[block].Kind != domain.NoteBlockText {
 		return 0, "", false
 	}
-	line := m.draft.document.blockText(block)
+	line := m.draft.blockText(block)
 	if inBlock != len(line) {
 		return 0, "", false
 	}
@@ -521,10 +521,10 @@ func (m *Model) commitCodeFence(block int, language string) {
 		m.draft.document.setBlockText(block, "")
 		m.draft.document.setKind(block, domain.NoteBlockCode, 0)
 		m.draft.document.setBlockLanguage(block, language)
-		if block+1 >= len(m.draft.document.blocks) {
+		if block+1 >= len(m.draft.blocks()) {
 			m.draft.document.appendText()
 		}
-		m.draft.document.moveTo(m.draft.document.blockStart(block), false)
+		m.draft.document.moveTo(m.draft.blockStart(block), false)
 		m.focusBody = true
 	})
 }
@@ -537,12 +537,12 @@ func codeTextStyle(theme *ui.Theme) gfx.TextStyle {
 // codeBlockAtCaret reports the code block holding the caret and the caret's
 // offset inside that block.
 func (m *Model) codeBlockAtCaret() (int, int, bool) {
-	if m.draft.document.editor == nil {
+	if m.draft.editor() == nil {
 		return 0, 0, false
 	}
-	block, inBlock := m.draft.document.position(m.draft.document.editor.ByteOffset(m.draft.document.editor.Caret()))
-	if block < 0 || block >= len(m.draft.document.blocks) ||
-		m.draft.document.blocks[block].Kind != domain.NoteBlockCode {
+	block, inBlock := m.draft.position(m.draft.editor().ByteOffset(m.draft.editor().Caret()))
+	if block < 0 || block >= len(m.draft.blocks()) ||
+		m.draft.blocks()[block].Kind != domain.NoteBlockCode {
 		return 0, 0, false
 	}
 	return block, inBlock, true
@@ -556,7 +556,7 @@ func (m *Model) codeTab(shift bool) {
 	if !ok {
 		return
 	}
-	text := m.draft.document.blockText(block)
+	text := m.draft.blockText(block)
 	lineStart := strings.LastIndex(text[:min(inBlock, len(text))], "\n") + 1
 	count := 0
 	if shift {
@@ -570,12 +570,12 @@ func (m *Model) codeTab(shift bool) {
 	m.metaEdit(func() {
 		if shift {
 			m.draft.document.setBlockText(block, text[:lineStart]+text[lineStart+count:])
-			m.draft.document.moveTo(m.draft.document.blockStart(block)+max(lineStart, inBlock-count), false)
+			m.draft.document.moveTo(m.draft.blockStart(block)+max(lineStart, inBlock-count), false)
 			m.focusBody = true
 			return
 		}
 		m.draft.document.setBlockText(block, text[:inBlock]+"    "+text[inBlock:])
-		m.draft.document.moveTo(m.draft.document.blockStart(block)+inBlock+4, false)
+		m.draft.document.moveTo(m.draft.blockStart(block)+inBlock+4, false)
 		m.focusBody = true
 	})
 }

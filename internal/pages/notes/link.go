@@ -80,7 +80,7 @@ const linkDragDistance float32 = 4
 // selectionSpan is the selection when it lies inside one block that can carry a
 // link. The offsets are inside that block.
 func (m *Model) selectionSpan() (block, start, end int, ok bool) {
-	editor := m.draft.document.editor
+	editor := m.draft.editor()
 	if editor == nil || m.selected == "" {
 		return 0, 0, 0, false
 	}
@@ -99,21 +99,21 @@ func (m *Model) selectionSpan() (block, start, end int, ok bool) {
 	if last > len(editor.String()) {
 		last = len(editor.String())
 	}
-	block = blockAt(m.draft.document.starts, first)
-	if block < 0 || block >= len(m.draft.document.blocks) {
+	block = blockAt(m.draft.starts(), first)
+	if block < 0 || block >= len(m.draft.blocks()) {
 		return 0, 0, 0, false
 	}
 	// The selection's last character decides the block it ends in: a selection
 	// that stops on the next block's first byte still belongs to the block above.
-	end = blockAt(m.draft.document.starts, max(first, last-1))
+	end = blockAt(m.draft.starts(), max(first, last-1))
 	if end != block {
 		return 0, 0, 0, false
 	}
-	if !takesLinks(m.draft.document.blocks[block].Kind) {
+	if !takesLinks(m.draft.blocks()[block].Kind) {
 		return 0, 0, 0, false
 	}
-	start = first - m.draft.document.starts[block]
-	end = last - m.draft.document.starts[block]
+	start = first - m.draft.starts()[block]
+	end = last - m.draft.starts()[block]
 	return block, start, end, end > start
 }
 
@@ -123,7 +123,7 @@ func (m *Model) linkAtSelection() (block, link int, ok bool) {
 	if !ok {
 		return 0, 0, false
 	}
-	from := m.draft.document.blockStart(block)
+	from := m.draft.blockStart(block)
 	return m.draft.document.linkBetween(from+start, from+end)
 }
 
@@ -151,14 +151,14 @@ func (m *Model) linkCommand() {
 	if _, _, inside := m.linkAtSelection(); inside {
 		return
 	}
-	target := m.draft.document.blocks[block].Text[start:end]
+	target := m.draft.blocks()[block].Text[start:end]
 	linked := false
 	m.metaEdit(func() {
 		linked = m.draft.document.setLink(block, start, end, target)
 		if !linked {
 			return
 		}
-		from := m.draft.document.blockStart(block)
+		from := m.draft.blockStart(block)
 		m.draft.document.selectRange(from+start, from+end)
 	})
 	if !linked {
@@ -170,7 +170,7 @@ func (m *Model) linkCommand() {
 // words does: the fields hold the link as it is now and the panel hangs from the
 // press.
 func (m *Model) openLinkEditor(block, link int, at gfx.Point) {
-	if block < 0 || block >= len(m.draft.document.blocks) {
+	if block < 0 || block >= len(m.draft.blocks()) {
 		return
 	}
 	if m.linkEditor.open {
@@ -179,7 +179,7 @@ func (m *Model) openLinkEditor(block, link int, at gfx.Point) {
 		m.applyLinkEditor()
 		m.linkEditor.open = false
 	}
-	one := m.draft.document.blocks[block]
+	one := m.draft.blocks()[block]
 	if link < 0 || link >= len(one.Links) {
 		return
 	}
@@ -214,10 +214,10 @@ func (m *Model) settleLinkEditor() {
 // 删除 and 转换为文本 are).
 func (m *Model) applyLinkEditor() {
 	editor := &m.linkEditor
-	if editor.block < 0 || editor.block >= len(m.draft.document.blocks) {
+	if editor.block < 0 || editor.block >= len(m.draft.blocks()) {
 		return
 	}
-	one := m.draft.document.blocks[editor.block]
+	one := m.draft.blocks()[editor.block]
 	if editor.link < 0 || editor.link >= len(one.Links) {
 		return
 	}
@@ -310,10 +310,10 @@ func (m *Model) openLinkAddress(target string) {
 
 // openLinkAt opens the link at one index, by a click on its words.
 func (m *Model) openLinkAt(block, link int) {
-	if block < 0 || block >= len(m.draft.document.blocks) {
+	if block < 0 || block >= len(m.draft.blocks()) {
 		return
 	}
-	links := m.draft.document.blocks[block].Links
+	links := m.draft.blocks()[block].Links
 	if link < 0 || link >= len(links) {
 		return
 	}
@@ -379,7 +379,7 @@ func (m *Model) selectionPoints() (gfx.Point, gfx.Point, bool) {
 		return gfx.Point{}, gfx.Point{}, false
 	}
 	offsetY := bodyOffset(m.bodyPane)
-	indent := listTextInset(m.draft.document.blocks[block])
+	indent := listTextInset(m.draft.blocks()[block])
 	firstPoint := gfx.Point{X: m.bodyLayout.column + indent + m.caretColumn(first, from), Y: offsetY + first.y}
 	lastPoint := gfx.Point{X: m.bodyLayout.column + indent + m.caretColumn(last, to), Y: offsetY + last.y + last.height}
 	return firstPoint, lastPoint, true
@@ -590,7 +590,7 @@ func (m *Model) snapOffsetAt(x, y float32) int {
 	point := gfx.Point{X: x, Y: y}
 	offset, ok := m.OffsetAt(point)
 	if !ok {
-		return m.draft.document.editor.ByteOffset(m.draft.document.editor.Caret())
+		return m.draft.editor().ByteOffset(m.draft.editor().Caret())
 	}
 	return offset
 }

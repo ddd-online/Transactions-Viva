@@ -47,12 +47,12 @@ func listMarkerRight(block domain.NoteBlock) float32 {
 // listBlockAtCaret reports the list block holding the caret and the caret's
 // offset inside its text.
 func (m *Model) listBlockAtCaret() (int, int, bool) {
-	if m.draft.document.editor == nil {
+	if m.draft.editor() == nil {
 		return 0, 0, false
 	}
-	offset := m.draft.document.editor.ByteOffset(m.draft.document.editor.Caret())
-	block, inBlock := m.draft.document.position(offset)
-	if block < 0 || block >= len(m.draft.document.blocks) || !isListKind(m.draft.document.blocks[block].Kind) {
+	offset := m.draft.editor().ByteOffset(m.draft.editor().Caret())
+	block, inBlock := m.draft.position(offset)
+	if block < 0 || block >= len(m.draft.blocks()) || !isListKind(m.draft.blocks()[block].Kind) {
 		return 0, 0, false
 	}
 	return block, inBlock, true
@@ -67,13 +67,13 @@ func (m *Model) listMarks(typed string) bool {
 	if typed != " " || m.selected == "" {
 		return false
 	}
-	offset := m.draft.document.editor.ByteOffset(m.draft.document.editor.Caret())
-	block, inBlock := m.draft.document.position(offset)
-	if block < 0 || block >= len(m.draft.document.blocks) ||
-		m.draft.document.blocks[block].Kind != domain.NoteBlockText {
+	offset := m.draft.editor().ByteOffset(m.draft.editor().Caret())
+	block, inBlock := m.draft.position(offset)
+	if block < 0 || block >= len(m.draft.blocks()) ||
+		m.draft.blocks()[block].Kind != domain.NoteBlockText {
 		return false
 	}
-	line := m.draft.document.blockText(block)
+	line := m.draft.blockText(block)
 	if inBlock != len(line) {
 		return false
 	}
@@ -99,10 +99,10 @@ func (m *Model) listMarks(typed string) bool {
 // handles for every list.
 func (m *Model) listEnter() bool {
 	block, _, ok := m.listBlockAtCaret()
-	if !ok || strings.TrimSpace(m.draft.document.blockText(block)) != "" {
+	if !ok || strings.TrimSpace(m.draft.blockText(block)) != "" {
 		return false
 	}
-	selection := m.draft.document.editor.Selection()
+	selection := m.draft.editor().Selection()
 	if selection.Start != selection.End {
 		return false
 	}
@@ -117,7 +117,7 @@ func (m *Model) listBackspace() bool {
 	if !ok || inBlock != 0 {
 		return false
 	}
-	selection := m.draft.document.editor.Selection()
+	selection := m.draft.editor().Selection()
 	if selection.Start != selection.End {
 		return false
 	}
@@ -127,10 +127,10 @@ func (m *Model) listBackspace() bool {
 // listExit moves an item out of the list by one step, or back to prose when it
 // is already at the top level. The text stays where it is.
 func (m *Model) listExit(block int) bool {
-	if block < 0 || block >= len(m.draft.document.blocks) || !isListKind(m.draft.document.blocks[block].Kind) {
+	if block < 0 || block >= len(m.draft.blocks()) || !isListKind(m.draft.blocks()[block].Kind) {
 		return false
 	}
-	depth := domain.NoteListDepth(m.draft.document.blocks[block].Depth)
+	depth := domain.NoteListDepth(m.draft.blocks()[block].Depth)
 	m.metaEdit(func() {
 		if depth > domain.NoteListMinDepth {
 			m.draft.document.setBlockDepth(block, depth-1)
@@ -145,10 +145,10 @@ func (m *Model) listExit(block int) bool {
 // level shallower, within 0–2. The key is consumed even at an end of the ladder
 // so it never moves the keyboard out of the note.
 func (m *Model) listIndent(block int, outdent bool) {
-	if block < 0 || block >= len(m.draft.document.blocks) || !isListKind(m.draft.document.blocks[block].Kind) {
+	if block < 0 || block >= len(m.draft.blocks()) || !isListKind(m.draft.blocks()[block].Kind) {
 		return
 	}
-	depth := domain.NoteListDepth(m.draft.document.blocks[block].Depth)
+	depth := domain.NoteListDepth(m.draft.blocks()[block].Depth)
 	next := depth + 1
 	if outdent {
 		next = depth - 1
@@ -169,10 +169,10 @@ func (m *Model) paintListMarkers(canvas *gfx.Canvas, theme *ui.Theme, column, of
 	style := gfx.TextStyle{Size: typography.SizeBody, Weight: gfx.WeightRegular, Color: theme.MutedForeground}
 	for index := range m.bodyLayout.rows {
 		row := m.bodyLayout.rows[index]
-		if row.start != 0 || row.block >= len(m.draft.document.blocks) {
+		if row.start != 0 || row.block >= len(m.draft.blocks()) {
 			continue
 		}
-		block := m.draft.document.blocks[row.block]
+		block := m.draft.blocks()[row.block]
 		if !isListKind(block.Kind) {
 			continue
 		}

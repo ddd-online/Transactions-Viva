@@ -181,10 +181,10 @@ func (m *Model) headingChoice(c ui.C, command bodyCommand) {
 // caretHeadingLevel is the level of the caret's block when it is a heading, or 0.
 func (m *Model) caretHeadingLevel() int {
 	index := m.caretBlock()
-	if index < 0 || index >= len(m.draft.document.blocks) {
+	if index < 0 || index >= len(m.draft.blocks()) {
 		return 0
 	}
-	block := m.draft.document.blocks[index]
+	block := m.draft.blocks()[index]
 	if block.Kind != domain.NoteBlockHeading {
 		return 0
 	}
@@ -214,8 +214,8 @@ func (m *Model) listButtons(c ui.C) {
 // the caret is in one.
 func (m *Model) caretInCode() bool {
 	index := m.caretBlock()
-	return index >= 0 && index < len(m.draft.document.blocks) &&
-		m.draft.document.blocks[index].Kind == domain.NoteBlockCode
+	return index >= 0 && index < len(m.draft.blocks()) &&
+		m.draft.blocks()[index].Kind == domain.NoteBlockCode
 }
 
 // typeButton is one kind in the band's set. It turns the caret's block into that
@@ -224,7 +224,7 @@ func (m *Model) typeButton(c ui.C, command bodyCommand, size float32, disabled b
 	theme := c.Theme()
 	active := false
 	if index := m.caretBlock(); index >= 0 {
-		block := m.draft.document.blocks[index]
+		block := m.draft.blocks()[index]
 		active = block.Kind == command.kind &&
 			(command.kind != domain.NoteBlockHeading || block.Level == command.level)
 	}
@@ -252,7 +252,7 @@ func (m *Model) typeButton(c ui.C, command bodyCommand, size float32, disabled b
 // setBlockType turns the caret's block into a text block or heading level.
 func (m *Model) setBlockType(kind string, level int) {
 	index := m.caretBlock()
-	if index < 0 || index >= len(m.draft.document.blocks) {
+	if index < 0 || index >= len(m.draft.blocks()) {
 		return
 	}
 	m.applyBlockCommand(index, bodyCommand{kind: kind, level: level})
@@ -314,11 +314,11 @@ func noteInfoTime(at int64) string {
 
 // caretBlock is the block the caret is in, or -1 when no body holds a caret.
 func (m *Model) caretBlock() int {
-	if m.draft.document.editor == nil || len(m.draft.document.blocks) == 0 {
+	if m.draft.editor() == nil || len(m.draft.blocks()) == 0 {
 		return -1
 	}
-	index, _ := m.draft.document.position(m.draft.document.editor.ByteOffset(m.draft.document.editor.Caret()))
-	if index < 0 || index >= len(m.draft.document.blocks) {
+	index, _ := m.draft.position(m.draft.editor().ByteOffset(m.draft.editor().Caret()))
+	if index < 0 || index >= len(m.draft.blocks()) {
 		return -1
 	}
 	return index
