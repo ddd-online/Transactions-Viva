@@ -379,39 +379,22 @@ func rebuildStockTrades(ctx context.Context, tx *sql.Tx, accountID string) error
 			}
 			key := stockRoundKey(order.stockCode, roundNo)
 			existing, ok := roundMeta[key]
-			if ok {
-				if _, err := tx.ExecContext(ctx,
-					"UPDATE stock_trade_round SET history_id = ?, opened_at = ?, closed_at = ? WHERE id = ?",
-					history.ID, openedAt, order.lastTime, existing.ID); err != nil {
-					return fmt.Errorf("更新轮次失败：%w", err)
-				}
-				roundID = existing.ID
-			} else {
-				roundID = newID()
-				if _, err := tx.ExecContext(ctx,
-					"INSERT INTO stock_trade_round (id, account_id, stock_code, history_id, round_no, "+
-						"opened_at, closed_at, tag, review, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?)",
-					roundID, accountID, order.stockCode, history.ID, roundNo, openedAt,
-					order.lastTime, domain.DefaultStockTradeTag, nowUnix()); err != nil {
-					return fmt.Errorf("创建轮次失败：%w", err)
-				}
-				roundMeta[key] = domain.StockTradeRound{
-					ID: roundID, AccountID: accountID, StockCode: order.stockCode,
-					HistoryID: history.ID, RoundNo: roundNo, OpenedAt: openedAt,
-					ClosedAt: order.lastTime, Tag: domain.DefaultStockTradeTag,
-				}
-			}
-			usedRounds[roundID] = true
 			ids := make([]string, 0, len(cycleIndexes[order.stockCode]))
 			for _, index := range cycleIndexes[order.stockCode] {
 				ids = append(ids, trades[index].ID)
 			}
-			for _, id := range ids {
-				if _, err := tx.ExecContext(ctx,
-					"UPDATE stock_trade SET round_id = ? WHERE id = ?", roundID, id); err != nil {
-					return fmt.Errorf("归档成交失败：%w", err)
-				}
+			roundID, err = archiveStockRoundTx(ctx, tx, stockRoundArchive{
+				accountID: accountID, stockCode: order.stockCode, stockName: order.stockName,
+				closedAt: order.lastTime, openedAt: openedAt, roundNo: roundNo,
+				historyID: history.ID, roundID: existing.ID, tradeIDs: ids,
+				// Unattached drafts belong to the round that is still open, so a
+				// rebuild archives without adopting them.
+				adoptReviews: false, adoptLedgers: false,
+			})
+			if err != nil {
+				return err
 			}
+			usedRounds[roundID] = true
 			roundCounts[order.stockCode] = roundNo
 			delete(cycleOpenedAt, order.stockCode)
 			delete(cycleIndexes, order.stockCode)
@@ -504,8 +487,12 @@ func rebuildStockTrades(ctx context.Context, tx *sql.Tx, accountID string) error
 		if usedRounds[round.ID] {
 			continue
 		}
+		// A round that no longer exists cannot own its drafts.
 		if _, err := tx.ExecContext(ctx, "DELETE FROM stock_day_review WHERE round_id = ?", round.ID); err != nil {
 			return fmt.Errorf("删除每日复盘失败：%w", err)
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM stock_ledger WHERE round_id = ?", round.ID); err != nil {
+			return fmt.Errorf("删除交易台账失败：%w", err)
 		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM stock_trade_round WHERE id = ?", round.ID); err != nil {
 			return fmt.Errorf("删除轮次失败：%w", err)

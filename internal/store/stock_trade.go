@@ -158,8 +158,13 @@ func (w *Workspace) CreateStockOrder(ctx context.Context, request repository.Sto
 		}
 
 		if request.TradeType == domain.TradeClose && position.Quantity == 0 {
-			roundID, err := closeStockRoundTx(ctx, tx, request.AccountID, request.StockCode,
-				request.StockName, tradeTime, request.Tag, position.Review)
+			roundID, err := archiveStockRoundTx(ctx, tx, stockRoundArchive{
+				accountID: request.AccountID, stockCode: request.StockCode,
+				stockName: request.StockName, closedAt: tradeTime,
+				tag: request.Tag, review: position.Review,
+				// The order path closes the round the drafts belong to.
+				adoptReviews: true, adoptLedgers: true,
+			})
 			if err != nil {
 				return err
 			}
@@ -458,50 +463,112 @@ func clearClosedPosition(position *domain.StockPosition) {
 	position.Tag = ""
 }
 
-func closeStockRoundTx(ctx context.Context, tx *sql.Tx, accountID, stockCode, stockName string, closedAt int64, tag, review string) (string, error) {
-	history, err := getOrCreateStockHistoryTx(ctx, tx, accountID, stockCode, stockName)
-	if err != nil {
-		return "", err
+// stockRoundArchive is one round being archived: what it is, which trades
+// belong to it, and whether it adopts the stock's unattached day reviews and
+// ledger entries. The order write and the rebuild both archive through it.
+type stockRoundArchive struct {
+	accountID string
+	stockCode string
+	stockName string
+	closedAt  int64
+	tag       string
+	review    string
+	// openedAt and roundNo are known by the rebuild; zero lets the archivist
+	// derive them (the order path, which still has unattached trades).
+	openedAt int64
+	roundNo  int
+	// historyID reuses a history row the caller already looked up; empty looks
+	// it up.
+	historyID string
+	// roundID updates an existing round row (the rebuild); empty inserts one.
+	roundID string
+	// tradeIDs attaches exactly these trades; empty attaches every unattached
+	// trade of the stock (the order path).
+	tradeIDs []string
+	// adoptReviews / adoptLedgers move the stock's unattached day reviews and
+	// ledger entries onto this round. The order path does; the rebuild does not,
+	// because there the unattached drafts belong to the round still open.
+	adoptReviews bool
+	adoptLedgers bool
+}
+
+// archiveStockRoundTx writes the round row and attaches its trades, day reviews
+// and ledger entries. It is the one place that says what an archived round is.
+func archiveStockRoundTx(ctx context.Context, tx *sql.Tx, round stockRoundArchive) (string, error) {
+	historyID := round.historyID
+	if historyID == "" {
+		history, err := getOrCreateStockHistoryTx(ctx, tx, round.accountID, round.stockCode, round.stockName)
+		if err != nil {
+			return "", err
+		}
+		historyID = history.ID
 	}
-	var count int
-	if err := tx.QueryRowContext(ctx,
-		"SELECT COUNT(*) FROM stock_trade_round WHERE history_id = ?", history.ID).Scan(&count); err != nil {
-		return "", fmt.Errorf("读取轮次失败：%w", err)
+	roundNo := round.roundNo
+	if roundNo == 0 {
+		var count int
+		if err := tx.QueryRowContext(ctx,
+			"SELECT COUNT(*) FROM stock_trade_round WHERE history_id = ?", historyID).Scan(&count); err != nil {
+			return "", fmt.Errorf("读取轮次失败：%w", err)
+		}
+		roundNo = count + 1
 	}
-	var openedAt int64
-	if err := tx.QueryRowContext(ctx,
-		"SELECT COALESCE(MIN(trade_time), 0) FROM stock_trade WHERE account_id = ? AND stock_code = ? "+
-			"AND (round_id = '' OR round_id IS NULL)", accountID, stockCode).Scan(&openedAt); err != nil {
-		return "", fmt.Errorf("读取成交失败：%w", err)
-	}
+	openedAt := round.openedAt
 	if openedAt == 0 {
-		openedAt = closedAt
+		if err := tx.QueryRowContext(ctx,
+			"SELECT COALESCE(MIN(trade_time), 0) FROM stock_trade WHERE account_id = ? AND stock_code = ? "+
+				"AND (round_id = '' OR round_id IS NULL)", round.accountID, round.stockCode).Scan(&openedAt); err != nil {
+			return "", fmt.Errorf("读取成交失败：%w", err)
+		}
+		if openedAt == 0 {
+			openedAt = round.closedAt
+		}
 	}
+	tag := round.tag
 	if tag == "" {
 		tag = domain.DefaultStockTradeTag
 	}
-	roundID := newID()
-	if _, err := tx.ExecContext(ctx,
-		"INSERT INTO stock_trade_round (id, account_id, stock_code, history_id, round_no, "+
-			"opened_at, closed_at, tag, review, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		roundID, accountID, stockCode, history.ID, count+1, openedAt, closedAt,
-		tag, strings.TrimSpace(review), nowUnix()); err != nil {
-		return "", fmt.Errorf("创建轮次失败：%w", err)
+	roundID := round.roundID
+	if roundID != "" {
+		if _, err := tx.ExecContext(ctx,
+			"UPDATE stock_trade_round SET history_id = ?, opened_at = ?, closed_at = ? WHERE id = ?",
+			historyID, openedAt, round.closedAt, roundID); err != nil {
+			return "", fmt.Errorf("更新轮次失败：%w", err)
+		}
+	} else {
+		roundID = newID()
+		if _, err := tx.ExecContext(ctx,
+			"INSERT INTO stock_trade_round (id, account_id, stock_code, history_id, round_no, "+
+				"opened_at, closed_at, tag, review, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			roundID, round.accountID, round.stockCode, historyID, roundNo, openedAt, round.closedAt,
+			tag, strings.TrimSpace(round.review), nowUnix()); err != nil {
+			return "", fmt.Errorf("创建轮次失败：%w", err)
+		}
 	}
-	if _, err := tx.ExecContext(ctx,
+	if len(round.tradeIDs) > 0 {
+		for _, id := range round.tradeIDs {
+			if _, err := tx.ExecContext(ctx,
+				"UPDATE stock_trade SET round_id = ? WHERE id = ?", roundID, id); err != nil {
+				return "", fmt.Errorf("归档成交失败：%w", err)
+			}
+		}
+	} else if _, err := tx.ExecContext(ctx,
 		"UPDATE stock_trade SET round_id = ? WHERE account_id = ? AND stock_code = ? "+
-			"AND (round_id = '' OR round_id IS NULL)", roundID, accountID, stockCode); err != nil {
+			"AND (round_id = '' OR round_id IS NULL)", roundID, round.accountID, round.stockCode); err != nil {
 		return "", fmt.Errorf("归档成交失败：%w", err)
 	}
-	if _, err := tx.ExecContext(ctx,
-		"UPDATE stock_day_review SET round_id = ? WHERE account_id = ? AND stock_code = ? AND round_id = ''",
-		roundID, accountID, stockCode); err != nil {
-		return "", fmt.Errorf("归档每日复盘失败：%w", err)
+	if round.adoptReviews {
+		if _, err := tx.ExecContext(ctx,
+			"UPDATE stock_day_review SET round_id = ? WHERE account_id = ? AND stock_code = ? AND round_id = ''",
+			roundID, round.accountID, round.stockCode); err != nil {
+			return "", fmt.Errorf("归档每日复盘失败：%w", err)
+		}
 	}
-	if _, err := tx.ExecContext(ctx,
-		"UPDATE stock_ledger SET round_id = ?, updated_at = ? WHERE account_id = ? AND stock_code = ? AND round_id IS NULL",
-		roundID, nowUnix(), accountID, stockCode); err != nil {
-		return "", fmt.Errorf("归档交易台账失败：%w", err)
+	if round.adoptLedgers {
+		if _, err := tx.ExecContext(ctx,
+			"UPDATE stock_ledger SET round_id = ?, updated_at = ? WHERE account_id = ? AND stock_code = ? AND round_id IS NULL",
+			roundID, nowUnix(), round.accountID, round.stockCode); err != nil {
+			return "", fmt.Errorf("归档交易台账失败：%w", err)
+		}
 	}
 	return roundID, nil
 }

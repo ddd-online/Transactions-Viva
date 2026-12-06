@@ -240,3 +240,83 @@ func TestSettleStockTradeIsTheOneCostRule(t *testing.T) {
 		t.Fatalf("a closed round kept its drafts: %+v", position)
 	}
 }
+
+// TestArchivingARoundAdoptsItsDrafts is the one-round rule: the order path
+// closes a round through the archivist, which moves the open round's day review
+// and ledger onto it, and a rebuild that removes the round takes them with it.
+func TestArchivingARoundAdoptsItsDrafts(t *testing.T) {
+	workspace := testWorkspace(t)
+	ctx := context.Background()
+	account := stockTestAccount(t, workspace)
+	seedStockCash(t, workspace, account.ID, 100_000)
+	order := func(kind string, lots int) []domain.StockTrade {
+		t.Helper()
+		request := repository.StockOrderRequest{
+			AccountID: account.ID, StockCode: "000001", StockName: "平安银行",
+			TradeType: kind, TradeTime: 1_796_529_600,
+		}
+		if lots > 0 {
+			request.Fills = []repository.StockFill{{PriceMilli: 5_000, Lots: lots}}
+		}
+		trades, err := workspace.CreateStockOrder(ctx, request)
+		if err != nil {
+			t.Fatalf("%s: %v", kind, err)
+		}
+		return trades
+	}
+	order(domain.TradeOpen, 1)
+	if _, err := workspace.SaveStockLedger(ctx, domain.StockLedgerEntry{
+		AccountID: account.ID, StockCode: "000001", WhyBuy: "突破",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workspace.UpdateStockDayReview(ctx, account.ID, "000001", domain.Today(), "放量"); err != nil {
+		t.Fatal(err)
+	}
+	closing := order(domain.TradeClose, 1)
+
+	rounds, err := workspace.StockRounds(ctx, account.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rounds) != 1 {
+		t.Fatalf("rounds = %+v", rounds)
+	}
+	entries, err := workspace.StockLedgerEntries(ctx, account.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].RoundID != rounds[0].ID {
+		t.Fatalf("the ledger did not follow its round: %+v", entries)
+	}
+	reviews, err := workspace.StockDayReviews(ctx, account.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reviews) != 1 || reviews[0].RoundID != rounds[0].ID {
+		t.Fatalf("the day review did not follow its round: %+v", reviews)
+	}
+
+	// Deleting the close fill reopens the cycle: the rebuilt account has no
+	// round, and neither the review nor the ledger may point at a gone round.
+	if len(closing) == 0 {
+		t.Fatal("the close order wrote no trade")
+	}
+	if err := workspace.DeleteStockOrder(ctx, account.ID, closing[0].OrderID); err != nil {
+		t.Fatal(err)
+	}
+	if rounds, err = workspace.StockRounds(ctx, account.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(rounds) != 0 {
+		t.Fatalf("rounds after the rebuild = %+v", rounds)
+	}
+	if entries, err = workspace.StockLedgerEntries(ctx, account.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if entry.RoundID != "" {
+			t.Fatalf("a ledger survived its deleted round: %+v", entry)
+		}
+	}
+}
