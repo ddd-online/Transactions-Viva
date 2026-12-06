@@ -86,12 +86,10 @@ func (m *Model) listMarks(typed string) bool {
 	default:
 		return false
 	}
-	m.draft.step()
-	m.draft.document.setBlockText(block, "")
-	m.draft.document.setKind(block, kind, 0)
-	m.bodyLayout = bodyLayout{}
-	m.selectedImage = -1
-	m.edited()
+	m.metaEdit(func() {
+		m.draft.document.setBlockText(block, "")
+		m.draft.document.setKind(block, kind, 0)
+	})
 	return true
 }
 
@@ -133,15 +131,13 @@ func (m *Model) listExit(block int) bool {
 		return false
 	}
 	depth := domain.NoteListDepth(m.draft.document.blocks[block].Depth)
-	m.draft.step()
-	if depth > domain.NoteListMinDepth {
-		m.draft.document.setBlockDepth(block, depth-1)
-	} else {
-		m.draft.document.setKind(block, domain.NoteBlockText, 0)
-	}
-	m.bodyLayout = bodyLayout{}
-	m.selectedImage = -1
-	m.edited()
+	m.metaEdit(func() {
+		if depth > domain.NoteListMinDepth {
+			m.draft.document.setBlockDepth(block, depth-1)
+		} else {
+			m.draft.document.setKind(block, domain.NoteBlockText, 0)
+		}
+	})
 	return true
 }
 
@@ -160,10 +156,9 @@ func (m *Model) listIndent(block int, outdent bool) {
 	if next == depth {
 		return
 	}
-	m.draft.step()
-	m.draft.document.setBlockDepth(block, next)
-	m.bodyLayout = bodyLayout{}
-	m.edited()
+	m.metaEdit(func() {
+		m.draft.document.setBlockDepth(block, next)
+	})
 }
 
 // paintListMarkers paints the bullet or number of each item on the first row of

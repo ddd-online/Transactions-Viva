@@ -751,7 +751,7 @@ func (m *Model) bodyEvent(event window.TextEvent) (window.TextState, error) {
 	if m.draft.document.editor.CompositionActive() {
 		// The input method owns the text until it commits.
 		m.draft.document.applyText(event)
-		m.afterEdit()
+		m.settle()
 		return m.state(), nil
 	}
 	// A picture and a rule hold no words: a keystroke aimed at one goes to the
@@ -775,10 +775,9 @@ func (m *Model) bodyEvent(event window.TextEvent) (window.TextState, error) {
 			m.openSlash()
 			return m.state(), nil
 		}
-		m.draft.edit()
-		m.draft.document.applyText(event)
-		m.moveCaretToText()
-		m.afterEdit()
+		m.typeEdit(func() {
+			m.draft.document.applyText(event)
+		})
 		return m.state(), nil
 	case window.TextSetSelection:
 		m.draft.document.applyText(event)
@@ -787,8 +786,9 @@ func (m *Model) bodyEvent(event window.TextEvent) (window.TextState, error) {
 		// Composition edits change the text without going through afterEdit. The
 		// body layout still describes the old lines, and an input method can
 		// shrink a preedit after a longer one; drop it before the next paint.
-		m.draft.document.applyText(event)
-		m.bodyLayout = bodyLayout{}
+		m.previewEdit(func() {
+			m.draft.document.applyText(event)
+		})
 		return m.state(), nil
 	case window.TextCommandEvent:
 		switch event.Command {
@@ -812,10 +812,9 @@ func (m *Model) bodyEvent(event window.TextEvent) (window.TextState, error) {
 				m.commitCodeFence(block, language)
 				return m.state(), nil
 			}
-			m.draft.step()
-			m.draft.document.applyText(event)
-			m.moveCaretToText()
-			m.afterEdit()
+			m.edit(func() {
+				m.draft.document.applyText(event)
+			})
 			return m.state(), nil
 		case window.TextInsertTab:
 			if block, _, ok := m.listBlockAtCaret(); ok {
@@ -826,10 +825,9 @@ func (m *Model) bodyEvent(event window.TextEvent) (window.TextState, error) {
 				m.codeTab(false)
 				return m.state(), nil
 			}
-			m.draft.step()
-			m.draft.document.applyText(event)
-			m.moveCaretToText()
-			m.afterEdit()
+			m.edit(func() {
+				m.draft.document.applyText(event)
+			})
 			return m.state(), nil
 		case window.TextDeleteBackward:
 			if m.listBackspace() {
@@ -841,9 +839,9 @@ func (m *Model) bodyEvent(event window.TextEvent) (window.TextState, error) {
 			if selection.Start == selection.End && block >= 0 && block < len(m.draft.document.blocks) &&
 				m.draft.document.blocks[block].Kind == domain.NoteBlockCode && inBlock == 0 {
 				if strings.TrimSpace(m.draft.document.blockText(block)) == "" {
-					m.draft.step()
-					m.draft.document.deleteBlock(block)
-					m.afterEdit()
+					m.edit(func() {
+						m.draft.document.deleteBlock(block)
+					})
 				}
 				return m.state(), nil
 			}
@@ -862,10 +860,9 @@ func (m *Model) bodyEvent(event window.TextEvent) (window.TextState, error) {
 				}
 				return m.state(), nil
 			}
-			m.draft.step()
-			m.draft.document.applyText(event)
-			m.moveCaretToText()
-			m.afterEdit()
+			m.edit(func() {
+				m.draft.document.applyText(event)
+			})
 			return m.state(), nil
 		case window.TextDeleteForward:
 			selection := m.draft.document.editor.Selection()
@@ -881,10 +878,9 @@ func (m *Model) bodyEvent(event window.TextEvent) (window.TextState, error) {
 					return m.state(), nil
 				}
 			}
-			m.draft.step()
-			m.draft.document.applyText(event)
-			m.moveCaretToText()
-			m.afterEdit()
+			m.edit(func() {
+				m.draft.document.applyText(event)
+			})
 			return m.state(), nil
 		default:
 			m.draft.document.applyText(event)
@@ -925,19 +921,9 @@ func (m *Model) pasteText(event window.TextEvent) {
 	if _, _, ok := m.codeBlockAtCaret(); ok {
 		event.Text = strings.ReplaceAll(event.Text, "\t", "    ")
 	}
-	m.draft.step()
-	m.draft.document.applyText(event)
-	m.moveCaretToText()
-	m.afterEdit()
-}
-
-// afterEdit records the change and moves the caret off a picture.
-func (m *Model) afterEdit() {
-	m.moveCaretToText()
-	m.draft.document.sync()
-	m.bodyLayout = bodyLayout{}
-	m.selectedImage = -1
-	m.edited()
+	m.edit(func() {
+		m.draft.document.applyText(event)
+	})
 }
 
 // moveCaretToText puts the caret in the nearest block that takes text: a picture
@@ -1248,9 +1234,9 @@ func (m *Model) caretAfterDivider(block int) {
 
 // appendBlockAtEnd adds or focuses the empty block under the last block.
 func (m *Model) appendBlockAtEnd() {
-	m.draft.step()
-	m.draft.document.appendBlockAtEnd()
-	m.afterEdit()
+	m.edit(func() {
+		m.draft.document.appendBlockAtEnd()
+	})
 }
 
 // bodyKeyEvent handles the keys the platform leaves to the application: the

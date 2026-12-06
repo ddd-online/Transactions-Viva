@@ -391,11 +391,10 @@ func (m *Model) setCodeLanguage(block int, language string) {
 		m.codeMenu.open = false
 		return
 	}
-	m.draft.step()
-	m.draft.document.setBlockLanguage(block, language)
-	m.codeMenu.open = false
-	m.bodyLayout = bodyLayout{}
-	m.edited()
+	m.metaEdit(func() {
+		m.draft.document.setBlockLanguage(block, language)
+		m.codeMenu.open = false
+	})
 }
 
 // formatCodeBlock formats one Go or JSON block. The text is replaced only when
@@ -413,10 +412,9 @@ func (m *Model) formatCodeBlock(block int) {
 		m.toaster.Show(err.Error(), "", ui.ToastError)
 		return
 	}
-	m.draft.step()
-	m.draft.document.setBlockText(block, formatted)
-	m.bodyLayout = bodyLayout{}
-	m.edited()
+	m.metaEdit(func() {
+		m.draft.document.setBlockText(block, formatted)
+	})
 }
 
 // copyCodeBlock puts the block's source, without its head, on the clipboard.
@@ -436,15 +434,14 @@ func (m *Model) insertCodeBlock() {
 	if m.selected == "" {
 		return
 	}
-	m.draft.step()
-	block := m.draft.document.insertCode(domain.NoteLanguagePlain)
+	block := -1
+	m.metaEdit(func() {
+		block = m.draft.document.insertCode(domain.NoteLanguagePlain)
+		m.focusBody = true
+	})
 	if block < 0 {
 		return
 	}
-	m.bodyLayout = bodyLayout{}
-	m.selectedImage = -1
-	m.focusBody = true
-	m.edited()
 }
 
 // codeBlockMenu is the grip menu for a code block: language, format and copy,
@@ -520,18 +517,16 @@ func codeFenceMark(line string) (string, bool) {
 // commitCodeFence turns a fence into a code block. The fence marks leave the
 // text and the caret starts inside the new block.
 func (m *Model) commitCodeFence(block int, language string) {
-	m.draft.step()
-	m.draft.document.setBlockText(block, "")
-	m.draft.document.setKind(block, domain.NoteBlockCode, 0)
-	m.draft.document.setBlockLanguage(block, language)
-	if block+1 >= len(m.draft.document.blocks) {
-		m.draft.document.appendText()
-	}
-	m.draft.document.moveTo(m.draft.document.blockStart(block), false)
-	m.bodyLayout = bodyLayout{}
-	m.selectedImage = -1
-	m.focusBody = true
-	m.edited()
+	m.metaEdit(func() {
+		m.draft.document.setBlockText(block, "")
+		m.draft.document.setKind(block, domain.NoteBlockCode, 0)
+		m.draft.document.setBlockLanguage(block, language)
+		if block+1 >= len(m.draft.document.blocks) {
+			m.draft.document.appendText()
+		}
+		m.draft.document.moveTo(m.draft.document.blockStart(block), false)
+		m.focusBody = true
+	})
 }
 
 // codeTextStyle is the monospace style every code measurement uses.

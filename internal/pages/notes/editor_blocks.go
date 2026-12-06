@@ -438,10 +438,9 @@ func (m *Model) applyBlockCommand(block int, item bodyCommand) {
 	if current.Kind == item.kind && current.Level == item.level {
 		return
 	}
-	m.draft.step()
-	m.draft.document.setKind(block, item.kind, item.level)
-	m.bodyLayout = bodyLayout{}
-	m.edited()
+	m.metaEdit(func() {
+		m.draft.document.setKind(block, item.kind, item.level)
+	})
 }
 
 // deleteBlock removes one block and its line.
@@ -449,12 +448,10 @@ func (m *Model) deleteBlock(block int) {
 	if block < 0 || block >= len(m.draft.document.blocks) {
 		return
 	}
-	m.draft.step()
-	m.draft.document.deleteBlock(block)
-	m.bodyLayout = bodyLayout{}
-	m.selectedImage = -1
-	m.focusBody = true
-	m.edited()
+	m.metaEdit(func() {
+		m.draft.document.deleteBlock(block)
+		m.focusBody = true
+	})
 }
 
 // blockDrops declares the drop target of every visible block and paints the

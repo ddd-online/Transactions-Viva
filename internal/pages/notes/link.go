@@ -226,12 +226,11 @@ func (m *Model) applyLinkEditor() {
 	if target == current.Target && anchor == one.Text[current.Start:current.End] {
 		return
 	}
-	m.draft.step()
-	m.draft.document.setLinkTarget(editor.block, editor.link, target)
-	m.draft.document.setLinkAnchor(editor.block, editor.link, anchor)
-	m.bodyLayout = bodyLayout{}
-	m.focusBody = true
-	m.edited()
+	m.metaEdit(func() {
+		m.draft.document.setLinkTarget(editor.block, editor.link, target)
+		m.draft.document.setLinkAnchor(editor.block, editor.link, anchor)
+		m.focusBody = true
+	})
 }
 
 // afterLinkChange closes the menu after an action already changed the document:
