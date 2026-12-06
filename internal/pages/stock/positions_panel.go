@@ -55,6 +55,9 @@ type positionsPanel struct {
 	accounts   *accountStore
 	feed       *quoteFeed
 	repo       positionsRepository
+	// book is the account picture this screen reads: the section's one cached
+	// load, or — driven alone — its own repository through loadStockBook.
+	book func() (*stockBook, error)
 	// onChange is set by stock.Model to refresh the section after a write or an
 	// account switch. toaster is the section's toast stack.
 	onChange func()
@@ -203,6 +206,20 @@ func (p *positionsPanel) newNameEffect() *ui.EffectState[positionsNameResult, po
 // account. stock.Model calls it from SetRepository when the panel is wired.
 func (p *positionsPanel) setRepository(repo positionsRepository) {
 	p.repo = repo
+	if repo == nil {
+		p.book = nil
+	} else {
+		p.book = func() (*stockBook, error) {
+			return loadStockBook(context.Background(), p.active(), stockBookSource{
+				positions:  repo.StockPositions,
+				trades:     repo.StockTrades,
+				dayReviews: repo.StockDayReviews,
+				tags:       repo.StockTradeTags,
+				fee:        repo.StockFeeSetting,
+				templates:  repo.StockReviewTemplates,
+			})
+		}
+	}
 	p.Reload()
 }
 
@@ -233,63 +250,18 @@ func (p *positionsPanel) Reload() {
 		return
 	}
 
-	ctx := context.Background()
-	p.positions = nil
-	p.tradesByCode = map[string][]domain.StockTrade{}
-	p.dayReviews = nil
-	p.tags = nil
-	p.fee = domain.StockFeeSetting{}
-	p.templates = domain.StockReviewSetting{}
-	p.ledger, p.ledgerError = nil, ""
-	positions, err := p.repo.StockPositions(ctx, p.active())
+	book, err := p.book()
 	if err != nil {
-		p.errorMessage = "读取持仓失败：" + positionsErrorText(err)
+		p.errorMessage = positionsErrorText(err)
 		return
 	}
-	trades, err := p.repo.StockTrades(ctx, p.active())
-	if err != nil {
-		p.errorMessage = "读取成交失败：" + positionsErrorText(err)
-		return
-	}
-	dayReviews, err := p.repo.StockDayReviews(ctx, p.active())
-	if err != nil {
-		p.errorMessage = "读取每日复盘失败：" + positionsErrorText(err)
-		return
-	}
-	tags, err := p.repo.StockTradeTags(ctx, p.active())
-	if err != nil {
-		p.errorMessage = "读取交易标签失败：" + positionsErrorText(err)
-		return
-	}
-	fee, err := p.repo.StockFeeSetting(ctx, p.active())
-	if err != nil {
-		p.errorMessage = "读取费用设置失败：" + positionsErrorText(err)
-		return
-	}
-	templates, err := p.repo.StockReviewTemplates(ctx, p.active())
-	if err != nil {
-		p.errorMessage = "读取复盘模板失败：" + positionsErrorText(err)
-		return
-	}
-
-	byCode := make(map[string][]domain.StockTrade)
-	for _, trade := range trades {
-		byCode[trade.StockCode] = append(byCode[trade.StockCode], trade)
-	}
-	held := make([]domain.StockPosition, 0, len(positions))
-	for _, position := range positions {
-		if position.Quantity > 0 || domain.HasOpenRound(byCode[position.StockCode]) {
-			held = append(held, position)
-		}
-	}
-
-	p.positions, p.tradesByCode = held, byCode
-	p.dayReviews, p.tags = dayReviews, tags
-	p.fee, p.templates = fee, templates
-	if !positionsHasCode(held, p.selectedCode) {
+	p.positions, p.tradesByCode = book.held, book.tradesByCode
+	p.dayReviews, p.tags = book.dayReviews, book.tags
+	p.fee, p.templates = book.fee, book.templates
+	if !positionsHasCode(p.positions, p.selectedCode) {
 		p.selectedCode = ""
-		if len(held) > 0 {
-			p.selectedCode = held[0].StockCode
+		if len(p.positions) > 0 {
+			p.selectedCode = p.positions[0].StockCode
 		}
 	}
 	p.loadLedger()

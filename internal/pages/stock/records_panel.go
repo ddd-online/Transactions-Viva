@@ -65,6 +65,9 @@ type recordsRepository interface {
 type recordsPanel struct {
 	accounts *accountStore
 	repo     recordsRepository
+	// book is the account picture this screen reads: the section's one cached
+	// load, or — driven alone — its own repository through loadStockBook.
+	book     func() (*stockBook, error)
 	feed     *quoteFeed
 	onChange func()
 	toaster  *ui.Toaster
@@ -159,8 +162,19 @@ func newRecordsPanel(accounts *accountStore, feed *quoteFeed) *recordsPanel {
 func (p *recordsPanel) setRepository(repo recordsRepository) {
 	p.repo = repo
 	if repo == nil {
+		p.book = nil
 		p.clear()
 		return
+	}
+	p.book = func() (*stockBook, error) {
+		return loadStockBook(context.Background(), p.active(), stockBookSource{
+			trades:     repo.StockTrades,
+			rounds:     repo.StockRounds,
+			histories:  repo.StockHistories,
+			dayReviews: repo.StockDayReviews,
+			tags:       repo.StockTradeTags,
+			templates:  repo.StockReviewTemplates,
+		})
 	}
 	p.Reload()
 }
@@ -195,42 +209,23 @@ func (p *recordsPanel) Reload() {
 		return
 	}
 	ctx := context.Background()
-	histories, err := p.repo.StockHistories(ctx, active)
+	book, err := p.book()
 	if err != nil {
-		p.fail("读取交易历史失败：" + err.Error())
+		p.fail(err.Error())
 		return
 	}
-	trades, err := p.repo.StockTrades(ctx, active)
-	if err != nil {
-		p.fail("读取成交失败：" + err.Error())
-		return
-	}
-	rounds, err := p.repo.StockRounds(ctx, active)
-	if err != nil {
-		p.fail("读取轮次失败：" + err.Error())
-		return
-	}
-	days, err := p.repo.StockDayReviews(ctx, active)
-	if err != nil {
-		p.fail("读取每日复盘失败：" + err.Error())
-		return
-	}
+	// The rounds' ledgers are one read of their own: they are not part of the
+	// account picture the other screens use.
 	ledgers, err := p.repo.StockLedgerEntries(ctx, active)
 	if err != nil {
 		p.fail("读取交易台账失败：" + err.Error())
 		return
 	}
-	p.histories, p.details, p.summary = assembleRecordHistory(histories, trades, rounds, days, ledgers)
+	p.histories, p.details, p.summary = assembleRecordHistory(book.histories, book.trades, book.rounds, book.dayReviews, ledgers)
 	p.historyRev++
 	p.rebuildHistoryView(p.historyFind.Text())
-	if tags, err := p.repo.StockTradeTags(ctx, active); err == nil {
-		p.tags = tags
-	} else {
-		p.errorMessage = "读取交易标签失败：" + err.Error()
-	}
-	if review, err := p.repo.StockReviewTemplates(ctx, active); err == nil {
-		p.reviewTemplate = review.Template
-	}
+	p.tags = book.tags
+	p.reviewTemplate = book.templates.Template
 	p.applyFocus()
 	p.ensureSelection()
 }

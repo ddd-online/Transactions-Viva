@@ -46,7 +46,10 @@ type accountPanel struct {
 	accounts   *accountStore
 	feed       *quoteFeed
 	repo       accountRepository
-	onChange   func()
+	// book is the account picture this screen reads: the section's one cached
+	// load, or — driven alone — its own repository through loadStockBook.
+	book     func() (*stockBook, error)
+	onChange func()
 
 	summary   domain.StockAccountSummary
 	positions []domain.StockPosition
@@ -71,6 +74,16 @@ func newAccountPanel(accounts *accountStore, feed *quoteFeed) *accountPanel {
 
 func (p *accountPanel) setRepository(repo accountRepository) {
 	p.repo = repo
+	if repo == nil {
+		p.book = nil
+	} else {
+		p.book = func() (*stockBook, error) {
+			return loadStockBook(context.Background(), p.active(), stockBookSource{
+				positions: repo.StockPositions,
+				trades:    repo.StockTrades,
+			})
+		}
+	}
 	p.Reload()
 }
 
@@ -99,14 +112,9 @@ func (p *accountPanel) Reload() {
 		p.errorMessage = "读取股票账户失败：" + err.Error()
 		return
 	}
-	positions, err := p.repo.StockPositions(ctx, p.active())
+	book, err := p.book()
 	if err != nil {
-		p.errorMessage = "读取持仓失败：" + err.Error()
-		return
-	}
-	trades, err := p.repo.StockTrades(ctx, p.active())
-	if err != nil {
-		p.errorMessage = "读取成交失败：" + err.Error()
+		p.errorMessage = err.Error()
 		return
 	}
 	fund, err := p.repo.StockFundRecords(ctx, p.active(), p.page, p.pageSize)
@@ -114,7 +122,7 @@ func (p *accountPanel) Reload() {
 		p.errorMessage = "读取资金记录失败：" + err.Error()
 		return
 	}
-	p.summary, p.positions, p.trades, p.fund = summary, positions, trades, fund
+	p.summary, p.positions, p.trades, p.fund = summary, book.positions, book.trades, fund
 }
 
 func (p *accountPanel) CloseOverlays() { p.amountOpen = false }

@@ -92,6 +92,13 @@ type Model struct {
 	accounts *accountStore
 	feed     *quoteFeed
 
+	// book is the account picture one change loads: the screens reload through
+	// one cached read, so a change is one set of statements and one error.
+	book       *stockBook
+	bookErr    error
+	bookLoaded bool
+	bookSource stockBookSource
+
 	accountScreen *accountScreen
 	accountPanel  *accountPanel
 	positions     *positionsPanel
@@ -155,6 +162,8 @@ func (m *Model) SetRepository(sources Sources) error {
 	m.repo = sources.Section
 	if sources.Section == nil {
 		m.accounts.reset(nil)
+		m.bookSource = stockBookSource{}
+		m.bookLoaded, m.book, m.bookErr = false, nil, nil
 		m.accountPanel.setRepository(nil)
 		m.positions.setRepository(nil)
 		m.records.setRepository(nil)
@@ -172,8 +181,60 @@ func (m *Model) SetRepository(sources Sources) error {
 	m.watch.setRepository(sources.Watch)
 	m.lessons.setRepository(sources.Lessons)
 	m.statistics.setRepository(sources.Statistics)
+	m.bookSource = stockBookSourceOf(sources)
+	m.shareBook()
 	m.dataChanged()
 	return nil
+}
+
+// shareBook points the screens that read the account picture at one cached
+// load. Driving a screen alone in a test skips this: it loads from its own
+// repository instead.
+func (m *Model) shareBook() {
+	load := m.bookLoader()
+	m.accountPanel.book = load
+	m.positions.book = load
+	m.records.book = load
+}
+
+// stockBookSourceOf is the account picture's reads over the workspace the shell
+// bound. The 记录 seam carries most of the tables; the 持仓 and 账户 seams fill
+// in the rest when a caller passed only some of them.
+func stockBookSourceOf(sources Sources) stockBookSource {
+	var source stockBookSource
+	if sources.AccountScreen != nil {
+		source.positions = sources.AccountScreen.StockPositions
+		source.trades = sources.AccountScreen.StockTrades
+	}
+	if sources.Positions != nil {
+		source.positions = sources.Positions.StockPositions
+		source.trades = sources.Positions.StockTrades
+		source.dayReviews = sources.Positions.StockDayReviews
+		source.tags = sources.Positions.StockTradeTags
+		source.fee = sources.Positions.StockFeeSetting
+		source.templates = sources.Positions.StockReviewTemplates
+	}
+	if sources.Records != nil {
+		source.trades = sources.Records.StockTrades
+		source.rounds = sources.Records.StockRounds
+		source.histories = sources.Records.StockHistories
+		source.dayReviews = sources.Records.StockDayReviews
+		source.tags = sources.Records.StockTradeTags
+		source.templates = sources.Records.StockReviewTemplates
+	}
+	return source
+}
+
+// bookLoader is the one account read: the first screen to reload after a change
+// loads the book, the rest reuse it until the section invalidates it.
+func (m *Model) bookLoader() func() (*stockBook, error) {
+	return func() (*stockBook, error) {
+		if !m.bookLoaded {
+			m.book, m.bookErr = loadStockBook(context.Background(), m.accounts.activeID(), m.bookSource)
+			m.bookLoaded = true
+		}
+		return m.book, m.bookErr
+	}
 }
 
 // SetLadderExporter wires the shell's export writer; the page hands it the
@@ -284,6 +345,7 @@ func (m *Model) DeleteAccount(id string) error {
 // different tab can see.
 func (m *Model) dataChanged() {
 	m.feed.invalidate()
+	m.bookLoaded, m.book, m.bookErr = false, nil, nil
 	m.accountPanel.Reload()
 	m.positions.Reload()
 	m.records.Reload()
