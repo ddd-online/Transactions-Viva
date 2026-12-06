@@ -57,7 +57,7 @@ func (w *Workspace) StockTrades(ctx context.Context, accountID string) ([]domain
 	}
 	rows, err := db.QueryContext(ctx,
 		"SELECT "+stockTradeColumns+" FROM stock_trade WHERE account_id = ? "+
-			"ORDER BY trade_time ASC, created_at ASC, id ASC", accountID)
+			"ORDER BY "+stockTradeOrderSQL, accountID)
 	if err != nil {
 		return nil, fmt.Errorf("读取成交失败：%w", err)
 	}
@@ -212,26 +212,40 @@ func (w *Workspace) updateStockPositionField(ctx context.Context, accountID, sto
 	return nil
 }
 
-func stockHasOpenRoundDB(ctx context.Context, db *sql.DB, accountID, stockCode string) (bool, error) {
+// loadStockTradesForCodeDB reads one stock's trades in the canonical order and
+// hands them back sorted by domain.TradeBefore, so a caller never has to know
+// what order the round rules expect.
+func loadStockTradesForCodeDB(ctx context.Context, db *sql.DB, accountID, stockCode string) ([]domain.StockTrade, error) {
 	rows, err := db.QueryContext(ctx,
-		"SELECT trade_type FROM stock_trade WHERE account_id = ? AND stock_code = ? "+
-			"ORDER BY trade_time ASC, created_at ASC, id ASC", accountID, stockCode)
+		"SELECT "+stockTradeColumns+" FROM stock_trade WHERE account_id = ? AND stock_code = ? "+
+			"ORDER BY "+stockTradeOrderSQL, accountID, stockCode)
 	if err != nil {
-		return false, fmt.Errorf("读取成交失败：%w", err)
+		return nil, fmt.Errorf("读取成交失败：%w", err)
 	}
 	defer rows.Close()
 	var trades []domain.StockTrade
 	for rows.Next() {
-		var tradeType string
-		if err := rows.Scan(&tradeType); err != nil {
-			return false, err
+		trade, err := scanStockTrade(rows)
+		if err != nil {
+			return nil, err
 		}
-		trades = append(trades, domain.StockTrade{TradeType: tradeType})
+		trades = append(trades, trade)
 	}
 	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	domain.SortTrades(trades)
+	return trades, nil
+}
+
+// stockHasOpenRoundDB says the stock's current round is still open. One read
+// answers it; the rule itself lives in domain.HasOpenRound.
+func stockHasOpenRoundDB(ctx context.Context, db *sql.DB, accountID, stockCode string) (bool, error) {
+	trades, err := loadStockTradesForCodeDB(ctx, db, accountID, stockCode)
+	if err != nil {
 		return false, err
 	}
-	return len(domain.CurrentRoundTrades(trades)) > 0, nil
+	return domain.HasOpenRound(trades), nil
 }
 
 // UpdateStockDayReview writes or clears one current-round day review.
@@ -287,20 +301,9 @@ func (w *Workspace) UpdateStockDayReview(ctx context.Context, accountID, stockCo
 }
 
 func currentRoundOpenedDate(ctx context.Context, db *sql.DB, accountID, stockCode string) (string, error) {
-	rows, err := db.QueryContext(ctx,
-		"SELECT trade_type, trade_time FROM stock_trade WHERE account_id = ? AND stock_code = ? "+
-			"ORDER BY trade_time ASC, created_at ASC, id ASC", accountID, stockCode)
+	trades, err := loadStockTradesForCodeDB(ctx, db, accountID, stockCode)
 	if err != nil {
-		return "", fmt.Errorf("读取成交失败：%w", err)
-	}
-	defer rows.Close()
-	var trades []domain.StockTrade
-	for rows.Next() {
-		var trade domain.StockTrade
-		if err := rows.Scan(&trade.TradeType, &trade.TradeTime); err != nil {
-			return "", err
-		}
-		trades = append(trades, trade)
+		return "", err
 	}
 	current := domain.CurrentRoundTrades(trades)
 	if len(current) == 0 {

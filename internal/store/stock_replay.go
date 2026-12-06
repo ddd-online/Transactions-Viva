@@ -280,7 +280,7 @@ func rebuildStockTrades(ctx context.Context, tx *sql.Tx, accountID string) error
 	if err != nil {
 		return err
 	}
-	sortStockTradesForReplay(trades)
+	domain.SortTrades(trades)
 
 	existingRounds, err := loadStockRoundsTx(ctx, tx, accountID)
 	if err != nil {

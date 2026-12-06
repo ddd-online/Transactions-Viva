@@ -169,3 +169,50 @@ func TestLedgerNumbersOfWithoutASaleHasNoSellNumbers(t *testing.T) {
 		t.Fatalf("sell numbers appeared before a sale: %+v", numbers)
 	}
 }
+
+func TestTradeOrderIsTheOneOrderRoundsRead(t *testing.T) {
+	// 同一刻录入的三笔：id 与类型次序都比时间晚，排序后买入仍在前、清仓仍在后。
+	trades := []StockTrade{
+		{ID: "c", TradeType: TradeClose, TradeTime: 100, CreatedAt: 3},
+		{ID: "b", TradeType: TradeReduce, TradeTime: 100, CreatedAt: 2},
+		{ID: "a", TradeType: TradeAdd, TradeTime: 100, CreatedAt: 1},
+	}
+	SortTrades(trades)
+	if got := trades[0].ID + trades[1].ID + trades[2].ID; got != "abc" {
+		t.Fatalf("order = %s", got)
+	}
+
+	// 乱序输入：排序后当前轮与「是否还在轮内」都只看最后一段。
+	trades = []StockTrade{
+		{ID: "4", TradeType: TradeOpen, TradeTime: 40},
+		{ID: "1", TradeType: TradeOpen, TradeTime: 10},
+		{ID: "3", TradeType: TradeClose, TradeTime: 30},
+		{ID: "2", TradeType: TradeReduce, TradeTime: 20},
+	}
+	SortTrades(trades)
+	current := CurrentRoundTrades(trades)
+	if len(current) != 1 || current[0].ID != "4" {
+		t.Fatalf("current = %+v", current)
+	}
+	if !HasOpenRound(trades) {
+		t.Fatal("trades after a close keep the round open")
+	}
+	if HasOpenRound(nil) {
+		t.Fatal("no trades means no open round")
+	}
+
+	// 减仓到 0 手不结束轮次；清仓才结束。
+	trades = []StockTrade{
+		{ID: "1", TradeType: TradeOpen, TradeTime: 10},
+		{ID: "2", TradeType: TradeReduce, TradeTime: 20},
+	}
+	SortTrades(trades)
+	if !HasOpenRound(trades) {
+		t.Fatal("a round sold down to zero shares is still open")
+	}
+	trades = append(trades, StockTrade{ID: "3", TradeType: TradeClose, TradeTime: 30})
+	SortTrades(trades)
+	if HasOpenRound(trades) {
+		t.Fatal("a close ends the round")
+	}
+}

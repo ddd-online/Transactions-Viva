@@ -118,7 +118,7 @@ func loadStockRoundSnapshot(ctx context.Context, db *sql.DB, accountID, roundID 
 	}
 	rows, err := db.QueryContext(ctx,
 		"SELECT "+stockTradeColumns+" FROM stock_trade WHERE account_id = ? AND round_id = ? "+
-			"ORDER BY trade_time ASC, created_at ASC, id ASC", accountID, roundID)
+			"ORDER BY "+stockTradeOrderSQL, accountID, roundID)
 	if err != nil {
 		return snapshot, fmt.Errorf("读取成交失败：%w", err)
 	}

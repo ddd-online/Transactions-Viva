@@ -167,7 +167,7 @@ func stockNameQuery(text string) bool {
 func heldPositions(positions []domain.StockPosition, tradesByCode map[string][]domain.StockTrade) []domain.StockPosition {
 	held := make([]domain.StockPosition, 0, len(positions))
 	for _, position := range positions {
-		if position.Quantity > 0 || len(domain.CurrentRoundTrades(tradesByCode[position.StockCode])) > 0 {
+		if position.Quantity > 0 || domain.HasOpenRound(tradesByCode[position.StockCode]) {
 			held = append(held, position)
 		}
 	}

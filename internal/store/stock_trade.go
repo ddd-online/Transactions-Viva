@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
@@ -372,7 +371,7 @@ func resolveRoundFeeTx(
 func firstUnattachedStockTradeTx(ctx context.Context, tx *sql.Tx, accountID, stockCode string) (*domain.StockTrade, error) {
 	rows, err := tx.QueryContext(ctx,
 		"SELECT "+stockTradeColumns+" FROM stock_trade WHERE account_id = ? AND stock_code = ? "+
-			"AND (round_id = '' OR round_id IS NULL) ORDER BY trade_time ASC, created_at ASC, id ASC LIMIT 1",
+			"AND (round_id = '' OR round_id IS NULL) ORDER BY "+stockTradeOrderSQL+" LIMIT 1",
 		accountID, stockCode)
 	if err != nil {
 		return nil, fmt.Errorf("读取成交失败：%w", err)
@@ -581,11 +580,16 @@ func scanStockTrade(scanner interface{ Scan(...any) error }) (domain.StockTrade,
 	return trade, nil
 }
 
+// stockTradeOrderSQL is the one order a trade stream is read in: time, entry
+// order, then id. Must match domain.TradeBefore; the buys-before-sells tiebreak
+// lives there, because only the round rules need it.
+const stockTradeOrderSQL = "trade_time ASC, created_at ASC, id ASC"
+
 // loadAllStockTradesTx reads every trade of one account in time order.
 func loadAllStockTradesTx(ctx context.Context, tx *sql.Tx, accountID string) ([]domain.StockTrade, error) {
 	rows, err := tx.QueryContext(ctx,
 		"SELECT "+stockTradeColumns+" FROM stock_trade WHERE account_id = ? "+
-			"ORDER BY trade_time ASC, created_at ASC, id ASC", accountID)
+			"ORDER BY "+stockTradeOrderSQL, accountID)
 	if err != nil {
 		return nil, fmt.Errorf("读取成交失败：%w", err)
 	}
@@ -599,23 +603,4 @@ func loadAllStockTradesTx(ctx context.Context, tx *sql.Tx, accountID string) ([]
 		trades = append(trades, trade)
 	}
 	return trades, rows.Err()
-}
-
-// sortStockTradesForReplay is the canonical replay order: time, creation, buys
-// before sells at the same instant, then id.
-func sortStockTradesForReplay(trades []domain.StockTrade) {
-	sort.SliceStable(trades, func(i, j int) bool {
-		left, right := trades[i], trades[j]
-		if left.TradeTime != right.TradeTime {
-			return left.TradeTime < right.TradeTime
-		}
-		if left.CreatedAt != right.CreatedAt {
-			return left.CreatedAt < right.CreatedAt
-		}
-		leftBuy, rightBuy := domain.IsBuy(left.TradeType), domain.IsBuy(right.TradeType)
-		if leftBuy != rightBuy {
-			return leftBuy
-		}
-		return left.ID < right.ID
-	})
 }

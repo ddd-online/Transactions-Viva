@@ -172,14 +172,14 @@ func stockAccountOpenRounds(ctx context.Context, tx *sql.Tx, accountID string) (
 		if err != nil {
 			return nil, err
 		}
-		current := domain.CurrentRoundTrades(trades)
+		openRound := domain.HasOpenRound(trades)
 		if position.quantity > 0 {
 			name := position.name
 			if name == "" {
 				name = position.code
 			}
 			open = append(open, name)
-		} else if len(current) > 0 {
+		} else if openRound {
 			open = append(open, position.code+" （0 手）")
 		}
 	}
@@ -189,8 +189,7 @@ func stockAccountOpenRounds(ctx context.Context, tx *sql.Tx, accountID string) (
 func loadStockTradesForCode(ctx context.Context, tx *sql.Tx, accountID, stockCode string) ([]domain.StockTrade, error) {
 	rows, err := tx.QueryContext(ctx,
 		"SELECT "+stockTradeColumns+" FROM stock_trade WHERE account_id = ? AND stock_code = ? "+
-			"ORDER BY trade_time ASC, created_at ASC, "+
-			"CASE WHEN trade_type IN ('open','add') THEN 0 ELSE 1 END ASC, id ASC",
+			"ORDER BY "+stockTradeOrderSQL,
 		accountID, stockCode)
 	if err != nil {
 		return nil, fmt.Errorf("读取成交失败：%w", err)
@@ -204,5 +203,9 @@ func loadStockTradesForCode(ctx context.Context, tx *sql.Tx, accountID, stockCod
 		}
 		trades = append(trades, trade)
 	}
-	return trades, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	domain.SortTrades(trades)
+	return trades, nil
 }

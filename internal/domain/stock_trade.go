@@ -1,6 +1,9 @@
 package domain
 
-import "math"
+import (
+	"math"
+	"sort"
+)
 
 // 股票成交、轮次与持仓。价格单位是厘，金额单位是分；成交时间 Unix 秒。
 
@@ -241,8 +244,34 @@ func IsSell(tradeType string) bool {
 	return tradeType == TradeReduce || tradeType == TradeClose
 }
 
-// CurrentRoundTrades 从按时间升序的成交流里切出当前在建轮次：
+// TradeBefore 是成交流唯一的次序：成交时间、录入次序，同一刻买入在卖出前，
+// 最后按 id。轮次规则只认这一个次序；写入端保证 created_at 在账户内严格递增，
+// 所以后两条只在老数据上会起作用。
+func TradeBefore(left, right StockTrade) bool {
+	if left.TradeTime != right.TradeTime {
+		return left.TradeTime < right.TradeTime
+	}
+	if left.CreatedAt != right.CreatedAt {
+		return left.CreatedAt < right.CreatedAt
+	}
+	leftBuy, rightBuy := IsBuy(left.TradeType), IsBuy(right.TradeType)
+	if leftBuy != rightBuy {
+		return leftBuy
+	}
+	return left.ID < right.ID
+}
+
+// SortTrades 把一段成交按 TradeBefore 排好。读出来的成交流都要经过它，
+// 页面与储藏才不必各自重述次序。
+func SortTrades(trades []StockTrade) {
+	sort.SliceStable(trades, func(i, j int) bool {
+		return TradeBefore(trades[i], trades[j])
+	})
+}
+
+// CurrentRoundTrades 从成交流里切出当前在建轮次：
 // open/add/reduce 属于当前轮，close 清空已收集；减仓到 0 也不结束轮次。
+// 成交流必须已按 TradeBefore 排好（读出来的成交先过 SortTrades）。
 func CurrentRoundTrades(trades []StockTrade) []StockTrade {
 	result := make([]StockTrade, 0, len(trades))
 	for _, trade := range trades {
@@ -254,6 +283,16 @@ func CurrentRoundTrades(trades []StockTrade) []StockTrade {
 		}
 	}
 	return result
+}
+
+// HasOpenRound 报告成交流的最后一笔是否还开着本轮：close 之外的成交都算。
+// 与 len(CurrentRoundTrades(trades)) > 0 同义，但不另做一次切分；
+// 成交流同样必须已按 TradeBefore 排好。
+func HasOpenRound(trades []StockTrade) bool {
+	if len(trades) == 0 {
+		return false
+	}
+	return trades[len(trades)-1].TradeType != TradeClose
 }
 
 // CurrentRoundFee 返回当前轮首笔的费用快照；老数据为 nil。

@@ -300,7 +300,7 @@ func (p *positionsPanel) Reload() {
 	}
 	held := make([]domain.StockPosition, 0, len(positions))
 	for _, position := range positions {
-		if position.Quantity > 0 || len(domain.CurrentRoundTrades(byCode[position.StockCode])) > 0 {
+		if position.Quantity > 0 || domain.HasOpenRound(byCode[position.StockCode]) {
 			held = append(held, position)
 		}
 	}
