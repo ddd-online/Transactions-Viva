@@ -72,7 +72,7 @@ func TestPositionsPanelRendersAndSaves(t *testing.T) {
 
 	// 填写台账 writes the five text fields and rereads the page.
 	positionsTestClick(t, driver, "填写台账")
-	if !panel.ledgerEdit.open {
+	if !panel.ledgerEdit.state.open {
 		t.Fatalf("the ledger dialog state did not open; hits=%v", positionsTestHitNames(driver))
 	}
 	if !positionsTestShows(driver, "当时为什么决定买这一轮") {

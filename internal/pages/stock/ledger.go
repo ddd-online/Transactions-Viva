@@ -337,34 +337,35 @@ func ledgerPrompt(kind domain.PlanRatioKind) string {
 	return ""
 }
 
-// ledgerEditor is the shared 交易台账 dialog state, held by both pages.
+// ledgerEditor is the shared 交易台账 dialog state, held by both pages. Its
+// open / error pair is the section's dialog, so the sheet closes and reports
+// the way every other modal does.
 type ledgerEditor struct {
-	open      bool
+	state     dialog
 	stockCode string
 	roundID   string
 	sheet     ledgerSheet
 	draft     ledgerDraft
-	err       string
 	onSaved   func(domain.StockLedgerEntry)
 }
 
 func (e *ledgerEditor) begin(sheet ledgerSheet, stockCode, roundID string,
 	onSaved func(domain.StockLedgerEntry)) {
-	e.open = true
+	e.state.begin()
 	e.sheet = sheet
 	e.stockCode, e.roundID = stockCode, roundID
 	e.draft = ledgerDraftOf(sheet.Entry)
-	e.err = ""
 	e.onSaved = onSaved
 }
 
-func (e *ledgerEditor) close() {
-	e.open = false
-	e.err = ""
-}
+// close shuts the sheet and drops its error line, like every other dialog.
+func (e *ledgerEditor) close() { e.state.close() }
+
+// fail puts the message under the sheet's fields and keeps it open.
+func (e *ledgerEditor) fail(message string) { e.state.fail(message) }
 
 func (e *ledgerEditor) dialog(c ui.C, repo ledgerRepository, accountID string) {
-	if !e.open {
+	if !e.state.open {
 		return
 	}
 	theme := c.Theme()
@@ -374,7 +375,7 @@ func (e *ledgerEditor) dialog(c ui.C, repo ledgerRepository, accountID string) {
 		title = "编辑台账"
 	}
 	levels := domain.PlanLevelsOf(e.sheet.BuyPrice, e.draft.stopLoss, e.draft.takeProfit)
-	ui.Modal(c, &e.open, title, ui.ModalSpec{Width: 680}, func() {
+	ui.Modal(c, &e.state.open, title, ui.ModalSpec{Width: 680}, func() {
 		ui.Column(c).FillWidth().Gap(layout.SheetGap).Children(func() {
 			ledgerGroup(c, "买入计划", func() {
 				ledgerTextArea(c, "为什么买", &e.draft.whyBuy,
@@ -416,17 +417,12 @@ func (e *ledgerEditor) dialog(c ui.C, repo ledgerRepository, accountID string) {
 					ui.TextField(c, &e.draft.summary, "一句话", "例如：按计划执行").Grow(1)
 				}, "", theme.MutedForeground)
 			})
-			if e.err != "" {
-				typography.Caption(c, e.err).Color(theme.Danger)
-			}
+			dialogError(c, e.state.error)
 		})
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
-			e.close()
-		}
-		if ui.Button(c, "保存").Clicked() {
+		dialogFooter(c, dialogAction{label: "保存", run: func() {
 			e.save(repo, accountID)
-		}
+		}}, e.close)
 	})
 }
 
@@ -512,7 +508,7 @@ func (e *ledgerEditor) save(repo ledgerRepository, accountID string) {
 	}
 	draft := e.draft.trimmed()
 	if draft.empty() {
-		e.err = "台账至少填写一项"
+		e.fail("台账至少填写一项")
 		return
 	}
 	saved, err := repo.SaveStockLedger(context.Background(), domain.StockLedgerEntry{
@@ -526,11 +522,10 @@ func (e *ledgerEditor) save(repo ledgerRepository, accountID string) {
 		Summary:        draft.summary,
 	})
 	if err != nil {
-		e.err = positionsErrorText(err)
+		e.fail(positionsErrorText(err))
 		return
 	}
-	e.open = false
-	e.err = ""
+	e.close()
 	if e.onSaved != nil {
 		e.onSaved(saved)
 	}
