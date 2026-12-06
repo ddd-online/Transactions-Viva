@@ -60,10 +60,9 @@ type accountPanel struct {
 	pageSize int
 
 	errorMessage string
-	amountOpen   bool
+	amount       dialog
 	amountKind   amountAction
-	amount       string
-	amountError  string
+	amountText   string
 
 	toaster *ui.Toaster
 }
@@ -125,7 +124,7 @@ func (p *accountPanel) Reload() {
 	p.summary, p.positions, p.trades, p.fund = summary, book.positions, book.trades, fund
 }
 
-func (p *accountPanel) CloseOverlays() { p.amountOpen = false }
+func (p *accountPanel) CloseOverlays() { p.amount.close() }
 
 // Key gives this pane's scroller PageUp and PageDown.
 func (p *accountPanel) Key(event gfx.KeyEvent) gfx.EventResult {
@@ -324,7 +323,9 @@ func (p *accountPanel) quoteCodes() []string {
 }
 
 func (p *accountPanel) openAmount(kind amountAction) {
-	p.amountKind, p.amountOpen, p.amount, p.amountError = kind, true, "", ""
+	p.amountKind = kind
+	p.amount.begin()
+	p.amountText = ""
 }
 
 func (p *accountPanel) amountTitle() string {
@@ -338,31 +339,24 @@ func (p *accountPanel) amountTitle() string {
 }
 
 func (p *accountPanel) amountModal(c ui.C) {
-	if !p.amountOpen {
+	if !p.amount.open {
 		return
 	}
-	ui.Modal(c, &p.amountOpen, p.amountTitle(), ui.ModalSpec{}, func() {
+	ui.Modal(c, &p.amount.open, p.amountTitle(), ui.ModalSpec{}, func() {
 		ui.Column(c).Gap(layout.BlockGap).Children(func() {
 			typography.Caption(c, "金额（元）")
-			ui.TextField(c, &p.amount, "金额（元）", "0.00").Grow(1).Mono()
-			if p.amountError != "" {
-				typography.Caption(c, p.amountError).Color(c.Theme().Danger)
-			}
+			ui.TextField(c, &p.amountText, "金额（元）", "0.00").Grow(1).Mono()
+			dialogError(c, p.amount.error)
 		})
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
-			p.amountOpen = false
-		}
-		if ui.Button(c, p.amountTitle()).Clicked() {
-			p.submitAmount()
-		}
+		dialogFooter(c, dialogAction{label: p.amountTitle(), run: p.submitAmount}, p.amount.close)
 	})
 }
 
 func (p *accountPanel) submitAmount() {
-	cents, err := domain.YuanToCents(p.amount)
+	cents, err := domain.YuanToCents(p.amountText)
 	if err != nil || cents <= 0 {
-		p.amountError = "请填写大于 0 的金额"
+		p.amount.fail("请填写大于 0 的金额")
 		return
 	}
 	ctx := context.Background()
@@ -375,11 +369,11 @@ func (p *accountPanel) submitAmount() {
 		err = p.repo.AddStockPrincipal(ctx, p.active(), cents, "")
 	}
 	if err != nil {
-		p.amountError = err.Error()
+		p.amount.fail(err.Error())
 		return
 	}
 	title := p.amountTitle()
-	p.amountOpen = false
+	p.amount.close()
 	if p.toaster != nil {
 		p.toaster.Show(title+"已记录", "", ui.ToastSuccess)
 	}

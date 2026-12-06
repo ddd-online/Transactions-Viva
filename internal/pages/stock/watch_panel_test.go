@@ -322,12 +322,12 @@ func TestWatchAddsThroughTheDrawer(t *testing.T) {
 	}
 	// Adding selects the stock and leaves the screen on it, but does not push
 	// today's note over it: the note opens when 写今日 asks for it.
-	if p.noteOpen {
-		t.Fatalf("the note dialog opened on add: %v on %q", p.noteOpen, p.noteDate)
+	if p.note.open {
+		t.Fatalf("the note dialog opened on add: %v on %q", p.note.open, p.noteDate)
 	}
 	pagetest.Click(t, driver, "写今日")
-	if !p.noteOpen || p.noteDate != domain.Today() {
-		t.Fatalf("写今日 did not open today's note: %v on %q", p.noteOpen, p.noteDate)
+	if !p.note.open || p.noteDate != domain.Today() {
+		t.Fatalf("写今日 did not open today's note: %v on %q", p.note.open, p.noteDate)
 	}
 	pagetest.Click(t, driver, "观察笔记")
 	driver.Type("缩量回踩，等站回十日线")
@@ -338,7 +338,7 @@ func TestWatchAddsThroughTheDrawer(t *testing.T) {
 	if len(repo.notes["600519"]) != 1 || repo.notes["600519"][0].Text != "缩量回踩，等站回十日线" {
 		t.Fatalf("notes = %+v", repo.notes["600519"])
 	}
-	if p.noteOpen {
+	if p.note.open {
 		t.Fatal("the dialog stayed open after saving")
 	}
 }
@@ -784,7 +784,7 @@ func TestWatchBackfillsAPastDayWhileTodayIsWritten(t *testing.T) {
 	driver := newWatchDriver(t, p)
 
 	pagetest.Click(t, driver, "写今日")
-	if !p.noteOpen || p.noteText != "今天的判断" {
+	if !p.note.open || p.noteText != "今天的判断" {
 		t.Fatalf("写今日 did not open today's note: %q", p.noteText)
 	}
 	// The date field is there even though today is written: it lists the days

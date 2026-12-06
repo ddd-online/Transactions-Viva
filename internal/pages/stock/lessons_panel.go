@@ -61,18 +61,19 @@ type lessonsPanel struct {
 	// switch elsewhere in the section closes the composer and forgets its draft.
 	accountID string
 
-	formOpen      bool
+	form          dialog
 	editingID     string
 	text          string
 	stockCode     string
 	roundID       string
 	sourceLocked  bool
 	sourceMissing bool
-	formError     string
+	deleteLesson  dialog
+	deleteID      string
+	deleteText    string
 
-	deleteOpen bool
-	deleteID   string
-	deleteText string
+	// overlays is every modal this screen can open.
+	overlays dialogGroup
 }
 
 // lessonsPanel is one of the section's screens.
@@ -81,7 +82,9 @@ var _ panel = (*lessonsPanel)(nil)
 // newLessonsPanel returns the 心得 screen over the section's shared accounts.
 // stock.Model fills onChange, toaster and onOpenRound once the screen is wired.
 func newLessonsPanel(accounts *accountStore) *lessonsPanel {
-	return &lessonsPanel{accounts: accounts}
+	p := &lessonsPanel{accounts: accounts}
+	p.overlays.add(&p.form, &p.deleteLesson)
+	return p
 }
 
 // setRepository connects the panel to the workspace and reads the active
@@ -157,8 +160,7 @@ func (p *lessonsPanel) ensureOptions() {
 
 // CloseOverlays dismisses the composer and the confirmation.
 func (p *lessonsPanel) CloseOverlays() {
-	p.formOpen, p.deleteOpen = false, false
-	p.formError = ""
+	p.overlays.closeAll()
 }
 
 // View declares the screen: toolbar, table and dialogs.
@@ -311,8 +313,7 @@ func (p *lessonsPanel) openNew() {
 	p.editingID, p.text = "", ""
 	p.stockCode, p.roundID = "", ""
 	p.sourceLocked, p.sourceMissing = false, false
-	p.formError = ""
-	p.formOpen = true
+	p.form.begin()
 }
 
 // openEdit starts an edit, restoring the linked round when it still exists.
@@ -323,7 +324,7 @@ func (p *lessonsPanel) openEdit(lesson *domain.StockLesson) {
 	p.roundID = lesson.RoundID
 	p.stockCode = ""
 	p.sourceLocked, p.sourceMissing = false, false
-	p.formError = ""
+	p.form.fail("")
 	if lesson.RoundID != "" {
 		found := false
 		for _, option := range p.options {
@@ -338,7 +339,7 @@ func (p *lessonsPanel) openEdit(lesson *domain.StockLesson) {
 			p.sourceMissing = true
 		}
 	}
-	p.formOpen = true
+	p.form.begin()
 }
 
 // OpenForRound opens a new lesson with the stock and round preselected and
@@ -349,22 +350,21 @@ func (p *lessonsPanel) OpenForRound(code, roundID string) {
 	p.stockCode, p.roundID = code, roundID
 	p.sourceLocked = roundID != ""
 	p.sourceMissing = false
-	p.formError = ""
-	p.formOpen = true
+	p.form.begin()
 }
 
 func (p *lessonsPanel) saveForm() {
 	if p.repo == nil || p.active() == "" {
-		p.formError = "还没有打开工作空间"
+		p.form.fail("还没有打开工作空间")
 		return
 	}
 	text := strings.TrimSpace(p.text)
 	if text == "" {
-		p.formError = "写一句心得再保存"
+		p.form.fail("写一句心得再保存")
 		return
 	}
 	if utf8.RuneCountInString(text) > lessonTextLimit {
-		p.formError = fmt.Sprintf("心得最多 %d 个字", lessonTextLimit)
+		p.form.fail(fmt.Sprintf("心得最多 %d 个字", lessonTextLimit))
 		return
 	}
 	roundID := p.roundID
@@ -379,10 +379,10 @@ func (p *lessonsPanel) saveForm() {
 		_, err = p.repo.UpdateStockLesson(ctx, p.active(), p.editingID, text, roundID)
 	}
 	if err != nil {
-		p.formError = err.Error()
+		p.form.fail(err.Error())
 		return
 	}
-	p.formOpen = false
+	p.form.close()
 	if p.editingID == "" {
 		p.notify("心得已创建", ui.ToastSuccess)
 	} else {
@@ -394,20 +394,20 @@ func (p *lessonsPanel) saveForm() {
 
 func (p *lessonsPanel) askDelete(lesson *domain.StockLesson) {
 	p.deleteID, p.deleteText = lesson.ID, lesson.Text
-	p.deleteOpen = true
+	p.deleteLesson.begin()
 }
 
 func (p *lessonsPanel) confirmDelete() {
 	if p.repo == nil {
-		p.deleteOpen = false
+		p.deleteLesson.close()
 		return
 	}
 	if err := p.repo.DeleteStockLesson(context.Background(), p.active(), p.deleteID); err != nil {
-		p.deleteOpen = false
+		p.deleteLesson.close()
 		p.notify("删除心得失败："+err.Error(), ui.ToastError)
 		return
 	}
-	p.deleteOpen = false
+	p.deleteLesson.close()
 	p.notify("心得已删除", ui.ToastSuccess)
 	p.Reload()
 	p.changed()
@@ -472,7 +472,7 @@ func (p *lessonsPanel) roundPlaceholder(rounds int) string {
 }
 
 func (p *lessonsPanel) formModal(c ui.C) {
-	if !p.formOpen {
+	if !p.form.open {
 		return
 	}
 	theme := c.Theme()
@@ -481,7 +481,7 @@ func (p *lessonsPanel) formModal(c ui.C) {
 		title = "编辑心得"
 	}
 	stockCodes, stockLabels := p.stockChoices()
-	ui.Modal(c, &p.formOpen, title, ui.ModalSpec{Width: 560}, func() {
+	ui.Modal(c, &p.form.open, title, ui.ModalSpec{Width: 560}, func() {
 		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
 			ui.Column(c).Gap(4).Children(func() {
 				typography.Caption(c, "心得")
@@ -528,40 +528,28 @@ func (p *lessonsPanel) formModal(c ui.C) {
 				typography.Caption(c, "原关联的交易轮次已被删除，保存将解除关联。").
 					Color(semantic.Outlier(*theme))
 			}
-			if p.formError != "" {
-				typography.Caption(c, p.formError).Color(theme.Danger)
-			}
+			dialogError(c, p.form.error)
 		})
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
-			p.formOpen = false
-		}
 		action := "创建"
 		if p.editingID != "" {
 			action = "保存"
 		}
-		if ui.Button(c, action).Clicked() {
-			p.saveForm()
-		}
+		dialogFooter(c, dialogAction{label: action, run: p.saveForm}, p.form.close)
 	})
 }
 
 func (p *lessonsPanel) deleteModal(c ui.C) {
-	if !p.deleteOpen {
+	if !p.deleteLesson.open {
 		return
 	}
-	ui.Modal(c, &p.deleteOpen, "删除这条心得？", ui.ModalSpec{
+	ui.Modal(c, &p.deleteLesson.open, "删除这条心得？", ui.ModalSpec{
 		Width:       380,
 		Description: "关联的交易轮次不会被删除。",
 	}, func() {
 		typography.Caption(c, p.deleteText).MaxLines(2)
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
-			p.deleteOpen = false
-		}
-		if ui.Button(c, "删除").Destructive().Clicked() {
-			p.confirmDelete()
-		}
+		dialogFooter(c, dialogAction{label: "删除", danger: true, run: p.confirmDelete}, p.deleteLesson.close)
 	})
 }
 

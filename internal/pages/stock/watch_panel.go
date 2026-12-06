@@ -67,9 +67,8 @@ type watchPanel struct {
 
 	// add is the 添加观察 dialog: the code, the name the quote source filled or
 	// the user typed, and the one sentence saying why.
-	addOpen   bool
+	add       dialog
 	addReason string
-	addError  string
 	// addPair is the dialog's 股票代码 / 股票名称 pair: each side fills the
 	// other in, and a field the person typed wins.
 	addPair *namePair
@@ -98,30 +97,29 @@ type watchPanel struct {
 	// note is the 观察笔记 dialog: the day it shows and that day's text. The
 	// date field appears only for a day without a note, so an existing note is
 	// never silently re-keyed to another day.
-	noteOpen  bool
-	noteDate  string
-	noteText  string
-	noteError string
-	notePick  datepicker.State
+	note     dialog
+	noteDate string
+	noteText string
+	notePick datepicker.State
 
-	reasonOpen  bool
-	reasonText  string
-	reasonError string
+	reason     dialog
+	reasonText string
 
-	removeOpen  bool
+	remove      dialog
 	removeCode  string
 	removeCount int
 
 	// groupName / groupRemove are the two commands on a custom group's header.
-	groupNameOpen bool
-	groupNameID   string
-	groupDraft    string
-	groupError    string
-
-	groupRemoveOpen  bool
+	groupRename      dialog
+	groupNameID      string
+	groupDraft       string
+	groupRemove      dialog
 	groupRemoveID    string
 	groupRemoveName  string
 	groupRemoveCount int
+
+	// overlays is every modal this screen can open.
+	overlays dialogGroup
 }
 
 const (
@@ -153,6 +151,7 @@ func newWatchPanel(accounts *accountStore, feed *quoteFeed) *watchPanel {
 		tagInput:  inputtag.New(),
 	}
 	p.addPair = newNamePair(feed, "watch")
+	p.overlays.add(&p.add, &p.note, &p.reason, &p.remove, &p.groupRename, &p.groupRemove)
 	p.addQuote = ui.NewEffectKeyed(func(ctx context.Context, request watchQuoteRequest) (watchQuoteResult, error) {
 		result := watchQuoteResult{Code: request.Code}
 		if !p.feed.available() {
@@ -765,7 +764,8 @@ func (p *watchPanel) notesSection(c ui.C, watch *domain.StockWatch) {
 // over the first and take the same keys.
 func (p *watchPanel) openAdd() {
 	p.CloseOverlays()
-	p.addOpen, p.addReason, p.addError = true, "", ""
+	p.add.begin()
+	p.addReason = ""
 	p.addPair.begin()
 	p.addQuoteDone, p.addQuoteRef = "", nil
 	p.addGroup, p.addGroups = "", p.groupNames()
@@ -786,8 +786,7 @@ func (p *watchPanel) openNote(date string) {
 		return
 	}
 	p.CloseOverlays()
-	p.noteOpen = true
-	p.noteError = ""
+	p.note.begin()
 	p.noteDate = date
 	p.noteText = ""
 	if note := p.noteOn(date); note != nil {
@@ -801,14 +800,13 @@ func (p *watchPanel) openReason() {
 		return
 	}
 	p.CloseOverlays()
-	p.reasonOpen = true
-	p.reasonError = ""
+	p.reason.begin()
 	p.reasonText = watch.Reason
 }
 
 // askRemove asks before the notes go with the stock.
 func (p *watchPanel) askRemove(watch *domain.StockWatch) {
-	p.removeOpen = true
+	p.remove.begin()
 	p.removeCode = watch.StockCode
 	p.removeCount = watch.NoteCount
 }
@@ -821,14 +819,14 @@ func (p *watchPanel) saveNote() {
 	}
 	text := strings.TrimSpace(p.noteText)
 	if text != "" && len([]rune(text)) > domain.StockWatchNoteMaxChars {
-		p.noteError = "观察笔记最多 " + strconv.Itoa(domain.StockWatchNoteMaxChars) + " 个字"
+		p.note.fail("观察笔记最多 " + strconv.Itoa(domain.StockWatchNoteMaxChars) + " 个字")
 		return
 	}
 	if _, err := p.repo.SaveStockWatchNote(context.Background(), p.active(), p.selected, p.noteDate, text); err != nil {
-		p.noteError = err.Error()
+		p.note.fail(err.Error())
 		return
 	}
-	p.noteOpen, p.noteError = false, ""
+	p.note.close()
 	p.reloadAfterWrite()
 }
 
@@ -838,10 +836,10 @@ func (p *watchPanel) deleteNote() {
 		return
 	}
 	if err := p.repo.DeleteStockWatchNote(context.Background(), p.active(), p.selected, p.noteDate); err != nil {
-		p.noteError = err.Error()
+		p.note.fail(err.Error())
 		return
 	}
-	p.noteOpen, p.noteError = false, ""
+	p.note.close()
 	p.reloadAfterWrite()
 }
 
@@ -857,7 +855,7 @@ func (p *watchPanel) submitAdd() {
 	name := strings.TrimSpace(p.addPair.name)
 	reason := strings.TrimSpace(p.addReason)
 	if len([]rune(reason)) > domain.StockWatchReasonMaxChars {
-		p.addError = "关注理由最多 " + strconv.Itoa(domain.StockWatchReasonMaxChars) + " 个字"
+		p.add.fail("关注理由最多 " + strconv.Itoa(domain.StockWatchReasonMaxChars) + " 个字")
 		return
 	}
 	// The fetched price belongs to the code it was fetched for: typing another
@@ -879,10 +877,10 @@ func (p *watchPanel) submitAdd() {
 // unavailable.
 func (p *watchPanel) writeAdd(code, name, reason, groupName string, refPrice *int64) {
 	if _, err := p.repo.AddStockWatch(context.Background(), p.active(), code, name, reason, groupName, refPrice); err != nil {
-		p.addError = err.Error()
+		p.add.fail(err.Error())
 		return
 	}
-	p.addOpen, p.addError = false, ""
+	p.add.close()
 	p.addPair.end()
 	p.selected = code
 	p.tagInput = inputtag.New()
@@ -898,14 +896,14 @@ func (p *watchPanel) submitReason() {
 	}
 	reason := strings.TrimSpace(p.reasonText)
 	if len([]rune(reason)) > domain.StockWatchReasonMaxChars {
-		p.reasonError = "关注理由最多 " + strconv.Itoa(domain.StockWatchReasonMaxChars) + " 个字"
+		p.reason.fail("关注理由最多 " + strconv.Itoa(domain.StockWatchReasonMaxChars) + " 个字")
 		return
 	}
 	if err := p.repo.UpdateStockWatchReason(context.Background(), p.active(), p.selected, reason); err != nil {
-		p.reasonError = err.Error()
+		p.reason.fail(err.Error())
 		return
 	}
-	p.reasonOpen, p.reasonError = false, ""
+	p.reason.close()
 	p.reloadAfterWrite()
 }
 
@@ -932,11 +930,11 @@ func (p *watchPanel) confirmRemove() {
 		break
 	}
 	if err := p.repo.RemoveStockWatch(context.Background(), p.active(), code); err != nil {
-		p.removeOpen = false
+		p.remove.open = false
 		p.notify("移除观察失败："+err.Error(), ui.ToastError)
 		return
 	}
-	p.removeOpen, p.removeCode = false, ""
+	p.remove.close()
 	wasSelected := p.selected == code
 	p.reloadAfterWrite()
 	if wasSelected && successor != "" && p.isWatched(successor) {
@@ -1082,13 +1080,15 @@ func (p *watchPanel) groupName(groupID string) string {
 // openGroupName starts renaming a custom group.
 func (p *watchPanel) openGroupName(group domain.StockWatchGroup) {
 	p.CloseOverlays()
-	p.groupNameOpen, p.groupNameID, p.groupDraft, p.groupError = true, group.ID, group.Name, ""
+	p.groupRename.begin()
+	p.groupNameID, p.groupDraft = group.ID, group.Name
 }
 
 // askRemoveGroup asks before a custom group goes; its stocks stay.
 func (p *watchPanel) askRemoveGroup(group domain.StockWatchGroup, count int) {
 	p.CloseOverlays()
-	p.groupRemoveOpen, p.groupRemoveID = true, group.ID
+	p.groupRemove.begin()
+	p.groupRemoveID = group.ID
 	p.groupRemoveName, p.groupRemoveCount = group.Name, count
 }
 
@@ -1099,14 +1099,14 @@ func (p *watchPanel) submitGroupName() {
 	}
 	name := strings.TrimSpace(p.groupDraft)
 	if name == "" {
-		p.groupError = "写一个分组名"
+		p.groupRename.fail("写一个分组名")
 		return
 	}
 	if _, err := p.repo.RenameStockWatchGroup(context.Background(), p.active(), p.groupNameID, name); err != nil {
-		p.groupError = err.Error()
+		p.groupRename.fail(err.Error())
 		return
 	}
-	p.groupNameOpen, p.groupError = false, ""
+	p.groupRename.close()
 	p.reloadAfterWrite()
 }
 
@@ -1116,65 +1116,52 @@ func (p *watchPanel) confirmRemoveGroup() {
 		return
 	}
 	if err := p.repo.DeleteStockWatchGroup(context.Background(), p.active(), p.groupRemoveID); err != nil {
-		p.groupRemoveOpen = false
+		p.groupRemove.open = false
 		p.notify("删除分组失败："+err.Error(), ui.ToastError)
 		return
 	}
 	name := p.groupRemoveName
-	p.groupRemoveOpen, p.groupRemoveID = false, ""
+	p.groupRemove.close()
 	p.reloadAfterWrite()
 	p.notify("已删除分组「"+name+"」", ui.ToastSuccess)
 }
 
 // groupNameDialog renames a custom group.
 func (p *watchPanel) groupNameDialog(c ui.C) {
-	if !p.groupNameOpen {
+	if !p.groupRename.open {
 		return
 	}
-	ui.Modal(c, &p.groupNameOpen, "重命名分组", ui.ModalSpec{Width: 420}, func() {
+	ui.Modal(c, &p.groupRename.open, "重命名分组", ui.ModalSpec{Width: 420}, func() {
 		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
 			positionsFormColumn(c, "分组名", func() {
 				ui.TextField(c, &p.groupDraft, "分组名", "例如 半导体").Grow(1)
 			})
-			if p.groupError != "" {
-				typography.Caption(c, p.groupError).Color(c.Theme().Danger)
-			}
+			dialogError(c, p.groupRename.error)
 		})
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
-			p.groupNameOpen = false
-		}
-		if ui.Button(c, "保存").Clicked() {
-			p.submitGroupName()
-		}
+		dialogFooter(c, dialogAction{label: "保存", run: p.submitGroupName}, p.groupRename.close)
 	})
 }
 
 // groupRemoveDialog asks before the group goes.
 func (p *watchPanel) groupRemoveDialog(c ui.C) {
-	if !p.groupRemoveOpen {
+	if !p.groupRemove.open {
 		return
 	}
 	sentence := "分组的股票会回到默认分组。"
 	if p.groupRemoveCount > 0 {
 		sentence = "组里的 " + strconv.Itoa(p.groupRemoveCount) + " 只股票会回到默认分组。"
 	}
-	ui.Modal(c, &p.groupRemoveOpen, "删除分组「"+p.groupRemoveName+"」？", ui.ModalSpec{
+	ui.Modal(c, &p.groupRemove.open, "删除分组「"+p.groupRemoveName+"」？", ui.ModalSpec{
 		Width: 420, Description: sentence,
 	}, nil, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
-			p.groupRemoveOpen = false
-		}
-		if ui.Button(c, "删除").Destructive().Clicked() {
-			p.confirmRemoveGroup()
-		}
+		dialogFooter(c, dialogAction{label: "删除", danger: true, run: p.confirmRemoveGroup}, p.groupRemove.close)
 	})
 }
 
 // CloseOverlays closes the screen's dialogs.
 func (p *watchPanel) CloseOverlays() {
-	p.addOpen, p.noteOpen, p.reasonOpen, p.removeOpen = false, false, false, false
-	p.groupNameOpen, p.groupRemoveOpen = false, false
+	p.overlays.closeAll()
 	p.addQuoteDone, p.addQuoteRef = "", nil
 	p.notePick.Open = false
 }
@@ -1200,10 +1187,10 @@ func (p *watchPanel) copyCode(code string) {
 // addDialog is 添加观察: the code, the name the quote source resolves, and the
 // reason. It stays open on an error so the typed sentence is not lost.
 func (p *watchPanel) addDialog(c ui.C) {
-	if !p.addOpen {
+	if !p.add.open {
 		return
 	}
-	ui.Modal(c, &p.addOpen, "添加观察", ui.ModalSpec{
+	ui.Modal(c, &p.add.open, "添加观察", ui.ModalSpec{
 		Width: 420,
 	}, func() {
 		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
@@ -1240,25 +1227,20 @@ func (p *watchPanel) addDialog(c ui.C) {
 			positionsFormColumn(c, "关注理由", func() {
 				ui.TextArea(c, &p.addReason, "关注理由", "").Height(120)
 			})
-			if p.addError != "" {
-				typography.Caption(c, p.addError).Color(c.Theme().Danger)
-			}
+			dialogError(c, p.add.error)
 		})
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
-			p.addOpen = false
+		dialogFooter(c, dialogAction{label: "添加", run: p.submitAdd}, func() {
+			p.add.close()
 			p.addPair.end()
-		}
-		if ui.Button(c, "添加").Clicked() {
-			p.submitAdd()
-		}
+		})
 	})
 }
 
 // noteDialog is one day's note. It is the only input the screen needs often, so
 // it is the same dialog for writing, rewriting and clearing a day.
 func (p *watchPanel) noteDialog(c ui.C) {
-	if !p.noteOpen {
+	if !p.note.open {
 		return
 	}
 	watch := p.selectedWatch()
@@ -1273,7 +1255,7 @@ func (p *watchPanel) noteDialog(c ui.C) {
 	// The text is what this dialog is for, so it takes the keyboard, not the
 	// date field above it: typing right after 写今日 must land in the note.
 	textID := ui.ID(c)
-	ui.Modal(c, &p.noteOpen, title, ui.ModalSpec{
+	ui.Modal(c, &p.note.open, title, ui.ModalSpec{
 		Width: 560, InitialFocus: textID,
 	}, func() {
 		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
@@ -1299,9 +1281,7 @@ func (p *watchPanel) noteDialog(c ui.C) {
 			}
 			ui.TextArea(c, &p.noteText, "观察笔记", "今天看到了什么，在等什么",
 				ui.WithID(textID)).Height(220)
-			if p.noteError != "" {
-				typography.Caption(c, p.noteError).Color(c.Theme().Danger)
-			}
+			dialogError(c, p.note.error)
 		})
 	}, func() {
 		if watch != nil && p.noteOn(p.noteDate) != nil {
@@ -1310,7 +1290,7 @@ func (p *watchPanel) noteDialog(c ui.C) {
 			}
 		}
 		if ui.Button(c, "取消").Outline().Clicked() {
-			p.noteOpen = false
+			p.note.close()
 			p.notePick.Open = false
 		}
 		if ui.Button(c, "保存").Clicked() {
@@ -1321,39 +1301,32 @@ func (p *watchPanel) noteDialog(c ui.C) {
 
 // reasonDialog edits the one sentence that says why the stock is watched.
 func (p *watchPanel) reasonDialog(c ui.C) {
-	if !p.reasonOpen {
+	if !p.reason.open {
 		return
 	}
-	ui.Modal(c, &p.reasonOpen, "编辑关注理由", ui.ModalSpec{
+	ui.Modal(c, &p.reason.open, "编辑关注理由", ui.ModalSpec{
 		Width: 420,
 	}, func() {
 		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
 			ui.TextArea(c, &p.reasonText, "关注理由", "等回踩、等年报、等突破……").Height(120)
-			if p.reasonError != "" {
-				typography.Caption(c, p.reasonError).Color(c.Theme().Danger)
-			}
+			dialogError(c, p.reason.error)
 		})
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
-			p.reasonOpen = false
-		}
-		if ui.Button(c, "保存").Clicked() {
-			p.submitReason()
-		}
+		dialogFooter(c, dialogAction{label: "保存", run: p.submitReason}, p.reason.close)
 	})
 }
 
 // removeDialog is the one modal of the screen: removing a watched stock takes
 // its notes with it, which the person should hear before, not after.
 func (p *watchPanel) removeDialog(c ui.C) {
-	if !p.removeOpen {
+	if !p.remove.open {
 		return
 	}
 	sentence := "这只股票不在观察列表里了。"
 	if p.removeCount > 0 {
 		sentence = "它的 " + strconv.Itoa(p.removeCount) + " 条观察笔记也会一起删除。"
 	}
-	ui.Modal(c, &p.removeOpen, "移除观察？", ui.ModalSpec{
+	ui.Modal(c, &p.remove.open, "移除观察？", ui.ModalSpec{
 		Width: 420, Description: sentence,
 	}, func() {
 		name := p.removeCode
@@ -1368,12 +1341,7 @@ func (p *watchPanel) removeDialog(c ui.C) {
 		}
 		typography.Caption(c, name)
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
-			p.removeOpen = false
-		}
-		if ui.Button(c, "移除").Destructive().Clicked() {
-			p.confirmRemove()
-		}
+		dialogFooter(c, dialogAction{label: "移除", danger: true, run: p.confirmRemove}, p.remove.close)
 	})
 }
 
@@ -1382,7 +1350,7 @@ func (p *watchPanel) removeDialog(c ui.C) {
 // answer is kept for the add; a source that fails or has no price leaves the row
 // without a reference price.
 func (p *watchPanel) ensureAddQuote(c ui.C) {
-	if !p.addOpen {
+	if !p.add.open {
 		return
 	}
 	code := strings.TrimSpace(p.addPair.code)

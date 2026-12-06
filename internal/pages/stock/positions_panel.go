@@ -94,39 +94,38 @@ type positionsPanel struct {
 	ledgerError string
 	ledgerEdit  ledgerEditor
 
-	dailyOpen     bool
+	daily         dialog
 	dailyEditDate string
 	dailyDate     string
 	dailyText     string
-	dailyError    string
-	dailyReadOpen bool
-	dailyRead     domain.StockDayReview
+	dailyRead     dialog
+	dailyReview   domain.StockDayReview
 	dailyPick     datepicker.State
 
-	roundEditOpen bool
-	roundReadOpen bool
+	roundEdit     dialog
+	roundRead     dialog
 	roundReadText string
 	roundDraft    string
-	roundError    string
 
-	tradeOpen  bool
+	trade      dialog
 	tradeType  string
 	tradeFills []positionsTradeFill
 	tradeDate  string
 	tradeTag   string
-	tradeError string
 	tradeFee   positionsFeeForm
 	tradePick  datepicker.State
 
-	editOpen    bool
+	tradeEdit   dialog
 	editTradeID string
 	editPrice   string
 	editLots    string
-	editError   string
 
-	deleteOpen    bool
+	deleteOrder   dialog
 	deleteOrderID string
-	deleteError   string
+
+	// dialogs is every modal this screen can open: CloseOverlays is one loop
+	// over it, so a new dialog is registered where it is declared.
+	overlays dialogGroup
 }
 
 // positionsTradeFill is one fill row of the order dialog: the price is yuan as
@@ -182,6 +181,8 @@ func newPositionsPanel(accounts *accountStore, feed *quoteFeed) *positionsPanel 
 	}
 	p.refreshEffect = p.newNameEffect()
 	p.tradePair = newNamePair(feed, "trade")
+	p.overlays.add(&p.daily, &p.dailyRead, &p.roundEdit, &p.roundRead,
+		&p.trade, &p.tradeEdit, &p.deleteOrder)
 	return p
 }
 
@@ -269,14 +270,8 @@ func (p *positionsPanel) Reload() {
 
 // CloseOverlays closes every dialog and picker the screen can open.
 func (p *positionsPanel) CloseOverlays() {
+	p.overlays.closeAll()
 	p.ledgerEdit.close()
-	p.dailyOpen = false
-	p.dailyReadOpen = false
-	p.roundEditOpen = false
-	p.roundReadOpen = false
-	p.tradeOpen = false
-	p.editOpen = false
-	p.deleteOpen = false
 	p.dailyPick.Open = false
 	p.tradePick.Open = false
 }
@@ -294,7 +289,6 @@ func (p *positionsPanel) loadLedger() {
 	p.ledger = entry
 }
 
-// Key gives this pane's scroller PageUp and PageDown.
 func (p *positionsPanel) Key(event gfx.KeyEvent) gfx.EventResult {
 	return p.pageScroll.Key(event)
 }
@@ -442,10 +436,10 @@ func (p *positionsPanel) selectPosition(code string) {
 	}
 	p.selectedCode = code
 	p.ledgerEdit.close()
-	p.roundEditOpen = false
-	p.roundReadOpen = false
-	p.dailyOpen = false
-	p.dailyReadOpen = false
+	p.roundEdit.close()
+	p.roundRead.close()
+	p.daily.close()
+	p.dailyRead.close()
 	p.loadLedger()
 }
 
@@ -757,14 +751,14 @@ func positionsFormField(c ui.C, label string, control func()) {
 }
 
 func (p *positionsPanel) dailyDialog(c ui.C) {
-	if !p.dailyOpen {
+	if !p.daily.open {
 		return
 	}
 	title := "每日复盘"
 	if p.dailyEditDate != "" {
 		title = "每日复盘 · " + p.dailyEditDate
 	}
-	ui.Modal(c, &p.dailyOpen, title, ui.ModalSpec{Width: 560}, func() {
+	ui.Modal(c, &p.daily.open, title, ui.ModalSpec{Width: 560}, func() {
 		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
 			if p.dailyEditDate != "" {
 				ui.Text(c, p.dailyEditDate).FontSize(typography.SizeBody).Mono()
@@ -777,36 +771,31 @@ func (p *positionsPanel) dailyDialog(c ui.C) {
 				})
 			}
 			ui.TextArea(c, &p.dailyText, "复盘", "记录今天的盘面与判断").Height(160)
-			if p.dailyError != "" {
-				typography.Caption(c, p.dailyError).Color(c.Theme().Danger)
-			}
+			dialogError(c, p.daily.error)
 		})
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
-			p.dailyOpen = false
+		dialogFooter(c, dialogAction{label: "保存", run: p.saveDaily}, func() {
+			p.daily.close()
 			p.dailyPick.Open = false
-		}
-		if ui.Button(c, "保存").Clicked() {
-			p.saveDaily()
-		}
+		})
 	})
 }
 
 func (p *positionsPanel) dailyReadDialog(c ui.C) {
-	if !p.dailyReadOpen {
+	if !p.dailyRead.open {
 		return
 	}
-	title := "每日复盘 · " + p.dailyRead.ReviewDate
-	ui.Modal(c, &p.dailyReadOpen, title, ui.ModalSpec{Width: 560}, func() {
-		positionsTextBlock(c, p.dailyRead.Review)
+	title := "每日复盘 · " + p.dailyReview.ReviewDate
+	ui.Modal(c, &p.dailyRead.open, title, ui.ModalSpec{Width: 560}, func() {
+		positionsTextBlock(c, p.dailyReview.Review)
 	}, func() {
 		if ui.Button(c, "关闭").Outline().Clicked() {
-			p.dailyReadOpen = false
+			p.dailyRead.close()
 		}
 		if p.selectedPosition() != nil {
 			if ui.Button(c, "编辑").Clicked() {
-				review := p.dailyRead
-				p.dailyReadOpen = false
+				review := p.dailyReview
+				p.dailyRead.close()
 				p.openDailyEdit(review)
 			}
 		}
@@ -814,46 +803,39 @@ func (p *positionsPanel) dailyReadDialog(c ui.C) {
 }
 
 func (p *positionsPanel) roundEditDialog(c ui.C) {
-	if !p.roundEditOpen {
+	if !p.roundEdit.open {
 		return
 	}
-	ui.Modal(c, &p.roundEditOpen, "本轮复盘", ui.ModalSpec{Width: 560}, func() {
+	ui.Modal(c, &p.roundEdit.open, "本轮复盘", ui.ModalSpec{Width: 560}, func() {
 		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
 			ui.TextArea(c, &p.roundDraft, "复盘",
 				"买入理由 / 卖出理由 / 买点审视 / 卖点审视 / 交易心得").Height(180)
-			if p.roundError != "" {
-				typography.Caption(c, p.roundError).Color(c.Theme().Danger)
-			}
+			dialogError(c, p.roundEdit.error)
 		})
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
-			p.roundEditOpen = false
-		}
-		if ui.Button(c, "保存复盘").Clicked() {
-			p.saveRound()
-		}
+		dialogFooter(c, dialogAction{label: "保存复盘", run: p.saveRound}, p.roundEdit.close)
 	})
 }
 
 func (p *positionsPanel) roundReadDialog(c ui.C) {
-	if !p.roundReadOpen {
+	if !p.roundRead.open {
 		return
 	}
-	ui.Modal(c, &p.roundReadOpen, "本轮复盘", ui.ModalSpec{Width: 560}, func() {
+	ui.Modal(c, &p.roundRead.open, "本轮复盘", ui.ModalSpec{Width: 560}, func() {
 		positionsTextBlock(c, p.roundReadText)
 	}, func() {
 		if ui.Button(c, "关闭").Outline().Clicked() {
-			p.roundReadOpen = false
+			p.roundRead.close()
 		}
 		if ui.Button(c, "编辑").Clicked() {
-			p.roundReadOpen = false
+			p.roundRead.close()
 			p.openRoundEdit()
 		}
 	})
 }
 
 func (p *positionsPanel) tradeDialog(c ui.C) {
-	if !p.tradeOpen {
+	if !p.trade.open {
 		return
 	}
 	title := "委托" + domain.TradeTypeLabel(p.tradeType)
@@ -865,7 +847,7 @@ func (p *positionsPanel) tradeDialog(c ui.C) {
 		p.tradePair.ensure(c)
 	}
 
-	ui.Modal(c, &p.tradeOpen, title, ui.ModalSpec{Width: 640}, func() {
+	ui.Modal(c, &p.trade.open, title, ui.ModalSpec{Width: 640}, func() {
 		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
 			ui.Row(c).Gap(layout.BlockGap).Children(func() {
 				positionsFormColumn(c, "股票名称", func() {
@@ -964,17 +946,10 @@ func (p *positionsPanel) tradeDialog(c ui.C) {
 				}
 			})
 
-			if p.tradeError != "" {
-				typography.Caption(c, p.tradeError).Color(c.Theme().Danger)
-			}
+			dialogError(c, p.trade.error)
 		})
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
-			p.closeTrade()
-		}
-		if ui.Button(c, domain.TradeTypeLabel(p.tradeType)).Clicked() {
-			p.submitTrade()
-		}
+		dialogFooter(c, dialogAction{label: domain.TradeTypeLabel(p.tradeType), run: p.submitTrade}, p.closeTrade)
 	})
 }
 
@@ -1030,10 +1005,10 @@ func positionsSummaryRow(c ui.C, label, value string) {
 }
 
 func (p *positionsPanel) tradeEditDialog(c ui.C) {
-	if !p.editOpen {
+	if !p.tradeEdit.open {
 		return
 	}
-	ui.Modal(c, &p.editOpen, "编辑成交", ui.ModalSpec{Width: 420}, func() {
+	ui.Modal(c, &p.tradeEdit.open, "编辑成交", ui.ModalSpec{Width: 420}, func() {
 		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
 			positionsFormField(c, "价格（元）", func() {
 				ui.TextField(c, &p.editPrice, "价格（元）", "0.00").Mono()
@@ -1041,38 +1016,24 @@ func (p *positionsPanel) tradeEditDialog(c ui.C) {
 			positionsFormField(c, "手数", func() {
 				ui.TextField(c, &p.editLots, "手数", "1").Mono()
 			})
-			if p.editError != "" {
-				typography.Caption(c, p.editError).Color(c.Theme().Danger)
-			}
+			dialogError(c, p.tradeEdit.error)
 		})
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
-			p.editOpen = false
-		}
-		if ui.Button(c, "保存").Clicked() {
-			p.saveTradeEdit()
-		}
+		dialogFooter(c, dialogAction{label: "保存", run: p.saveTradeEdit}, p.tradeEdit.close)
 	})
 }
 
 func (p *positionsPanel) deleteDialog(c ui.C) {
-	if !p.deleteOpen {
+	if !p.deleteOrder.open {
 		return
 	}
-	ui.Modal(c, &p.deleteOpen, "删除整笔委托", ui.ModalSpec{Width: 420}, func() {
+	ui.Modal(c, &p.deleteOrder.open, "删除整笔委托", ui.ModalSpec{Width: 420}, func() {
 		ui.Column(c).Gap(layout.BlockGap).Children(func() {
 			typography.Body(c, "删除后持仓与资金会按重放结果回滚，确定继续？")
-			if p.deleteError != "" {
-				typography.Caption(c, p.deleteError).Color(c.Theme().Danger)
-			}
+			dialogError(c, p.deleteOrder.error)
 		})
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
-			p.deleteOpen = false
-		}
-		if ui.Button(c, "删除").Destructive().Clicked() {
-			p.confirmDeleteOrder()
-		}
+		dialogFooter(c, dialogAction{label: "删除", danger: true, run: p.confirmDeleteOrder}, p.deleteOrder.close)
 	})
 }
 
@@ -1182,7 +1143,7 @@ func (p *positionsPanel) openLedger() {
 
 func (p *positionsPanel) openDailyToday(position *domain.StockPosition) {
 	today := domain.Today()
-	p.dailyOpen = true
+	p.daily.begin()
 	p.dailyEditDate = ""
 	p.dailyDate = today
 	p.dailyText = p.templates.DailyTemplate
@@ -1192,22 +1153,20 @@ func (p *positionsPanel) openDailyToday(position *domain.StockPosition) {
 			break
 		}
 	}
-	p.dailyError = ""
 	p.dailyPick.Open = false
 }
 
 func (p *positionsPanel) openDailyEdit(review domain.StockDayReview) {
-	p.dailyOpen = true
+	p.daily.begin()
 	p.dailyEditDate = review.ReviewDate
 	p.dailyDate = review.ReviewDate
 	p.dailyText = review.Review
-	p.dailyError = ""
 	p.dailyPick.Open = false
 }
 
 func (p *positionsPanel) openDailyRead(review domain.StockDayReview) {
-	p.dailyRead = review
-	p.dailyReadOpen = true
+	p.dailyReview = review
+	p.dailyRead.open = true
 }
 
 func (p *positionsPanel) saveDaily() {
@@ -1220,25 +1179,25 @@ func (p *positionsPanel) saveDaily() {
 		date = p.dailyEditDate
 	}
 	if _, ok := domain.ParseDiaryDate(date); !ok {
-		p.dailyError = "日期要写成 YYYY-MM-DD"
+		p.daily.fail("日期要写成 YYYY-MM-DD")
 		return
 	}
 	if date > domain.Today() {
-		p.dailyError = "每日复盘只能写到当天"
+		p.daily.fail("每日复盘只能写到当天")
 		return
 	}
 	opened := p.roundOpenedDate(position.StockCode)
 	if opened != "" && date < opened {
-		p.dailyError = "每日复盘不能早于本轮建仓日（" + opened + "）"
+		p.daily.fail("每日复盘不能早于本轮建仓日（" + opened + "）")
 		return
 	}
 	editing := p.dailyEditDate != ""
 	if _, err := p.repo.UpdateStockDayReview(context.Background(), p.active(),
 		position.StockCode, date, p.dailyText); err != nil {
-		p.dailyError = positionsErrorText(err)
+		p.daily.fail(positionsErrorText(err))
 		return
 	}
-	p.dailyOpen = false
+	p.daily.close()
 	p.dailyPick.Open = false
 	if editing {
 		p.notify("复盘已更新", ui.ToastSuccess)
@@ -1253,9 +1212,8 @@ func (p *positionsPanel) openRoundEdit() {
 	if position == nil {
 		return
 	}
-	p.roundEditOpen = true
-	p.roundReadOpen = false
-	p.roundError = ""
+	p.roundEdit.begin()
+	p.roundRead.close()
 	if strings.TrimSpace(position.Review) != "" {
 		p.roundDraft = position.Review
 	} else {
@@ -1269,8 +1227,8 @@ func (p *positionsPanel) openRoundRead() {
 		return
 	}
 	p.roundReadText = position.Review
-	p.roundReadOpen = true
-	p.roundEditOpen = false
+	p.roundRead.begin()
+	p.roundEdit.close()
 }
 
 func (p *positionsPanel) saveRound() {
@@ -1280,17 +1238,16 @@ func (p *positionsPanel) saveRound() {
 	}
 	if err := p.repo.UpdateStockPositionReview(context.Background(), p.active(),
 		position.StockCode, p.roundDraft); err != nil {
-		p.roundError = positionsErrorText(err)
+		p.roundEdit.fail(positionsErrorText(err))
 		return
 	}
-	p.roundEditOpen = false
+	p.roundEdit.close()
 	p.notify("复盘已保存", ui.ToastSuccess)
 	p.afterWrite()
 }
 
 func (p *positionsPanel) openTrade(kind string, position *domain.StockPosition) {
 	p.tradeType = kind
-	p.tradeError = ""
 	p.tradePair.begin()
 	p.tradePick.Open = false
 	positionLots := ""
@@ -1309,14 +1266,14 @@ func (p *positionsPanel) openTrade(kind string, position *domain.StockPosition) 
 		p.tradeTag = p.tags[0]
 	}
 	p.tradeFee = p.feeFormForTrade(kind, position)
-	p.tradeOpen = true
+	p.trade.begin()
 }
 
 func (p *positionsPanel) closeTrade() {
-	p.tradeOpen = false
+	p.trade.close()
 	p.tradePair.end()
 	p.tradePick.Open = false
-	p.tradeError = ""
+	p.trade.fail("")
 }
 
 func (p *positionsPanel) removeTradeFill(index int) {
@@ -1328,7 +1285,7 @@ func (p *positionsPanel) removeTradeFill(index int) {
 
 func (p *positionsPanel) submitTrade() {
 	if p.repo == nil {
-		p.tradeError = "还没有打开工作空间"
+		p.trade.fail("还没有打开工作空间")
 		return
 	}
 	fills := make([]repository.StockFill, 0, len(p.tradeFills))
@@ -1356,7 +1313,7 @@ func (p *positionsPanel) submitTrade() {
 		request.RoundFee = &round
 	}
 	if _, err := p.repo.CreateStockOrder(context.Background(), request); err != nil {
-		p.tradeError = positionsErrorText(err)
+		p.trade.fail(positionsErrorText(err))
 		return
 	}
 	p.closeTrade()
@@ -1368,8 +1325,7 @@ func (p *positionsPanel) openTradeEdit(trade domain.StockTrade) {
 	p.editTradeID = trade.ID
 	p.editPrice = domain.MilliToYuan(trade.PriceMilli)
 	p.editLots = strconv.Itoa(trade.Lots)
-	p.editError = ""
-	p.editOpen = true
+	p.tradeEdit.begin()
 }
 
 func (p *positionsPanel) saveTradeEdit() {
@@ -1382,18 +1338,17 @@ func (p *positionsPanel) saveTradeEdit() {
 		PriceMilli: positionsPriceMilli(p.editPrice),
 		Lots:       positionsLots(p.editLots),
 	}); err != nil {
-		p.editError = positionsErrorText(err)
+		p.tradeEdit.fail(positionsErrorText(err))
 		return
 	}
-	p.editOpen = false
+	p.tradeEdit.close()
 	p.notify("成交已更新", ui.ToastSuccess)
 	p.afterWrite()
 }
 
 func (p *positionsPanel) openDeleteOrder(trade domain.StockTrade) {
 	p.deleteOrderID = trade.OrderID
-	p.deleteError = ""
-	p.deleteOpen = true
+	p.deleteOrder.begin()
 }
 
 func (p *positionsPanel) confirmDeleteOrder() {
@@ -1401,10 +1356,10 @@ func (p *positionsPanel) confirmDeleteOrder() {
 		return
 	}
 	if err := p.repo.DeleteStockOrder(context.Background(), p.active(), p.deleteOrderID); err != nil {
-		p.deleteError = positionsErrorText(err)
+		p.deleteOrder.fail(positionsErrorText(err))
 		return
 	}
-	p.deleteOpen = false
+	p.deleteOrder.close()
 	p.deleteOrderID = ""
 	p.afterWrite()
 }

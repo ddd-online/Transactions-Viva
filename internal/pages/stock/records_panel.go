@@ -120,23 +120,25 @@ type recordsPanel struct {
 
 	ledgerEdit ledgerEditor
 
-	reviewOpen    bool
+	review        dialog
 	reviewRoundID string
 	reviewDraft   string
-	reviewError   string
 
-	readOpen  bool
-	readTitle string
-	readText  string
+	readDialog dialog
+	readTitle  string
+	readText   string
 
-	editOpen   bool
-	editTrade  domain.StockTrade
-	editPrice  string
-	editLots   string
-	editError  string
-	deleteOpen bool
-	deleteID   string
-	deleteNote string
+	editTrade dialog
+	tradeEdit domain.StockTrade
+	editPrice string
+	editLots  string
+
+	deleteTrade dialog
+	deleteID    string
+	deleteNote  string
+
+	// overlays is every modal this screen can open.
+	overlays dialogGroup
 
 	focusCode  string
 	focusRound string
@@ -154,6 +156,7 @@ func newRecordsPanel(accounts *accountStore, feed *quoteFeed) *recordsPanel {
 	}
 	p.historyList.Label = p.historyLabel
 	p.roundList.Label = p.roundLabel
+	p.overlays.add(&p.review, &p.readDialog, &p.editTrade, &p.deleteTrade)
 	return p
 }
 
@@ -390,13 +393,8 @@ func (p *recordsPanel) chooseHistory(index int) {
 
 // CloseOverlays dismisses the panel's dialogs when the shell leaves the screen.
 func (p *recordsPanel) CloseOverlays() {
+	p.overlays.closeAll()
 	p.ledgerEdit.close()
-	p.reviewOpen = false
-	p.reviewError = ""
-	p.readOpen = false
-	p.editOpen = false
-	p.editError = ""
-	p.deleteOpen = false
 }
 
 // body declares the 记录 pane under the merged 记录 screen's toolbar: the 280 px
@@ -944,25 +942,25 @@ func (p *recordsPanel) openReviewEditor(round domain.StockTradeRound) {
 	if strings.TrimSpace(p.reviewDraft) == "" {
 		p.reviewDraft = p.reviewTemplate
 	}
-	p.reviewError = ""
-	p.reviewOpen = true
+	p.review.begin()
 }
 
 func (p *recordsPanel) openRead(title, text string) {
-	p.readTitle, p.readText, p.readOpen = title, text, true
+	p.readDialog.begin()
+	p.readTitle, p.readText = title, text
 }
 
 func (p *recordsPanel) saveRoundReview() {
 	if p.repo == nil {
-		p.reviewError = "还没有打开工作空间"
+		p.review.fail("还没有打开工作空间")
 		return
 	}
 	if err := p.repo.UpdateStockRoundReview(context.Background(), p.active(),
 		p.reviewRoundID, p.reviewDraft); err != nil {
-		p.reviewError = err.Error()
+		p.review.fail(err.Error())
 		return
 	}
-	p.reviewOpen = false
+	p.review.close()
 	p.notify("复盘已保存", ui.ToastSuccess)
 	p.Reload()
 	p.changed()
@@ -981,40 +979,39 @@ func (p *recordsPanel) saveRoundTag(roundID, tag string) {
 }
 
 func (p *recordsPanel) openTradeEdit(trade domain.StockTrade) {
-	p.editTrade = trade
+	p.tradeEdit = trade
 	p.editPrice = domain.MilliToYuan(trade.PriceMilli)
 	p.editLots = strconv.Itoa(trade.Lots)
-	p.editError = ""
-	p.editOpen = true
+	p.editTrade.begin()
 }
 
 func (p *recordsPanel) saveTradeEdit() {
 	if p.repo == nil {
-		p.editError = "还没有打开工作空间"
+		p.editTrade.fail("还没有打开工作空间")
 		return
 	}
 	price, err := strconv.ParseFloat(strings.TrimSpace(p.editPrice), 64)
 	if err != nil || price <= 0 {
-		p.editError = "请填写大于 0 的成交价"
+		p.editTrade.fail("请填写大于 0 的成交价")
 		return
 	}
 	lots, err := strconv.Atoi(strings.TrimSpace(p.editLots))
 	if err != nil || lots <= 0 {
-		p.editError = "请填写大于 0 的手数"
+		p.editTrade.fail("请填写大于 0 的手数")
 		return
 	}
 	request := repository.StockTradeUpdate{
 		AccountID:  p.active(),
-		TradeID:    p.editTrade.ID,
+		TradeID:    p.tradeEdit.ID,
 		PriceMilli: domain.PriceYuanToMilli(price),
 		Lots:       lots,
-		TradeTime:  p.editTrade.TradeTime,
+		TradeTime:  p.tradeEdit.TradeTime,
 	}
 	if err := p.repo.UpdateStockTrade(context.Background(), request); err != nil {
-		p.editError = err.Error()
+		p.editTrade.fail(err.Error())
 		return
 	}
-	p.editOpen = false
+	p.editTrade.close()
 	p.notify("成交已更新", ui.ToastSuccess)
 	p.Reload()
 	p.changed()
@@ -1024,70 +1021,61 @@ func (p *recordsPanel) askDeleteOrder(trade domain.StockTrade) {
 	p.deleteID = trade.OrderID
 	p.deleteNote = fmt.Sprintf("%s %s %d 手",
 		domain.TradeTypeLabel(trade.TradeType), domain.MilliToYuan(trade.PriceMilli), trade.Lots)
-	p.deleteOpen = true
+	p.deleteTrade.begin()
 }
 
 func (p *recordsPanel) confirmDeleteOrder() {
 	if p.repo == nil {
-		p.deleteOpen = false
+		p.deleteTrade.close()
 		return
 	}
 	if err := p.repo.DeleteStockOrder(context.Background(), p.active(), p.deleteID); err != nil {
-		p.deleteOpen = false
+		p.deleteTrade.close()
 		p.notify("删除委托失败："+err.Error(), ui.ToastError)
 		return
 	}
-	p.deleteOpen = false
+	p.deleteTrade.close()
 	p.Reload()
 	p.changed()
 }
 
 // reviewModal edits one archived round's review.
 func (p *recordsPanel) reviewModal(c ui.C) {
-	if !p.reviewOpen {
+	if !p.review.open {
 		return
 	}
-	theme := c.Theme()
-	ui.Modal(c, &p.reviewOpen, "本轮复盘", ui.ModalSpec{Width: 560}, func() {
+	ui.Modal(c, &p.review.open, "本轮复盘", ui.ModalSpec{Width: 560}, func() {
 		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
 			typography.Caption(c, "复盘")
 			ui.TextArea(c, &p.reviewDraft, "复盘",
 				"买入理由 / 卖出理由 / 买点审视 / 卖点审视 / 交易心得").
 				FillWidth().Height(160)
-			if p.reviewError != "" {
-				typography.Caption(c, p.reviewError).Color(theme.Danger)
-			}
+			dialogError(c, p.review.error)
 		})
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
-			p.reviewOpen = false
-		}
-		if ui.Button(c, "保存复盘").Clicked() {
-			p.saveRoundReview()
-		}
+		dialogFooter(c, dialogAction{label: "保存复盘", run: p.saveRoundReview}, p.review.close)
 	})
 }
 
 // readModal shows a day review or a saved round review in full, read-only.
 func (p *recordsPanel) readModal(c ui.C) {
-	if !p.readOpen {
+	if !p.readDialog.open {
 		return
 	}
-	ui.Modal(c, &p.readOpen, p.readTitle, ui.ModalSpec{Width: 560}, func() {
+	ui.Modal(c, &p.readDialog.open, p.readTitle, ui.ModalSpec{Width: 560}, func() {
 		ui.Wrap(c, p.readText).FontSize(typography.SizeBody)
 	}, func() {
 		if ui.Button(c, "关闭").Outline().Clicked() {
-			p.readOpen = false
+			p.readDialog.close()
 		}
 	})
 }
 
 func (p *recordsPanel) editModal(c ui.C) {
-	if !p.editOpen {
+	if !p.editTrade.open {
 		return
 	}
-	theme := c.Theme()
-	ui.Modal(c, &p.editOpen, "编辑成交", ui.ModalSpec{
+	ui.Modal(c, &p.editTrade.open, "编辑成交", ui.ModalSpec{
 		Width:       400,
 		Description: "改动后会按成交重算这一笔的手续费、持仓与资金。",
 	}, func() {
@@ -1096,36 +1084,24 @@ func (p *recordsPanel) editModal(c ui.C) {
 			ui.TextField(c, &p.editPrice, "成交价（元）", "0.00").Mono()
 			typography.Caption(c, "手数")
 			ui.TextField(c, &p.editLots, "手数", "0")
-			if p.editError != "" {
-				typography.Caption(c, p.editError).Color(theme.Danger)
-			}
+			dialogError(c, p.editTrade.error)
 		})
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
-			p.editOpen = false
-		}
-		if ui.Button(c, "保存").Clicked() {
-			p.saveTradeEdit()
-		}
+		dialogFooter(c, dialogAction{label: "保存", run: p.saveTradeEdit}, p.editTrade.close)
 	})
 }
 
 func (p *recordsPanel) deleteModal(c ui.C) {
-	if !p.deleteOpen {
+	if !p.deleteTrade.open {
 		return
 	}
-	ui.Modal(c, &p.deleteOpen, "删除整笔委托", ui.ModalSpec{
+	ui.Modal(c, &p.deleteTrade.open, "删除整笔委托", ui.ModalSpec{
 		Width:       380,
 		Description: "删除后持仓与资金会按重放结果回滚，确定继续？",
 	}, func() {
 		typography.Caption(c, "将删除 "+p.deleteNote+" 所在的整笔委托。")
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
-			p.deleteOpen = false
-		}
-		if ui.Button(c, "删除").Destructive().Clicked() {
-			p.confirmDeleteOrder()
-		}
+		dialogFooter(c, dialogAction{label: "删除", danger: true, run: p.confirmDeleteOrder}, p.deleteTrade.close)
 	})
 }
 
