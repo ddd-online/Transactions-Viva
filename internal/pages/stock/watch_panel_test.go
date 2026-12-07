@@ -19,13 +19,15 @@ import (
 	"transactions/internal/stockquote"
 )
 
-// watchTestRepo answers the 观察 page's seven methods over memory: the list, the
-// notes keyed by the stock, and the writes.
+// watchTestRepo answers the 观察 page's seam over memory: the list, the notes
+// keyed by the stock, the account picture the 持仓中 mark reads, and the writes.
 type watchTestRepo struct {
-	watches []domain.StockWatch
-	groups  []domain.StockWatchGroup
-	notes   map[string][]domain.StockWatchNote
-	failOn  string
+	watches   []domain.StockWatch
+	groups    []domain.StockWatchGroup
+	notes     map[string][]domain.StockWatchNote
+	positions []domain.StockPosition
+	trades    []domain.StockTrade
+	failOn    string
 }
 
 func newWatchTestRepo() *watchTestRepo {
@@ -58,6 +60,14 @@ func (r *watchTestRepo) StockWatches(context.Context, string) ([]domain.StockWat
 		}
 	}
 	return out, nil
+}
+
+func (r *watchTestRepo) StockPositions(context.Context, string) ([]domain.StockPosition, error) {
+	return append([]domain.StockPosition(nil), r.positions...), nil
+}
+
+func (r *watchTestRepo) StockTrades(context.Context, string) ([]domain.StockTrade, error) {
+	return append([]domain.StockTrade(nil), r.trades...), nil
 }
 
 func (r *watchTestRepo) StockWatchNotes(_ context.Context, _ string, code string) ([]domain.StockWatchNote, error) {
@@ -296,6 +306,35 @@ func TestWatchHeaderShowsTheJoinedDate(t *testing.T) {
 	}
 	if got := watchJoined(0); got != "加入时间未知" {
 		t.Fatalf("watchJoined(0) = %q, want the unknown state", got)
+	}
+}
+
+// TestWatchMarksAHeldStock: 观察与持仓互不排斥, so a watched stock the account
+// still holds wears 持仓中 — on its card, and on the header while it is chosen.
+func TestWatchMarksAHeldStock(t *testing.T) {
+	repo := newWatchTestRepo()
+	repo.seed("600519", "贵州茅台", "", time.Now().Add(-time.Hour).Unix(), nil)
+	repo.seed("000001", "平安银行", "", time.Now().Unix(), nil)
+	repo.positions = []domain.StockPosition{{StockCode: "600519", StockName: "贵州茅台", Quantity: 100}}
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+
+	count := func() (seen int) {
+		for _, text := range watchSnapshotTexts(driver) {
+			if text == "持仓中" {
+				seen++
+			}
+		}
+		return seen
+	}
+
+	// The newest stock is chosen on entry, so only the held card marks itself.
+	if got := count(); got != 1 {
+		t.Fatalf("持仓中 paints %d times, want the held card's one", got)
+	}
+	pagetest.Click(t, driver, "贵州茅台 600519 持仓中")
+	if got := count(); got != 2 {
+		t.Fatalf("the chosen held stock marks %d times, want its card and header", got)
 	}
 }
 
@@ -864,10 +903,12 @@ func TestWatchUnnamedStockShowsItsCodeOnce(t *testing.T) {
 }
 
 // TestWatchLongNameAtTheMinimumWindow: a long name and a long reason stay inside
-// the 749 px content area instead of pushing the header's numbers out.
+// the 749 px content area instead of pushing the header's numbers out. The held
+// badge rides in the same two rows, so it is under the same squeeze.
 func TestWatchLongNameAtTheMinimumWindow(t *testing.T) {
 	repo := newWatchTestRepo()
 	repo.seed("600519", "贵州茅台酒股份有限公司特别长的股票名称二十八画", "等回踩五日线不破，缩量就试一手，放量突破再加", time.Now().Unix(), nil)
+	repo.positions = []domain.StockPosition{{StockCode: "600519", Quantity: 100}}
 	p := newWatchTestPanel(t, repo)
 	// The failure this guards is the long name plus the header's numbers: with
 	// no quote there are no numbers to squeeze against.
@@ -877,6 +918,9 @@ func TestWatchLongNameAtTheMinimumWindow(t *testing.T) {
 	driver := newWatchDriver(t, p)
 	if !watchShows(driver, "1720.30") || !watchShows(driver, "+1.19%") {
 		t.Fatal("the header painted no price for the long name to squeeze")
+	}
+	if !watchShows(driver, "持仓中") {
+		t.Fatal("the held badge did not paint")
 	}
 	snapshot := driver.Snapshot()
 	for _, text := range snapshot.Texts {

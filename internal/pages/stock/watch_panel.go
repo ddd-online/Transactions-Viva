@@ -23,12 +23,16 @@ import (
 )
 
 // watchRepository is the 观察 page's own seam: the list, its tags, one stock's
-// notes and the writes both ask for. The workspace satisfies it; a test hands
-// the panel a fake with exactly these methods.
+// notes and the writes both ask for. The positions and trades are the account
+// picture the card's 持仓中 mark is read from — a reading aid, not watchlist
+// data. The workspace satisfies it; a test hands the panel a fake with exactly
+// these methods.
 type watchRepository interface {
 	StockWatches(ctx context.Context, accountID string) ([]domain.StockWatch, error)
 	StockWatchGroups(ctx context.Context, accountID string) ([]domain.StockWatchGroup, error)
 	StockWatchNotes(ctx context.Context, accountID, stockCode string) ([]domain.StockWatchNote, error)
+	StockPositions(ctx context.Context, accountID string) ([]domain.StockPosition, error)
+	StockTrades(ctx context.Context, accountID string) ([]domain.StockTrade, error)
 	AddStockWatch(ctx context.Context, accountID, stockCode, stockName, reason, groupName string, refPriceMilli *int64) (domain.StockWatch, error)
 	SetStockWatchTags(ctx context.Context, accountID, stockCode string, tags []string) error
 	UpdateStockWatchReason(ctx context.Context, accountID, stockCode, reason string) error
@@ -52,6 +56,12 @@ type watchPanel struct {
 	feed     *quoteFeed
 	toaster  *ui.Toaster
 	onChange func()
+	// book is where the cards' 持仓中 mark is read from: the section's one
+	// cached account picture, or the watch seam's own positions and trades when
+	// the screen is driven alone.
+	book func() (*stockBook, error)
+	// held is the codes the account still holds, keyed for the rail's mark.
+	held map[string]bool
 	// pageScroll is the keyboard's handle on the rail: PageUp and PageDown.
 	pageScroll layout.PageScroll
 
@@ -183,8 +193,18 @@ type watchQuoteResult struct {
 // setRepository connects the panel to a workspace and reads the active account.
 func (p *watchPanel) setRepository(repo watchRepository) {
 	p.repo = repo
+	p.book = nil
+	if repo != nil {
+		p.book = func() (*stockBook, error) {
+			return loadStockBook(context.Background(), p.active(), stockBookSource{
+				positions: repo.StockPositions,
+				trades:    repo.StockTrades,
+			})
+		}
+	}
 	p.CloseOverlays()
 	p.watches, p.notes, p.selected = nil, nil, ""
+	p.held = nil
 	p.tagInput = inputtag.New()
 	p.tagReject, p.tagRejectFor = "", ""
 	p.Reload()
@@ -201,6 +221,7 @@ func (p *watchPanel) active() string {
 // survived, and loads its notes.
 func (p *watchPanel) Reload() {
 	p.errorMessage = ""
+	p.held = nil
 	if p.repo == nil || p.active() == "" {
 		p.watches, p.groups, p.notes, p.selected = nil, nil, nil, ""
 		return
@@ -216,6 +237,7 @@ func (p *watchPanel) Reload() {
 		return
 	}
 	p.watches, p.groups = items, groups
+	p.held = p.heldCodes()
 	if !p.isWatched(p.selected) {
 		p.selected = ""
 		if len(items) > 0 {
@@ -223,6 +245,24 @@ func (p *watchPanel) Reload() {
 		}
 	}
 	p.loadNotes()
+}
+
+// heldCodes reads the codes the account still holds, keyed for the rail's mark.
+// The mark is a reading aid on the card, not data: a book that cannot be read
+// leaves every stock unmarked rather than replacing the watchlist with an error.
+func (p *watchPanel) heldCodes() map[string]bool {
+	if p.book == nil {
+		return nil
+	}
+	book, err := p.book()
+	if err != nil {
+		return nil
+	}
+	held := make(map[string]bool, len(book.held))
+	for _, position := range book.held {
+		held[position.StockCode] = true
+	}
+	return held
 }
 
 // loadNotes reads the chosen stock's notes. The list is small and the screen
@@ -416,10 +456,14 @@ func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
 	}
 
 	// The accessible name of a stock with no name yet is the code alone: spelling
-	// it twice reads like a bug to a screen reader too.
+	// it twice reads like a bug to a screen reader too. A held stock says so in
+	// its name, the same words its badge shows.
 	hitLabel := name
 	if name != watch.StockCode {
 		hitLabel = name + " " + watch.StockCode
+	}
+	if p.held[watch.StockCode] {
+		hitLabel += " 持仓中"
 	}
 	card := ui.Column(c.Key(watch.StockCode)).FillWidth().
 		Pad(layout.BlockGap).Gap(4).
@@ -445,6 +489,9 @@ func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
 			// reads like a bug.
 			if name != watch.StockCode {
 				typography.Caption(c, watch.StockCode).Mono().Color(label)
+			}
+			if p.held[watch.StockCode] {
+				watchHeldMark(c)
 			}
 		})
 		// The 自加入 reading sits in a fixed cell at the card's right edge, so
@@ -565,6 +612,9 @@ func (p *watchPanel) header(c ui.C, watch *domain.StockWatch) {
 			typography.Section(c, name).Ellipsis()
 			copyableCode(c, watch.StockCode, p.toaster)
 		}
+		if p.held[watch.StockCode] {
+			watchHeldMark(c)
+		}
 		ui.Spacer(c)
 		// No price, no reading: a bare dash beside the name says nothing the
 		// card's 现价 does not already say.
@@ -642,6 +692,18 @@ func watchTagChip(c ui.C, tag string) {
 	ui.Row(c.Key("watch-tag-" + tag)).PadX(8).PadY(2).Radius(5.5).
 		Background(theme.Muted).Items(ui.Center).Children(func() {
 		ui.Text(c, tag).FontSize(typography.SizeCaption).Color(theme.MutedForeground)
+	})
+}
+
+// watchHeldMark is the badge a watched stock wears while the account still
+// holds it: 观察与持仓互不排斥, so the rail has to say which watched stocks are
+// also positions. It keeps the card's own fill and a hairline rim rather than a
+// tint, because the chosen card is already washed in the theme's accent.
+func watchHeldMark(c ui.C) {
+	theme := c.Theme()
+	ui.Row(c).Shrink(0).PadX(6).PadY(1).Radius(5.5).
+		Background(theme.Card).Border(1, theme.Border).Items(ui.Center).Children(func() {
+		ui.Text(c, "持仓中").FontSize(typography.SizeCaption).Color(theme.MutedForeground)
 	})
 }
 

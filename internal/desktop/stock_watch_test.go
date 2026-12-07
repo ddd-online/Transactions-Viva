@@ -73,6 +73,10 @@ func TestStockCardAddsToWatch(t *testing.T) {
 	if !shows(driver, "观察中") || !shows(driver, "浦发银行") {
 		t.Fatal("the watch page does not list the stock added from 持仓")
 	}
+	// The stock it came from is still a position, so the card says so.
+	if !shows(driver, "持仓中") {
+		t.Fatal("the held stock is not marked 持仓中 on its watch card")
+	}
 }
 
 // TestWatchPageAddsNotesAndRemoves: the screen's own add dialog, its note dialog

@@ -196,6 +196,7 @@ func (m *Model) shareBook() {
 	m.accountPanel.book = load
 	m.positions.book = load
 	m.records.book = load
+	m.watch.book = load
 }
 
 // bookLoader is the one account read: the first screen to reload after a change
