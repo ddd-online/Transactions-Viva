@@ -579,8 +579,8 @@ func (p *watchPanel) header(c ui.C, watch *domain.StockWatch) {
 	})
 }
 
-// facts is the quiet line under the header: how long the stock has been watched,
-// how far it has moved since it joined, and the one sentence saying why.
+// facts is the quiet line under the header: the day the stock joined the list,
+// how far it has moved since, and the one sentence saying why.
 func (p *watchPanel) facts(c ui.C, watch *domain.StockWatch) {
 	theme := c.Theme()
 	quote, hasQuote := p.feed.quote(watch.StockCode)
@@ -592,10 +592,10 @@ func (p *watchPanel) facts(c ui.C, watch *domain.StockWatch) {
 		selfText = positionsSignedPercent(&percent)
 	}
 	ui.Column(c).FillWidth().PadX(layout.Inset).PadBottom(layout.BlockGap).Gap(4).Children(func() {
-		// The facts are one quiet line: how long it has been watched and how far
-		// it has moved since. The actions live on the lines they edit, below.
+		// The facts are one quiet line: the day it joined and how far it has
+		// moved since. The actions live on the lines they edit, below.
 		ui.Row(c).FillWidth().Gap(layout.Gap).Items(ui.Center).Children(func() {
-			typography.Caption(c, watchAge(watch.AddedAt)).Muted()
+			typography.Caption(c, watchJoined(watch.AddedAt)).Muted()
 			typography.Caption(c, "自加入").Muted()
 			ui.Text(c, selfText).FontSize(typography.SizeCaption).Mono().
 				Color(pnlColor(*theme, selfValue))
@@ -1371,20 +1371,13 @@ func watchAddedDate(addedAt int64) string {
 	return time.Unix(addedAt, 0).Format(domain.DiaryDateLayout)
 }
 
-// watchAge names how long a stock has been on the list in whole local days: the
-// day it joined reads 今天加入, and every later day counts once.
-func watchAge(addedAt int64) string {
-	added, ok := domain.ParseDiaryDate(watchAddedDate(addedAt))
-	if !ok {
-		return "今天加入"
+// watchJoined names the local day a stock joined the list — 加入 2026-12-02 —
+// so the header says when it was added, with the year. A stock whose join time
+// the data does not carry says so instead of guessing today.
+func watchJoined(addedAt int64) string {
+	date := watchAddedDate(addedAt)
+	if date == "" {
+		return "加入时间未知"
 	}
-	today, ok := domain.ParseDiaryDate(domain.Today())
-	if !ok {
-		return "今天加入"
-	}
-	days := int(today.Sub(added).Hours() / 24)
-	if days <= 0 {
-		return "今天加入"
-	}
-	return "加入 " + strconv.Itoa(days) + " 天"
+	return "加入 " + date
 }

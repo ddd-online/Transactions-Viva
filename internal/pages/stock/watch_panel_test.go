@@ -281,6 +281,24 @@ func TestWatchListsTheAccountStocks(t *testing.T) {
 	}
 }
 
+// TestWatchHeaderShowsTheJoinedDate: the facts line names the local day the
+// stock joined, year included (加入 2026-12-02), not how many days it has been
+// on the list. A stock with no join time says so instead of guessing today.
+func TestWatchHeaderShowsTheJoinedDate(t *testing.T) {
+	repo := newWatchTestRepo()
+	added := time.Date(2026, 12, 2, 10, 30, 0, 0, time.Local).Unix()
+	repo.seed("600519", "贵州茅台", "", added, nil)
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+
+	if !watchShows(driver, "加入 2026-12-02") {
+		t.Fatalf("the header shows no joined date: %v", watchSnapshotTexts(driver))
+	}
+	if got := watchJoined(0); got != "加入时间未知" {
+		t.Fatalf("watchJoined(0) = %q, want the unknown state", got)
+	}
+}
+
 func TestWatchAddsThroughTheDrawer(t *testing.T) {
 	repo := newWatchTestRepo()
 	p := newWatchTestPanel(t, repo)
