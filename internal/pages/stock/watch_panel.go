@@ -479,7 +479,7 @@ func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
 			p.openToday()
 		}
 		if items.Item("复制股票代码").Clicked() {
-			p.copyCode(watch.StockCode)
+			copyStockCode(watch.StockCode, p.toaster)
 		}
 		items.Sub("移到分组", func(sub *ui.MenuItems) {
 			current := watch.GroupID
@@ -981,14 +981,18 @@ func (p *watchPanel) addFromElsewhere(code, name string) {
 	p.notify("已加入观察 "+strings.TrimSpace(name+" "+code), ui.ToastSuccess)
 }
 
-// watchMenu is the 加入观察 command the 持仓, 已清仓 and 明细 rows carry in their
-// context menus. A watched stock says so and does nothing: the menu answers the
-// state, it does not fail on the press.
-func watchMenu(c ui.C, target ui.Box, code, name string, watched func(string) bool, add func(string, string)) {
-	if watched == nil || add == nil {
-		return
-	}
+// stockMenu is the context menu the 持仓, 已清仓 and 明细 rows carry: the code,
+// then the 加入观察 command. A watched stock says so and does nothing on that
+// item: the menu answers the state, it does not fail on the press. Copying is
+// always offered — a code is worth pasting whether or not the stock is watched.
+func stockMenu(c ui.C, target ui.Box, code, name string, watched func(string) bool, add func(string, string), toaster *ui.Toaster) {
 	ui.ContextMenu(c, target, func(items *ui.MenuItems) {
+		if items.Item("复制股票代码").Clicked() {
+			copyStockCode(code, toaster)
+		}
+		if watched == nil || add == nil {
+			return
+		}
 		on := watched(code)
 		label := "加入观察"
 		if on {
@@ -1170,16 +1174,6 @@ func (p *watchPanel) notify(message string, kind ui.ToastKind) {
 	if p.toaster != nil {
 		p.toaster.Show(message, "", kind)
 	}
-}
-
-// copyCode puts a stock's code on the clipboard, as the pages' copyable codes
-// do.
-func (p *watchPanel) copyCode(code string) {
-	if err := ui.SetClipboardText(code); err != nil {
-		p.notify("复制股票代码失败："+err.Error(), ui.ToastError)
-		return
-	}
-	p.notify("已复制股票代码 "+code, ui.ToastSuccess)
 }
 
 // ------------------------------------------------------------------ 弹窗

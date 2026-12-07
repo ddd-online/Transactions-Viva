@@ -533,7 +533,7 @@ func (p *recordsPanel) historyRow(row ui.ListRow) {
 	if active {
 		row.Element.Background(state.Selected(*theme))
 	}
-	watchMenu(row.C, row.Element, history.StockCode, history.StockName, p.watched, p.addWatch)
+	stockMenu(row.C, row.Element, history.StockCode, history.StockName, p.watched, p.addWatch, p.toaster)
 	ui.Column(row.C).Grow(1).Gap(2).Children(func() {
 		ui.Row(row.C).FillWidth().Gap(6).Items(ui.Center).Children(func() {
 			typography.BodyStrong(row.C, name).Grow(1).Ellipsis()

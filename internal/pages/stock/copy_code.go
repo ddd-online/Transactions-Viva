@@ -45,6 +45,14 @@ func copyable(c ui.C, code string, toaster *ui.Toaster, text func(ui.C, string) 
 	if !label.Clicked() {
 		return
 	}
+	copyStockCode(code, toaster)
+}
+
+// copyStockCode puts a stock's code on the clipboard and reports the result in
+// the page's toasts. Every way to copy a code ends here, whether the press
+// landed on the code itself or on a row's context menu. The toaster may be nil,
+// as it is for a panel a test drives on its own: the copy still happens.
+func copyStockCode(code string, toaster *ui.Toaster) {
 	err := ui.SetClipboardText(code)
 	if toaster == nil {
 		return

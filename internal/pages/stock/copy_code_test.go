@@ -10,6 +10,7 @@ import (
 	"github.com/vivaui/viva/ui"
 
 	"transactions/internal/domain"
+	"transactions/internal/pages/pagetest"
 	"transactions/internal/repository"
 	"transactions/internal/store/storetest"
 )
@@ -139,6 +140,30 @@ func TestRecordsDetailCopiesItsCode(t *testing.T) {
 	}
 	if got := driver.Clipboard(); got != "600000" {
 		t.Fatalf("the clipboard holds %q, not the history's code", got)
+	}
+}
+
+// TestClosedStockCardMenuCopiesItsCode: the 已清仓 card carries the code in its
+// context menu too, so a closed stock can be pasted elsewhere without opening
+// it first. The press still announces itself in the page's toasts.
+func TestClosedStockCardMenuCopiesItsCode(t *testing.T) {
+	repo, accounts := recordLayoutFixture()
+	store := newAccountStore()
+	store.reset(accounts)
+	panel := newRecordsPanel(store, newQuoteFeed(nil))
+	panel.toaster = &ui.Toaster{}
+	panel.setRepository(repo)
+	panel.openRound = func(string, string) {}
+
+	driver := pagetest.Run(t, recordsTestView(panel))
+	pagetest.RightClickText(t, driver, "浦发银行")
+	pagetest.Click(t, driver, "复制股票代码")
+	if got := driver.Clipboard(); got != "600000" {
+		t.Fatalf("the clipboard holds %q, not the closed stock's code", got)
+	}
+	toasts := panel.toaster.GetToasts()
+	if len(toasts) != 1 || toasts[0].Kind != ui.ToastSuccess {
+		t.Fatalf("toasts = %+v, want one success for the copy", toasts)
 	}
 }
 

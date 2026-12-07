@@ -417,7 +417,7 @@ func (p *positionsPanel) positionCard(c ui.C, position *domain.StockPosition) {
 			}
 		})
 	})
-	watchMenu(c, card, position.StockCode, position.StockName, p.watched, p.addWatch)
+	stockMenu(c, card, position.StockCode, position.StockName, p.watched, p.addWatch, p.toaster)
 	if card.Clicked() {
 		p.selectPosition(position.StockCode)
 	}

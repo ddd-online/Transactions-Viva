@@ -88,6 +88,10 @@ type statisticsPanel struct {
 	accounts   *accountStore
 	repo       statisticsRepository
 
+	// toaster is the page's toast channel, shared with the stock section; the
+	// detail rows' menu announces a copied code through it.
+	toaster *ui.Toaster
+
 	// The section wires the jump: a stock name in the detail table opens its
 	// round on the 记录 pane.
 	onOpenRound func(code, roundID string)
@@ -822,7 +826,7 @@ func (p *statisticsPanel) detailRow(c ui.C, point domain.StockStatisticsPoint, t
 	// commands belong to the settlement, not to one cell of it.
 	row = row.Hit(ui.ID(c), "第 "+strconv.Itoa(point.Sequence)+" 笔 · "+
 		strings.TrimSpace(point.StockName+" "+point.StockCode))
-	watchMenu(c, row, point.StockCode, point.StockName, p.watched, p.addWatch)
+	stockMenu(c, row, point.StockCode, point.StockName, p.watched, p.addWatch, p.toaster)
 	row.Children(func() {
 		detailDate(c, point.OpenedAt, widths[detailOpened])
 		detailDate(c, point.ClosedAt, widths[detailClosed])
