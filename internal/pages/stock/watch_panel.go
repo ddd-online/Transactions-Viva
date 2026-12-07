@@ -62,6 +62,10 @@ type watchPanel struct {
 	book func() (*stockBook, error)
 	// held is the codes the account still holds, keyed for the rail's mark.
 	held map[string]bool
+	// onOpenPosition is the jump a held stock's name makes: the section shows
+	// that stock on 账户 › 持仓. A nil callback leaves the name inert, as it is
+	// for a panel a test drives on its own.
+	onOpenPosition func(code string)
 	// pageScroll is the keyboard's handle on the rail: PageUp and PageDown.
 	pageScroll layout.PageScroll
 
@@ -484,7 +488,7 @@ func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
 	}
 	card.Children(func() {
 		ui.Row(c).FillWidth().Gap(6).Items(ui.Center).Children(func() {
-			typography.BodyStrong(c, name).Grow(1).Ellipsis()
+			p.watchName(c, watch, name, typography.BodyStrong(c, name).Grow(1).Ellipsis())
 			// A stock with no name yet is its code: printing the code twice
 			// reads like a bug.
 			if name != watch.StockCode {
@@ -693,6 +697,26 @@ func watchTagChip(c ui.C, tag string) {
 		Background(theme.Muted).Items(ui.Center).Children(func() {
 		ui.Text(c, tag).FontSize(typography.SizeCaption).Color(theme.MutedForeground)
 	})
+}
+
+// watchName paints a card's title. For a stock the account still holds the name
+// is red, and it is the way to that stock's 持仓 detail; the rest of the card
+// still chooses the watch, so only the name jumps.
+func (p *watchPanel) watchName(c ui.C, watch *domain.StockWatch, name string, title ui.Box) {
+	if !p.held[watch.StockCode] {
+		return
+	}
+	title.Color(c.Theme().Danger)
+	if p.onOpenPosition == nil {
+		return
+	}
+	title.HitWith(ui.ID(c), "查看持仓 "+name, gfx.HitOptions{
+		Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand,
+		Description: "在持仓里看这只股票",
+	})
+	if title.Clicked() {
+		p.onOpenPosition(watch.StockCode)
+	}
 }
 
 // watchHeldMark is the badge a watched stock wears while the account still

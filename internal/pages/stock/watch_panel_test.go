@@ -338,6 +338,40 @@ func TestWatchMarksAHeldStock(t *testing.T) {
 	}
 }
 
+// TestWatchHeldNameIsRedAndOpensItsPosition: a held stock's name is red, and a
+// press on the name is the way to that stock's 持仓 detail — the rest of the
+// card still chooses the watch.
+func TestWatchHeldNameIsRedAndOpensItsPosition(t *testing.T) {
+	repo := newWatchTestRepo()
+	repo.seed("600519", "贵州茅台", "", time.Now().Unix(), nil)
+	repo.positions = []domain.StockPosition{{StockCode: "600519", Quantity: 100}}
+	p := newWatchTestPanel(t, repo)
+	var opened string
+	p.onOpenPosition = func(code string) { opened = code }
+
+	theme := ui.LightTheme()
+	page := ui.NewPage(ui.PageConfig{View: p.View, Theme: &theme})
+	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 749, Height: 580}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(driver.Close)
+
+	red := false
+	for _, text := range driver.Snapshot().Texts {
+		if text.Value == "贵州茅台" && text.Style.Color == theme.Danger {
+			red = true
+		}
+	}
+	if !red {
+		t.Fatalf("the held stock's name is not red: %v", watchSnapshotTexts(driver))
+	}
+	pagetest.Click(t, driver, "查看持仓 贵州茅台")
+	if opened != "600519" {
+		t.Fatalf("the name opened %q, want the held stock's code", opened)
+	}
+}
+
 func TestWatchAddsThroughTheDrawer(t *testing.T) {
 	repo := newWatchTestRepo()
 	p := newWatchTestPanel(t, repo)

@@ -121,6 +121,14 @@ func (s *accountScreen) Reload() {
 	s.positions.Reload()
 }
 
+// showPositions opens the 持仓 pane with one stock chosen: the jump a watched
+// 持仓中 name makes.
+func (s *accountScreen) showPositions(code string) {
+	s.CloseOverlays()
+	s.view = accountPositions
+	s.positions.selectPosition(code)
+}
+
 // Key gives the pane on screen its scroller's PageUp and PageDown.
 func (s *accountScreen) Key(event gfx.KeyEvent) gfx.EventResult {
 	if s.view == accountPositions {

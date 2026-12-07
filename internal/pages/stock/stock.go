@@ -146,6 +146,7 @@ func New(quotes stockquote.Fetcher) *Model {
 	m.watch = newWatchPanel(accounts, feed)
 	m.watch.toaster = &m.toaster
 	m.watch.onChange = m.dataChanged
+	m.watch.onOpenPosition = m.openPosition
 	m.positions.watched = m.watch.isWatched
 	m.positions.addWatch = m.watch.addFromElsewhere
 	m.records.watched = m.watch.isWatched
@@ -333,6 +334,15 @@ func (m *Model) openRound(code, roundID string) {
 	m.tab = tabRecords
 	m.recordsScreen.showHistory()
 	m.records.FocusRound(code, roundID)
+}
+
+// openPosition jumps from a watched stock to the same stock on 持仓: the watch
+// card's 持仓中 name is the way there. The account pane is reread first, the
+// way choosing the tab does, so the row shows the current round.
+func (m *Model) openPosition(code string) {
+	m.tab = tabAccount
+	m.accountScreen.Reload()
+	m.accountScreen.showPositions(code)
 }
 
 // openLessonForRound opens the lessons composer for a round and switches to it.

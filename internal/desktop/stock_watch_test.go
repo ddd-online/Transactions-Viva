@@ -77,6 +77,14 @@ func TestStockCardAddsToWatch(t *testing.T) {
 	if !shows(driver, "持仓中") {
 		t.Fatal("the held stock is not marked 持仓中 on its watch card")
 	}
+	// Its red name is the way back to the stock's 持仓 detail.
+	if !hasControl(driver, "查看持仓 浦发银行") {
+		t.Fatal("the held name has no 查看持仓 control")
+	}
+	clickLast(t, driver, "查看持仓 浦发银行")
+	if !hasControl(driver, "建仓") || !shows(driver, "成交记录") {
+		t.Fatal("the name did not land on the stock's 持仓 detail")
+	}
 }
 
 // TestWatchPageAddsNotesAndRemoves: the screen's own add dialog, its note dialog
