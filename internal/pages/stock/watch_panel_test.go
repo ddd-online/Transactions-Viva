@@ -209,6 +209,25 @@ func (r *watchTestRepo) SaveStockWatchNote(_ context.Context, _ string, code, da
 	return note, nil
 }
 
+// MoveStockWatchNote re-dates one day's note, keeping the text it was moved
+// with; a day that already has a note refuses, the way the store does.
+func (r *watchTestRepo) MoveStockWatchNote(_ context.Context, _ string, code, from, to, text string) error {
+	for index, note := range r.notes[code] {
+		if note.NoteDate != from {
+			continue
+		}
+		for _, other := range r.notes[code] {
+			if other.NoteDate == to {
+				return errors.New("那天已经有观察笔记了，换一天再改")
+			}
+		}
+		r.notes[code][index].NoteDate = to
+		r.notes[code][index].Text = strings.TrimSpace(text)
+		return nil
+	}
+	return errors.New("这一天的观察笔记不存在")
+}
+
 func (r *watchTestRepo) DeleteStockWatchNote(_ context.Context, _ string, code, date string) error {
 	for index, note := range r.notes[code] {
 		if note.NoteDate == date {
@@ -890,6 +909,89 @@ func TestWatchBackfillsAPastDayWhileTodayIsWritten(t *testing.T) {
 	}
 	if !saved {
 		t.Fatalf("the backfilled day did not save: %+v", repo.notes["600519"])
+	}
+}
+
+// pickWatchDay opens a picker's month grid and presses the day daysAgo days
+// before today, returning the local date it picked.
+func pickWatchDay(t *testing.T, driver *app.Driver, trigger string, daysAgo int) string {
+	t.Helper()
+	today := time.Now()
+	want := today.AddDate(0, 0, -daysAgo)
+	pagetest.Click(t, driver, trigger)
+	if want.Month() != today.Month() || want.Year() != today.Year() {
+		pagetest.Click(t, driver, "上个月")
+	}
+	pagetest.Click(t, driver, fmt.Sprintf("%d 年 %d 月 %d 日", want.Year(), int(want.Month()), want.Day()))
+	return want.Format(domain.DiaryDateLayout)
+}
+
+// TestWatchRedatesAWrittenNote: a note written on the wrong day moves to another
+// day instead of being retyped. 改日期 carries its text into a 420 dialog whose
+// only field is the day it should sit on; the day it came from is left empty.
+func TestWatchRedatesAWrittenNote(t *testing.T) {
+	repo := newWatchTestRepo()
+	repo.seed("600519", "贵州茅台", "", time.Now().Add(-4*24*time.Hour).Unix(), nil)
+	repo.notes["600519"] = []domain.StockWatchNote{
+		{ID: "n1", StockCode: "600519", NoteDate: domain.Today(), Text: "今天的判断"},
+	}
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+
+	pagetest.Click(t, driver, "写今日")
+	if !p.note.open || p.noteText != "今天的判断" {
+		t.Fatalf("写今日 did not open today's note: %q", p.noteText)
+	}
+	pagetest.Click(t, driver, "改日期")
+	if !p.redate.open || p.note.open {
+		t.Fatalf("改日期 did not open its dialog: redate %v note %v", p.redate.open, p.note.open)
+	}
+	if p.redateFrom != domain.Today() || p.redateText != "今天的判断" {
+		t.Fatalf("the dialog carries %q from %q", p.redateText, p.redateFrom)
+	}
+	// A day has to be picked; an empty field keeps the dialog open.
+	pagetest.Click(t, driver, "改到这一天")
+	if !p.redate.open || p.redate.error == "" {
+		t.Fatalf("an empty day did not stay in the dialog: %v %q", p.redate.open, p.redate.error)
+	}
+	want := pickWatchDay(t, driver, "选一天", 1)
+	if p.redateTo != want {
+		t.Fatalf("picked day = %q, want %q", p.redateTo, want)
+	}
+	pagetest.Click(t, driver, "改到这一天")
+	if p.redate.open {
+		t.Fatalf("the dialog stayed open: %q", p.redate.error)
+	}
+	notes := repo.notes["600519"]
+	if len(notes) != 1 || notes[0].NoteDate != want || notes[0].Text != "今天的判断" {
+		t.Fatalf("notes after the move = %+v", notes)
+	}
+	if !watchShows(driver, want) || watchShows(driver, domain.Today()) {
+		t.Fatalf("the list does not show the new day: %v", watchSnapshotTexts(driver))
+	}
+}
+
+// TestWatchRedateRefusesADayThatIsWritten: one note per day, so a move onto a
+// written day is refused in the dialog instead of folding two entries into one.
+func TestWatchRedateRefusesADayThatIsWritten(t *testing.T) {
+	repo := newWatchTestRepo()
+	repo.seed("600519", "贵州茅台", "", time.Now().Add(-4*24*time.Hour).Unix(), nil)
+	repo.notes["600519"] = []domain.StockWatchNote{
+		{ID: "n1", StockCode: "600519", NoteDate: domain.Today(), Text: "今天的判断"},
+		{ID: "n2", StockCode: "600519", NoteDate: time.Now().AddDate(0, 0, -1).Format(domain.DiaryDateLayout), Text: "昨天的判断"},
+	}
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+
+	pagetest.Click(t, driver, "写今日")
+	pagetest.Click(t, driver, "改日期")
+	pickWatchDay(t, driver, "选一天", 1)
+	pagetest.Click(t, driver, "改到这一天")
+	if !p.redate.open || p.redate.error == "" || !watchShows(driver, "那天已经有观察笔记了") {
+		t.Fatalf("moving onto a written day was accepted: open %v error %q", p.redate.open, p.redate.error)
+	}
+	if len(repo.notes["600519"]) != 2 {
+		t.Fatalf("the notes changed anyway: %+v", repo.notes["600519"])
 	}
 }
 

@@ -41,6 +41,7 @@ type watchRepository interface {
 	DeleteStockWatchGroup(ctx context.Context, accountID, groupID string) error
 	RemoveStockWatch(ctx context.Context, accountID, stockCode string) error
 	SaveStockWatchNote(ctx context.Context, accountID, stockCode, noteDate, text string) (domain.StockWatchNote, error)
+	MoveStockWatchNote(ctx context.Context, accountID, stockCode, fromDate, toDate, text string) error
 	DeleteStockWatchNote(ctx context.Context, accountID, stockCode, noteDate string) error
 }
 
@@ -108,13 +109,22 @@ type watchPanel struct {
 	tagReject    string
 	tagRejectFor string
 
-	// note is the 观察笔记 dialog: the day it shows and that day's text. The
-	// date field appears only for a day without a note, so an existing note is
-	// never silently re-keyed to another day.
+	// note is the 观察笔记 dialog: the day it edits and that day's text. The
+	// date field picks the day being edited, so a written note is never silently
+	// re-keyed to another day by moving the field.
 	note     dialog
 	noteDate string
 	noteText string
 	notePick datepicker.State
+
+	// redate is the 改日期 dialog a written note opens: the day it leaves and the
+	// day it should sit on. The text comes along, so an edit made in the editor
+	// just before the move is not thrown away with the closed dialog.
+	redate     dialog
+	redateFrom string
+	redateText string
+	redateTo   string
+	redatePick datepicker.State
 
 	reason     dialog
 	reasonText string
@@ -161,11 +171,12 @@ const (
 func newWatchPanel(accounts *accountStore, feed *quoteFeed) *watchPanel {
 	p := &watchPanel{
 		accounts: accounts, feed: feed, notePick: datepicker.NewState(),
-		collapsed: map[string]bool{},
-		tagInput:  inputtag.New(),
+		redatePick: datepicker.NewState(),
+		collapsed:  map[string]bool{},
+		tagInput:   inputtag.New(),
 	}
 	p.addPair = newNamePair(feed, "watch")
-	p.overlays.add(&p.add, &p.note, &p.reason, &p.remove, &p.groupRename, &p.groupRemove)
+	p.overlays.add(&p.add, &p.note, &p.redate, &p.reason, &p.remove, &p.groupRename, &p.groupRemove)
 	p.addQuote = ui.NewEffectKeyed(func(ctx context.Context, request watchQuoteRequest) (watchQuoteResult, error) {
 		result := watchQuoteResult{Code: request.Code}
 		if !p.feed.available() {
@@ -298,6 +309,7 @@ func (p *watchPanel) View(c ui.C) {
 	layout.Page(c, p.toolbar, p.body)
 	p.addDialog(c)
 	p.noteDialog(c)
+	p.redateDialog(c)
 	p.reasonDialog(c)
 	p.removeDialog(c)
 	p.groupNameDialog(c)
@@ -880,6 +892,18 @@ func (p *watchPanel) openNote(date string) {
 	}
 }
 
+// openRedate starts moving a written note to another day. The editor closes and
+// the text it holds comes along, so a note rewritten just before the move keeps
+// the rewrite instead of losing it with the closed dialog.
+func (p *watchPanel) openRedate(from, text string) {
+	if p.selected == "" || from == "" {
+		return
+	}
+	p.CloseOverlays()
+	p.redate.begin()
+	p.redateFrom, p.redateText, p.redateTo = from, text, ""
+}
+
 func (p *watchPanel) openReason() {
 	watch := p.selectedWatch()
 	if watch == nil {
@@ -914,6 +938,26 @@ func (p *watchPanel) saveNote() {
 	}
 	p.note.close()
 	p.reloadAfterWrite()
+}
+
+// submitRedate moves the note and says the day it landed on: the list is by day,
+// so the row changes place, and the toast has to tell where it went.
+func (p *watchPanel) submitRedate() {
+	if p.repo == nil || p.selected == "" {
+		return
+	}
+	if p.redateTo == "" {
+		p.redate.fail("先选一天")
+		return
+	}
+	to := p.redateTo
+	if err := p.repo.MoveStockWatchNote(context.Background(), p.active(), p.selected, p.redateFrom, to, p.redateText); err != nil {
+		p.redate.fail(err.Error())
+		return
+	}
+	p.redate.close()
+	p.reloadAfterWrite()
+	p.notify("观察笔记已改到 "+to, ui.ToastSuccess)
 }
 
 // deleteNote removes the day the drawer shows.
@@ -1254,6 +1298,7 @@ func (p *watchPanel) CloseOverlays() {
 	p.overlays.closeAll()
 	p.addQuoteDone, p.addQuoteRef = "", nil
 	p.notePick.Open = false
+	p.redatePick.Open = false
 }
 
 func (p *watchPanel) notify(message string, kind ui.ToastKind) {
@@ -1318,7 +1363,8 @@ func (p *watchPanel) addDialog(c ui.C) {
 }
 
 // noteDialog is one day's note. It is the only input the screen needs often, so
-// it is the same dialog for writing, rewriting and clearing a day.
+// it is the same dialog for writing, rewriting and clearing a day; a written one
+// moves to another day through 改日期, which sits behind this dialog.
 func (p *watchPanel) noteDialog(c ui.C) {
 	if !p.note.open {
 		return
@@ -1368,6 +1414,11 @@ func (p *watchPanel) noteDialog(c ui.C) {
 			if ui.Button(c, "删除").Destructive().Clicked() {
 				p.deleteNote()
 			}
+			// A written note can be re-dated; the button is beside 删除
+			// because both act on the saved day, not on the text being typed.
+			if ui.Button(c, "改日期").Outline().Clicked() {
+				p.openRedate(p.noteDate, p.noteText)
+			}
 		}
 		if ui.Button(c, "取消").Outline().Clicked() {
 			p.note.close()
@@ -1376,6 +1427,45 @@ func (p *watchPanel) noteDialog(c ui.C) {
 		if ui.Button(c, "保存").Clicked() {
 			p.saveNote()
 		}
+	})
+}
+
+// redateDialog is 改日期: one field for the day the note should sit on. The text
+// is not shown again — the editor just had it — only the day being left, so the
+// dialog says what moves and what is left behind.
+func (p *watchPanel) redateDialog(c ui.C) {
+	if !p.redate.open {
+		return
+	}
+	watch := p.selectedWatch()
+	if watch == nil {
+		p.redate.close()
+		return
+	}
+	ui.Modal(c, &p.redate.open, "改日期", ui.ModalSpec{
+		Width:       420,
+		Description: "把 " + p.redateFrom + " 的观察笔记改到另一天，原来那天就空出来了。",
+	}, func() {
+		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
+			positionsFormColumn(c, "日期", func() {
+				datepicker.Picker(c, &p.redatePick, datepicker.Spec{
+					Label: "日期", Start: p.redateTo, Grain: datepicker.ByDay,
+					Placeholder: "选一天",
+					Fill:        true, CloseOnPick: true, MaxDate: domain.Today(),
+					MinDate:  watchAddedDate(watch.AddedAt),
+					Viewport: c.Bounds(),
+					OnRange: func(start, _ string) {
+						p.redateTo = start
+					},
+				})
+			})
+			dialogError(c, p.redate.error)
+		})
+	}, func() {
+		dialogFooter(c, dialogAction{label: "改到这一天", run: p.submitRedate}, func() {
+			p.redate.close()
+			p.redatePick.Open = false
+		})
 	})
 }
 

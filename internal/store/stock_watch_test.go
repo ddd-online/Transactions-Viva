@@ -122,6 +122,76 @@ func TestStockWatchNotes(t *testing.T) {
 	}
 }
 
+// TestStockWatchNoteChangesItsDay: a written note moves to another day inside
+// the window it could have been written in, keeping, or taking, its text; the
+// old day comes out empty. A day another note already owns refuses like a second
+// note on that day would, and so do the same day, a day before the stock joined
+// and a day that is still ahead.
+func TestStockWatchNoteChangesItsDay(t *testing.T) {
+	workspace := testWorkspace(t)
+	ctx := context.Background()
+	account := stockTestAccount(t, workspace)
+	if _, err := workspace.AddStockWatch(ctx, account.ID, "600519", "贵州茅台", "", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	// The stock joined four days ago, so the days either side of today are all
+	// days a note could have been written on.
+	if _, err := workspace.db.ExecContext(ctx,
+		"UPDATE stock_watch SET added_at = ? WHERE account_id = ? AND stock_code = ?",
+		time.Now().AddDate(0, 0, -4).Unix(), account.ID, "600519"); err != nil {
+		t.Fatal(err)
+	}
+	today := todayStockDate()
+	yesterday := time.Now().AddDate(0, 0, -1).Format(domain.DiaryDateLayout)
+	if _, err := workspace.SaveStockWatchNote(ctx, account.ID, "600519", today, "今天的判断"); err != nil {
+		t.Fatal(err)
+	}
+	if err := workspace.MoveStockWatchNote(ctx, account.ID, "600519", today, yesterday, "今天缩量"); err != nil {
+		t.Fatalf("move note: %v", err)
+	}
+	notes, err := workspace.StockWatchNotes(ctx, account.ID, "600519")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(notes) != 1 || notes[0].NoteDate != yesterday || notes[0].Text != "今天缩量" {
+		t.Fatalf("notes after the move = %+v", notes)
+	}
+
+	// Two notes on the same stock: the later one may not land on the earlier one.
+	if _, err := workspace.SaveStockWatchNote(ctx, account.ID, "600519", today, "又写了一条"); err != nil {
+		t.Fatal(err)
+	}
+	if err := workspace.MoveStockWatchNote(ctx, account.ID, "600519", today, yesterday, "又写了一条"); !errors.Is(err, repository.ErrInvalid) {
+		t.Fatalf("move onto a written day = %v", err)
+	}
+	if err := workspace.MoveStockWatchNote(ctx, account.ID, "600519", today, today, "又写了一条"); !errors.Is(err, repository.ErrInvalid) {
+		t.Fatalf("move onto its own day = %v", err)
+	}
+	if err := workspace.MoveStockWatchNote(ctx, account.ID, "600519", today, time.Now().AddDate(0, 0, -6).Format(domain.DiaryDateLayout), "又写了一条"); !errors.Is(err, repository.ErrInvalid) {
+		t.Fatalf("move before joining = %v", err)
+	}
+	if err := workspace.MoveStockWatchNote(ctx, account.ID, "600519", today, time.Now().AddDate(0, 0, 2).Format(domain.DiaryDateLayout), "又写了一条"); !errors.Is(err, repository.ErrInvalid) {
+		t.Fatalf("move into the future = %v", err)
+	}
+	if err := workspace.MoveStockWatchNote(ctx, account.ID, "600519", yesterday, today, repeatRune('字', domain.StockWatchNoteMaxChars+1)); !errors.Is(err, repository.ErrInvalid) {
+		t.Fatalf("long move = %v", err)
+	}
+	if err := workspace.MoveStockWatchNote(ctx, account.ID, "600519", yesterday, today, "  "); !errors.Is(err, repository.ErrInvalid) {
+		t.Fatalf("empty move = %v", err)
+	}
+	if err := workspace.MoveStockWatchNote(ctx, account.ID, "600519", "2020-01-01", today, "一条笔记"); !errors.Is(err, repository.ErrNotFound) {
+		t.Fatalf("moving a missing day = %v", err)
+	}
+	if err := workspace.MoveStockWatchNote(ctx, account.ID, "000001", today, yesterday, "一条笔记"); !errors.Is(err, repository.ErrNotFound) {
+		t.Fatalf("moving a stranger's note = %v", err)
+	}
+	// A refused move leaves both days as they were.
+	notes, _ = workspace.StockWatchNotes(ctx, account.ID, "600519")
+	if len(notes) != 2 {
+		t.Fatalf("the refused moves changed the notes = %+v", notes)
+	}
+}
+
 func TestRemoveStockWatchDropsItsNotes(t *testing.T) {
 	workspace := testWorkspace(t)
 	ctx := context.Background()

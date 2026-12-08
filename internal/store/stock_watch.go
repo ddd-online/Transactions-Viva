@@ -248,6 +248,76 @@ func (w *Workspace) SaveStockWatchNote(ctx context.Context, accountID, stockCode
 	return note, nil
 }
 
+// MoveStockWatchNote re-dates one day's note: the text moves to another day and
+// the day it came from is left empty, so a note written on the wrong day is
+// fixed instead of retyped. text is what the editor held when the move was
+// asked for, which keeps an edit made just before changing the day. The target
+// must be a day a save would accept and must not carry a note yet — one note per
+// day, so moving onto a written day would fold two entries into one without
+// saying so.
+func (w *Workspace) MoveStockWatchNote(ctx context.Context, accountID, stockCode, fromDate, toDate, text string) error {
+	if _, ok := domain.ParseDiaryDate(fromDate); !ok {
+		return invalidf("日期要写成 YYYY-MM-DD")
+	}
+	if _, ok := domain.ParseDiaryDate(toDate); !ok {
+		return invalidf("日期要写成 YYYY-MM-DD")
+	}
+	if fromDate == toDate {
+		return invalidf("观察笔记已经在 %s 这一天", toDate)
+	}
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return invalidf("观察笔记是空的，没有可改的日期")
+	}
+	if utf8.RuneCountInString(text) > domain.StockWatchNoteMaxChars {
+		return invalidf("观察笔记最多 %d 个字", domain.StockWatchNoteMaxChars)
+	}
+	db, err := w.dbHandle()
+	if err != nil {
+		return err
+	}
+	if _, err := stockAccountByID(ctx, db, accountID); err != nil {
+		return err
+	}
+	addedAt, err := stockWatchAddedAt(ctx, db, accountID, stockCode)
+	if err != nil {
+		return err
+	}
+	if !domain.StockWatchNoteDateAllowed(unixToStockDate(addedAt), toDate, todayStockDate()) {
+		return invalidf("观察笔记只能写在加入观察之后、今天及以前")
+	}
+	return inTx(ctx, db, func(tx *sql.Tx) error {
+		// The note has to be there before it can leave: the day being moved is
+		// what names the row.
+		var id string
+		err := tx.QueryRowContext(ctx,
+			"SELECT id FROM stock_watch_note WHERE account_id = ? AND stock_code = ? AND note_date = ?",
+			accountID, stockCode, fromDate).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return notFoundf("这一天的观察笔记不存在")
+		}
+		if err != nil {
+			return fmt.Errorf("读取观察笔记失败：%w", err)
+		}
+		var taken string
+		err = tx.QueryRowContext(ctx,
+			"SELECT id FROM stock_watch_note WHERE account_id = ? AND stock_code = ? AND note_date = ?",
+			accountID, stockCode, toDate).Scan(&taken)
+		switch {
+		case err == nil:
+			return invalidf("那天已经有观察笔记了，换一天再改")
+		case !errors.Is(err, sql.ErrNoRows):
+			return fmt.Errorf("读取观察笔记失败：%w", err)
+		}
+		if _, err := tx.ExecContext(ctx,
+			"UPDATE stock_watch_note SET note_date = ?, text = ?, updated_at = ? WHERE id = ?",
+			toDate, text, nowUnix(), id); err != nil {
+			return fmt.Errorf("改观察笔记日期失败：%w", err)
+		}
+		return nil
+	})
+}
+
 // DeleteStockWatchNote removes one day's note.
 func (w *Workspace) DeleteStockWatchNote(ctx context.Context, accountID, stockCode, noteDate string) error {
 	db, err := w.dbHandle()
