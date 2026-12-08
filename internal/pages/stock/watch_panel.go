@@ -1431,8 +1431,8 @@ func (p *watchPanel) noteDialog(c ui.C) {
 }
 
 // redateDialog is 改日期: one field for the day the note should sit on. The text
-// is not shown again — the editor just had it — only the day being left, so the
-// dialog says what moves and what is left behind.
+// is not shown again — the editor just had it — so the dialog is the day it
+// moves to and nothing else.
 func (p *watchPanel) redateDialog(c ui.C) {
 	if !p.redate.open {
 		return
@@ -1443,8 +1443,7 @@ func (p *watchPanel) redateDialog(c ui.C) {
 		return
 	}
 	ui.Modal(c, &p.redate.open, "改日期", ui.ModalSpec{
-		Width:       420,
-		Description: "把 " + p.redateFrom + " 的观察笔记改到另一天，原来那天就空出来了。",
+		Width: 420,
 	}, func() {
 		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
 			positionsFormColumn(c, "日期", func() {
