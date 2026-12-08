@@ -1,6 +1,6 @@
 ﻿#Requires -Version 5.1
 <#
-  发布：校验版本 / 标签 / 工作树 / 产物 / 发布说明 → 创建 GitHub Release 并上传安装包。
+  发布：校验版本 / 标签 / 工作树 / 产物 / 发布说明 → 创建 GitHub Release 并上传安装器与便携版。
 
   用法：
     powershell -NoProfile -ExecutionPolicy Bypass -File build/release.ps1 -Tag v0.1.0
@@ -9,8 +9,9 @@
 
   发布成功后默认清空 build/output 与 build/release；要保留现场排查时加 -SkipClean。
 
-  只上传普通 .exe 资产；应用内更新读取 release 的 tag_name 与 asset.digest，
-  所以不生成 latest.yml，也不需要签名密钥。
+  上传两个资产：安装器 .exe 与便携版 zip（zip 里只有 transactions.exe，解压即用）。
+  应用内更新读取 release 的 tag_name 与那个 .exe 资产的 digest，所以不生成 latest.yml，
+  也不需要签名密钥。
 #>
 [CmdletBinding()]
 param(
@@ -48,9 +49,12 @@ try {
         throw "标签 $Tag 不在 HEAD 上；先发布最新提交或把标签移到当前提交"
     }
 
-    $setup = Join-Path $root "build\output\Transactions-$version-setup.exe"
-    if (-not (Test-Path -LiteralPath $setup)) {
-        throw "缺少发布产物: $setup（先运行 build/build.ps1）"
+    $setup = Join-Path $root "build\output\Transactions-$version-windows-amd64-setup.exe"
+    $portable = Join-Path $root "build\output\Transactions-$version-windows-amd64-portable.zip"
+    foreach ($artifact in @($setup, $portable)) {
+        if (-not (Test-Path -LiteralPath $artifact)) {
+            throw "缺少发布产物: $artifact（先运行 build/build.ps1）"
+        }
     }
 
     $notes = Join-Path $root 'build\release_notes.md'
@@ -73,13 +77,16 @@ try {
     [System.IO.File]::WriteAllText($releaseBody, $section.Value.TrimEnd() + "`n", $utf8)
 
     Write-Host '[release] 校验产物摘要'
-    $hash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
-    Write-Host ("  {0} sha256={1}" -f (Split-Path -Leaf $setup), $hash)
+    foreach ($artifact in @($setup, $portable)) {
+        $hash = (Get-FileHash -LiteralPath $artifact -Algorithm SHA256).Hash.ToLowerInvariant()
+        Write-Host ("  {0} sha256={1}" -f (Split-Path -Leaf $artifact), $hash)
+    }
     Write-Host ("[release] 正文只含 {0} 一节（{1} 行）" -f $version, ($section.Value.TrimEnd() -split "`n").Count)
 
     $arguments = @(
         'release', 'create', $Tag,
         $setup,
+        $portable,
         '--repo', $Repo,
         '--title', "Transactions $version",
         '--notes-file', $releaseBody,

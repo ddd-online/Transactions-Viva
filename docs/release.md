@@ -48,10 +48,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build/build.ps1
 成功后生成：
 
 ```
-build/output/Transactions-X.Y.Z-setup.exe   # 上传的安装器
+build/output/Transactions-X.Y.Z-windows-amd64-setup.exe    # 上传的安装器
+build/output/Transactions-X.Y.Z-windows-amd64-portable.zip # 上传的便携版，zip 里只有 transactions.exe
 build/release/transactions-X.Y.Z-windows-amd64-setup.exe
 build/release/transactions-X.Y.Z-windows-amd64.zip
 ```
+
+`build.ps1` 最后会断言便携版 zip 里恰好一个 `transactions.exe`：解压就能运行，不用安装。
 
 ## 4. 发布
 
@@ -65,14 +68,15 @@ git push origin vX.Y.Z
 powershell -NoProfile -ExecutionPolicy Bypass -File build/release.ps1 -Tag vX.Y.Z
 ```
 
-`release.ps1` 会再次校验标签、版本、工作树、安装器、发布说明只有一节，打印 SHA256，
-然后调用 `gh release create`。它只上传 `Transactions-X.Y.Z-setup.exe`；不生成
-`latest.yml`，应用内更新直接读 release 的 `tag_name` 与 asset 的 `digest`。
+`release.ps1` 会再次校验标签、版本、工作树、两个产物、发布说明只有一节，打印 SHA256，
+然后调用 `gh release create`。它上传 `Transactions-X.Y.Z-windows-amd64-setup.exe` 与
+`Transactions-X.Y.Z-windows-amd64-portable.zip`；不生成 `latest.yml`，应用内更新直接读
+release 的 `tag_name` 与那个 `.exe` 资产的 `digest`（便携版是 zip，不会被当成更新）。
 
 需要先看草稿时加 `-Draft`；发布成功后默认清理 `build/output` 与 `build/release`，要保留
 现场加 `-SkipClean`。
 
 ## 5. 发布后
 
-- 打开 GitHub Release，确认只有一个 `.exe` 资产，正文只有当前版本。
+- 打开 GitHub Release，确认两个资产（一个 `.exe` 安装器、一个便携版 `.zip`），正文只有当前版本。
 - 不要修改已发布标签或已上传的安装器；有问题就发下一版。
