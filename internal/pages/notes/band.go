@@ -21,10 +21,10 @@ const (
 	noteInfoWidth float32 = 188
 	// noteInfoRowHeight is one pair of label and time in that dropdown.
 	noteInfoRowHeight float32 = 34
-	// blockKeysMinWidth is the least editor width that keeps the 正文 key and the
-	// heading dropdown. Below it the link key and the insert commands are the
-	// band's only content.
-	blockKeysMinWidth float32 = 760
+	// blockKeysMinWidth is the least editor width that keeps the 正文 key, the
+	// heading dropdown and 加粗. Below it the link key, 加粗 and the insert commands
+	// are the band's content.
+	blockKeysMinWidth float32 = 790
 	// bandControlHeight is the box of the band's type keys, the 28px key the rail's
 	// header and the insert commands use.
 	bandControlHeight float32 = 28
@@ -60,10 +60,16 @@ func (m *Model) editorBand(c ui.C) {
 		ui.Row(c).Grow(1).Basis(0).MinWidth(0).Items(ui.Center).
 			Justify(ui.Center).Children(func() {
 			m.linkButton(c)
+			// A narrow band drops the kind keys; 加粗 stays, beside 链接 — the
+			// other key that acts on a selection rather than on a block.
+			if !m.showBlockCommands() {
+				ui.Spacer(c).Width(2)
+				m.boldKey(c)
+			}
 			// The link key acts on the selection while the rest insert a block,
 			// so one hairline always stands after it; with the type keys gone (a
-			// narrow editor) that hairline is what keeps it from reading as one
-			// of the insert keys.
+			// narrow editor) that hairline is what keeps 链接 and 加粗 from reading
+			// as two of the insert keys.
 			ui.Divider(c).Height(bandRuleHeight).MarginX(4)
 			if m.showBlockCommands() {
 				m.blockCommands(c)
@@ -103,14 +109,16 @@ var bandHeadingLevels = [5]bodyCommand{
 // gaps between them, plus the menu's own 4px padding on each side.
 const bandHeadingMenuWidth float32 = 5*bandControlHeight + 4*2 + 8
 
-// blockCommands is the band's type group: the 正文 key and the heading dropdown.
-// A code block is not convertible to prose, so both are disabled while the caret
-// is in one.
+// blockCommands is the band's type group: the 正文 key, the heading dropdown and
+// 加粗 — the three ways a run of the document is set. A code block is not
+// convertible to prose, so the kind keys are disabled while the caret is in one;
+// 加粗 is disabled wherever no selection of words can carry it.
 func (m *Model) blockCommands(c ui.C) {
 	locked := m.caretInCode()
 	ui.Row(c).Shrink(0).Gap(2).Items(ui.Center).Children(func() {
 		m.typeButton(c, bandTypeCommand, bandMarkSize, locked)
 		m.headingButton(c, locked)
+		m.boldKey(c)
 	})
 }
 

@@ -1,6 +1,7 @@
 package notes
 
 import (
+	"math"
 	"testing"
 	"unicode/utf8"
 
@@ -257,4 +258,60 @@ func TestNotesBoldOffsetsRoundTripThroughTheRow(t *testing.T) {
 		_, size := utf8.DecodeRuneInString(rowText[offset:])
 		offset += max(size, 1)
 	}
+}
+
+// bandKey is the key named label that sits on the given row of the band: the title
+// bar's copy is on another row and the floating bar's over the words.
+func bandKey(driver *app.Driver, label string, row gfx.Rect) (gfx.Rect, bool) {
+	for _, hit := range driver.Snapshot().Hits {
+		if hit.Label != label || hit.IsLabel {
+			continue
+		}
+		if math.Abs(float64(hit.Bounds.Y-row.Y)) > 0.5 {
+			continue
+		}
+		return hit.Bounds, true
+	}
+	return gfx.Rect{}, false
+}
+
+// TestNotesBoldKeySitsAfterTheHeadingKey: the band's type group ends with 加粗 —
+// right of the heading dropdown and left of the hairline before the insert keys. A
+// narrow band drops the kind keys and keeps 加粗 beside 链接, because it acts on the
+// selection the way 链接 does.
+func TestNotesBoldKeySitsAfterTheHeadingKey(t *testing.T) {
+	driver, model, _ := boldNote(t)
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	heading := noteControlBounds(t, driver, "标题")
+	code := noteControlBounds(t, driver, "插入代码块")
+	bold, ok := bandKey(driver, "加粗", heading)
+	if !ok {
+		t.Fatal("the band's type group should end with 加粗")
+	}
+	if bold.X <= heading.X || bold.X+bold.Width >= code.X {
+		t.Fatalf("加粗 at %v should sit between the heading key %v and the insert keys %v", bold, heading, code)
+	}
+
+	// Narrow: the kind keys go, and 加粗 keeps its place next to 链接.
+	if err := driver.Resize(689, 720); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	link := noteControlBounds(t, driver, "链接")
+	insert := noteControlBounds(t, driver, "插入代码块")
+	narrow, ok := bandKey(driver, "加粗", link)
+	if !ok {
+		t.Fatal("the narrow band should keep 加粗 beside 链接")
+	}
+	if narrow.X <= link.X || narrow.X+narrow.Width >= insert.X {
+		t.Fatalf("the narrow band's 加粗 at %v should sit between 链接 %v and the insert keys %v", narrow, link, insert)
+	}
+	if _, still := bandKey(driver, "正文", link); still {
+		t.Fatal("the narrow band should have dropped the kind keys")
+	}
+	_ = model
 }
