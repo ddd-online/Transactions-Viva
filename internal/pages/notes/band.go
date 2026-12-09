@@ -63,7 +63,9 @@ func (m *Model) editorBand(c ui.C) {
 			// A narrow band drops the kind keys; 加粗 stays, beside 链接 — the
 			// other key that acts on a selection rather than on a block.
 			if !m.showBlockCommands() {
-				ui.Spacer(c).Width(2)
+				// A fixed gap, not a flexible one: a spacer that can grow eats the
+				// row's spare width and pushes 加粗 away from 链接.
+				ui.Spacer(c).Width(2).Grow(0).Shrink(0)
 				m.boldKey(c)
 			}
 			// The link key acts on the selection while the rest insert a block,
