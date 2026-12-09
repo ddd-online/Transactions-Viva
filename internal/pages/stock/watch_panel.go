@@ -1363,6 +1363,11 @@ func (p *watchPanel) addDialog(c ui.C) {
 // on the day it picks, in this window.
 func (p *watchPanel) noteDialog(c ui.C) {
 	if !p.note.open {
+		// The editor can be shut from outside its own buttons — Escape, the ×, a
+		// press on the scrim — and none of those goes through closeNote. Its two
+		// panels settle here, so the next visit never opens with a date panel
+		// already down.
+		p.notePick.Open, p.movePick.Open = false, false
 		return
 	}
 	watch := p.selectedWatch()

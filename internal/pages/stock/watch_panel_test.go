@@ -1255,3 +1255,48 @@ func TestWatchAddsIntoANamedGroup(t *testing.T) {
 		t.Fatal("the new group did not reach the rail")
 	}
 }
+
+// TestWatchEscapeSettlesTheDayPanels: Escape closes the editor from outside its own
+// buttons, so it is not closeNote that runs — the panels still have to settle, or the
+// next visit opens with a date panel already down.
+func TestWatchEscapeSettlesTheDayPanels(t *testing.T) {
+	repo := newWatchTestRepo()
+	repo.seed("600519", "贵州茅台", "", time.Now().Add(-4*24*time.Hour).Unix(), nil)
+	repo.notes["600519"] = []domain.StockWatchNote{
+		{ID: "n1", StockCode: "600519", NoteDate: domain.Today(), Text: "今天的判断"},
+	}
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+
+	pagetest.Click(t, driver, "写今日")
+	pagetest.Click(t, driver, "改日期")
+	if !p.movePick.Open {
+		t.Fatal("改日期 should open the panel")
+	}
+	if err := driver.Key(gfx.KeyEscape, 0); err != nil {
+		t.Fatal(err)
+	}
+	if p.note.open {
+		t.Fatal("Escape should close the editor")
+	}
+	if p.movePick.Open {
+		t.Fatal("Escape left the picker open: the next 写今日 would show it unasked")
+	}
+	pagetest.Click(t, driver, "写今日")
+	if p.movePick.Open {
+		t.Fatal("the next visit opened with the 改日期 panel down")
+	}
+	// The editor's own 日期 field behaves the same way; its trigger carries the day
+	// it shows.
+	pagetest.Click(t, driver, p.noteDate)
+	if !p.notePick.Open {
+		t.Fatal("日期 should open the panel")
+	}
+	if err := driver.Key(gfx.KeyEscape, 0); err != nil {
+		t.Fatal(err)
+	}
+	pagetest.Click(t, driver, "写今日")
+	if p.notePick.Open {
+		t.Fatal("the next visit opened with the 日期 panel down")
+	}
+}
