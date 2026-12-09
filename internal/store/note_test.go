@@ -390,6 +390,77 @@ func TestNotesRailWidthIsRemembered(t *testing.T) {
 	}
 }
 
+// TestNotesSaveStrongRuns: a block's bold runs are saved with it and read back in
+// order, the offsets are fitted to the text on the way in, a code block keeps
+// none, and removing a block takes its rows with it.
+func TestNotesSaveStrongRuns(t *testing.T) {
+	ctx := context.Background()
+	workspace := testWorkspace(t)
+	folder := testNoteFolder(t, workspace, "工作")
+	node, err := workspace.CreateNoteNode(ctx, folder.ID, domain.NoteKindNote, "")
+	if err != nil {
+		t.Fatalf("CreateNoteNode: %v", err)
+	}
+	if _, err := workspace.SaveNote(ctx, domain.Note{
+		Node: domain.NoteNode{ID: node.ID},
+		Blocks: []domain.NoteBlock{
+			{Kind: domain.NoteBlockText, Text: "看这一段文字", Strong: []domain.NoteSpan{
+				{Start: 3, End: 9},
+				{Start: 9, End: 99},
+			}},
+			{Kind: domain.NoteBlockHeading, Level: 2, Text: "标题", Strong: []domain.NoteSpan{
+				{Start: 0, End: 6},
+			}},
+			{Kind: domain.NoteBlockCode, Text: "x := 1", Strong: []domain.NoteSpan{
+				{Start: 0, End: 1},
+			}},
+		},
+	}); err != nil {
+		t.Fatalf("SaveNote: %v", err)
+	}
+	note, err := workspace.Note(ctx, node.ID)
+	if err != nil {
+		t.Fatalf("Note: %v", err)
+	}
+	if len(note.Blocks) != 3 {
+		t.Fatalf("blocks = %+v", note.Blocks)
+	}
+	if !sameNoteSpans(note.Blocks[0].Strong, []domain.NoteSpan{{Start: 3, End: 18}}) {
+		t.Fatalf("prose bold = %+v, want one run joined from two", note.Blocks[0].Strong)
+	}
+	if !sameNoteSpans(note.Blocks[1].Strong, []domain.NoteSpan{{Start: 0, End: 6}}) {
+		t.Fatalf("heading bold = %+v", note.Blocks[1].Strong)
+	}
+	if len(note.Blocks[2].Strong) != 0 {
+		t.Fatalf("a code block kept bold runs: %+v", note.Blocks[2].Strong)
+	}
+	// Rewriting the runs replaces them; removing a block takes its rows along.
+	blocks := note.Blocks
+	blocks[0].Strong = []domain.NoteSpan{{Start: 0, End: 3}}
+	blocks = blocks[:2]
+	if _, err := workspace.SaveNote(ctx, domain.Note{Node: domain.NoteNode{ID: node.ID}, Blocks: blocks}); err != nil {
+		t.Fatalf("SaveNote(rewrite): %v", err)
+	}
+	note, err = workspace.Note(ctx, node.ID)
+	if err != nil {
+		t.Fatalf("Note(rewrite): %v", err)
+	}
+	if len(note.Blocks) != 2 || !sameNoteSpans(note.Blocks[0].Strong, []domain.NoteSpan{{Start: 0, End: 3}}) {
+		t.Fatalf("rewritten bold = %+v", note.Blocks[0].Strong)
+	}
+	var orphans int
+	db, err := workspace.dbHandle()
+	if err != nil {
+		t.Fatalf("dbHandle: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM note_block_strong").Scan(&orphans); err != nil {
+		t.Fatalf("count bold runs: %v", err)
+	}
+	if orphans != 2 {
+		t.Fatalf("%d bold rows left, want 2 (prose and heading)", orphans)
+	}
+}
+
 // TestNotesSaveTextLinks: a block's links are saved with it and read back in
 // order, the offsets are fitted to the text on the way in, and a block that
 // cannot hold words drops them.

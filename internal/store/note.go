@@ -104,8 +104,13 @@ func readNote(ctx context.Context, query interface {
 	if err != nil {
 		return domain.Note{}, err
 	}
+	strong, err := readNoteStrongs(ctx, query, id)
+	if err != nil {
+		return domain.Note{}, err
+	}
 	for index := range note.Blocks {
 		note.Blocks[index].Links = links[note.Blocks[index].ID]
+		note.Blocks[index].Strong = strong[note.Blocks[index].ID]
 	}
 	return note, nil
 }
@@ -133,6 +138,31 @@ func readNoteLinks(ctx context.Context, query interface {
 		links[blockID] = append(links[blockID], link)
 	}
 	return links, rows.Err()
+}
+
+// readNoteStrongs reads the bold runs of every block of one note, by block id, in
+// the order they were saved.
+func readNoteStrongs(ctx context.Context, query interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, noteID string) (map[string][]domain.NoteSpan, error) {
+	rows, err := query.QueryContext(ctx,
+		"SELECT strong.block_id, strong.start_offset, strong.end_offset "+
+			"FROM note_block_strong strong JOIN note_block block ON block.id = strong.block_id "+
+			"WHERE block.note_id = ? ORDER BY strong.block_id, strong.sort_order", noteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	spans := map[string][]domain.NoteSpan{}
+	for rows.Next() {
+		var blockID string
+		var span domain.NoteSpan
+		if err := rows.Scan(&blockID, &span.Start, &span.End); err != nil {
+			return nil, err
+		}
+		spans[blockID] = append(spans[blockID], span)
+	}
+	return spans, rows.Err()
 }
 
 // scanNoteBlock reads one block row.
@@ -302,6 +332,12 @@ func (w *Workspace) DeleteNoteNode(ctx context.Context, id string) (domain.NoteD
 			}
 			if _, err := tx.ExecContext(ctx,
 				"DELETE FROM note_block_link WHERE block_id IN ("+
+					"SELECT id FROM note_block WHERE note_id IN ("+notePlaceholders+"))",
+				imageArgs...); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx,
+				"DELETE FROM note_block_strong WHERE block_id IN ("+
 					"SELECT id FROM note_block WHERE note_id IN ("+notePlaceholders+"))",
 				imageArgs...); err != nil {
 				return err
@@ -518,6 +554,9 @@ func (w *Workspace) SaveNote(ctx context.Context, note domain.Note) (domain.Note
 				if _, err := tx.ExecContext(ctx, "DELETE FROM note_block_link WHERE block_id = ?", blockID); err != nil {
 					return err
 				}
+				if _, err := tx.ExecContext(ctx, "DELETE FROM note_block_strong WHERE block_id = ?", blockID); err != nil {
+					return err
+				}
 			}
 		}
 		saved, err = readNote(ctx, tx, id)
@@ -678,12 +717,15 @@ func normalizeNoteBlock(block domain.NoteBlock) (domain.NoteBlock, error) {
 	if block.Kind != domain.NoteBlockCode {
 		block.Language = ""
 	}
-	// Links live on a block's words: a code block, a picture and a rule hold none,
-	// and on the others the offsets are fitted back to the text they point at.
+	// Links and bold runs live on a block's words: a code block, a picture and a
+	// rule hold neither, and on the others the offsets are fitted back to the text
+	// they point at.
 	if takesTextKind(block.Kind) {
 		block.Links = domain.NoteLinks(block.Text, block.Links)
+		block.Strong = domain.NoteStrong(block.Text, block.Strong)
 	} else {
 		block.Links = nil
+		block.Strong = nil
 	}
 	block.ImageWidth = maxInt(block.ImageWidth, 0)
 	block.ImageHeight = maxInt(block.ImageHeight, 0)
@@ -713,7 +755,10 @@ func insertNoteBlock(ctx context.Context, tx *sql.Tx, block domain.NoteBlock) er
 		block.SortOrder, block.CreatedAt, block.UpdatedAt); err != nil {
 		return fmt.Errorf("保存笔记块失败：%w", err)
 	}
-	return writeNoteLinks(ctx, tx, block.ID, block.Links)
+	if err := writeNoteLinks(ctx, tx, block.ID, block.Links); err != nil {
+		return err
+	}
+	return writeNoteStrongs(ctx, tx, block.ID, block.Strong)
 }
 
 // updateNoteBlock rewrites one existing block row and its links.
@@ -725,7 +770,10 @@ func updateNoteBlock(ctx context.Context, tx *sql.Tx, block domain.NoteBlock) er
 		block.ImageHeight, block.ImageScale, block.Language, block.SortOrder, block.UpdatedAt, block.ID); err != nil {
 		return fmt.Errorf("保存笔记块失败：%w", err)
 	}
-	return writeNoteLinks(ctx, tx, block.ID, block.Links)
+	if err := writeNoteLinks(ctx, tx, block.ID, block.Links); err != nil {
+		return err
+	}
+	return writeNoteStrongs(ctx, tx, block.ID, block.Strong)
 }
 
 // writeNoteLinks replaces a block's links with the given ones. The rows are few
@@ -745,9 +793,26 @@ func writeNoteLinks(ctx context.Context, tx *sql.Tx, blockID string, links []dom
 	return nil
 }
 
+// writeNoteStrongs replaces a block's bold runs with the given ones, beside its
+// links and for the same reason: the runs are few and always written with the
+// block.
+func writeNoteStrongs(ctx context.Context, tx *sql.Tx, blockID string, spans []domain.NoteSpan) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM note_block_strong WHERE block_id = ?", blockID); err != nil {
+		return fmt.Errorf("保存加粗区间失败：%w", err)
+	}
+	for order, span := range spans {
+		if _, err := tx.ExecContext(ctx,
+			"INSERT INTO note_block_strong (block_id, start_offset, end_offset, sort_order) VALUES (?, ?, ?, ?)",
+			blockID, span.Start, span.End, order); err != nil {
+			return fmt.Errorf("保存加粗区间失败：%w", err)
+		}
+	}
+	return nil
+}
+
 func sameNoteBlock(left, right domain.NoteBlock) bool {
 	return left.Kind == right.Kind && left.Level == right.Level && left.Depth == right.Depth && left.Text == right.Text &&
-		sameNoteLinks(left.Links, right.Links) &&
+		sameNoteLinks(left.Links, right.Links) && sameNoteSpans(left.Strong, right.Strong) &&
 		left.ImagePath == right.ImagePath && left.ImageWidth == right.ImageWidth &&
 		left.ImageHeight == right.ImageHeight && left.ImageScale == right.ImageScale &&
 		left.Language == right.Language && left.SortOrder == right.SortOrder
@@ -755,6 +820,19 @@ func sameNoteBlock(left, right domain.NoteBlock) bool {
 
 // sameNoteLinks compares two blocks' links in order.
 func sameNoteLinks(left, right []domain.NoteLink) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for index := range left {
+		if left[index] != right[index] {
+			return false
+		}
+	}
+	return true
+}
+
+// sameNoteSpans compares two blocks' bold runs in order.
+func sameNoteSpans(left, right []domain.NoteSpan) bool {
 	if len(left) != len(right) {
 		return false
 	}
@@ -789,8 +867,13 @@ func readNoteBlocks(ctx context.Context, tx *sql.Tx, noteID string) (map[string]
 	if err != nil {
 		return nil, err
 	}
+	strong, err := readNoteStrongs(ctx, tx, noteID)
+	if err != nil {
+		return nil, err
+	}
 	for id, block := range blocks {
 		block.Links = links[id]
+		block.Strong = strong[id]
 		blocks[id] = block
 	}
 	return blocks, nil

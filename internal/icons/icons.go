@@ -110,6 +110,27 @@ var ArrowUpWideNarrow = gfx.Icon{
 	},
 }
 
+// bold is a compiled vector icon.
+var Bold = gfx.Icon{
+	ViewBox: 24.0,
+	Stroke:  2.0,
+	Cap:     gfx.CapRound,
+	Join:    gfx.JoinRound,
+	Commands: []gfx.PathCommand{
+		gfx.MoveTo(6.0, 12.0),
+		gfx.LineTo(15.0, 12.0),
+		gfx.CubicTo(17.2091, 12.0, 19.0, 13.7909, 19.0, 16.0),
+		gfx.CubicTo(19.0, 18.2091, 17.2091, 20.0, 15.0, 20.0),
+		gfx.LineTo(7.0, 20.0),
+		gfx.CubicTo(6.44772, 20.0, 6.0, 19.5523, 6.0, 19.0),
+		gfx.LineTo(6.0, 5.0),
+		gfx.CubicTo(6.0, 4.44772, 6.44772, 4.0, 7.0, 4.0),
+		gfx.LineTo(14.0, 4.0),
+		gfx.CubicTo(16.2091, 4.0, 18.0, 5.79086, 18.0, 8.0),
+		gfx.CubicTo(18.0, 10.2091, 16.2091, 12.0, 14.0, 12.0),
+	},
+}
+
 // calendar is a compiled vector icon.
 var Calendar = gfx.Icon{
 	ViewBox: 24.0,

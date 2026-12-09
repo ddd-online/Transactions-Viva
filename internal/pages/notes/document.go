@@ -79,20 +79,23 @@ func normalizeBlock(block domain.NoteBlock) domain.NoteBlock {
 	default:
 		block.Language = ""
 	}
-	// Links live on a block's words: code, pictures and rules hold none, and on
-	// the others the ranges are fitted back to the text they point at.
-	if takesLinks(block.Kind) {
+	// Links and bold runs live on a block's words: code, pictures and rules hold
+	// neither, and on the others the ranges are fitted back to the text they
+	// point at.
+	if takesMarks(block.Kind) {
 		block.Links = domain.NoteLinks(block.Text, block.Links)
+		block.Strong = domain.NoteStrong(block.Text, block.Strong)
 	} else {
 		block.Links = nil
+		block.Strong = nil
 	}
 	return block
 }
 
-// takesLinks reports whether a block kind can carry text links: prose, a heading
-// and a list item. A code block's words are code, and pictures and rules have no
-// words at all.
-func takesLinks(kind string) bool {
+// takesMarks reports whether a block kind carries words a mark can sit on — prose,
+// a heading and a list item. A code block's words are code, and pictures and rules
+// have no words at all, so both kinds carry links and bold runs nowhere else.
+func takesMarks(kind string) bool {
 	return kind == domain.NoteBlockText || kind == domain.NoteBlockHeading ||
 		kind == domain.NoteBlockBullet || kind == domain.NoteBlockOrdered
 }
@@ -212,7 +215,7 @@ func (d *document) setKind(index int, kind string, level int) {
 	if kind == domain.NoteBlockCode {
 		d.blocks[index].Language = domain.NoteLanguage(current.Language)
 	}
-	if !takesLinks(kind) {
+	if !takesMarks(kind) {
 		// Code keeps no links, and a picture or a rule has no words to hold them.
 		d.blocks[index].Links = nil
 	}
@@ -374,14 +377,19 @@ func (d *document) applyText(event window.TextEvent) {
 		blocks[index] = normalizeBlock(blocks[index])
 		lines[index] = blocks[index].Text
 	}
-	// The blocks the edit replaced give their links to the blocks that took
-	// their place: an edit before or after a link moves it, and one through it
-	// keeps whatever text survived.
-	remapLinks(oldBlocks[startBlock:endBlock+1], lineOffsets(oldLines[startBlock:endBlock+1]),
-		blocks[startBlock:rangeEnd], lineOffsets(lines[startBlock:rangeEnd]),
-		start-oldStarts[startBlock], oldEnd-oldStarts[startBlock])
+	// The blocks the edit replaced give their links and their bold runs to the
+	// blocks that took their place: an edit before or after a mark moves it, and
+	// one through it keeps whatever text survived.
+	oldSpan := oldBlocks[startBlock : endBlock+1]
+	oldLineStarts := lineOffsets(oldLines[startBlock : endBlock+1])
+	newSpan := blocks[startBlock:rangeEnd]
+	newLineStarts := lineOffsets(lines[startBlock:rangeEnd])
+	from, to := start-oldStarts[startBlock], oldEnd-oldStarts[startBlock]
+	remapLinks(oldSpan, oldLineStarts, newSpan, newLineStarts, from, to)
+	remapStrong(oldSpan, oldLineStarts, newSpan, newLineStarts, from, to)
 	for index := startBlock; index < rangeEnd; index++ {
 		blocks[index].Links = domain.NoteLinks(lines[index], blocks[index].Links)
+		blocks[index].Strong = domain.NoteStrong(lines[index], blocks[index].Strong)
 	}
 	d.blocks, d.lines = blocks, lines
 	d.rebuildStarts()
@@ -666,7 +674,7 @@ func (d *document) setBlockText(index int, value string) {
 	start := d.blockStart(index)
 	d.replaceRange(start, start+len(d.lines[index]), value)
 	d.blocks[index].Text = value
-	if takesLinks(d.blocks[index].Kind) {
+	if takesMarks(d.blocks[index].Kind) {
 		d.blocks[index].Links = domain.NoteLinks(value, d.blocks[index].Links)
 	}
 	d.lines[index] = value
@@ -820,6 +828,51 @@ func remapLinks(oldBlocks []domain.NoteBlock, oldStarts []int, newBlocks []domai
 	}
 }
 
+// remapStrong moves the bold runs of the blocks an edit replaced onto the blocks
+// that replaced them, by the same rule as remapLinks: a run the edit did not touch
+// keeps its text, one the edit cut keeps what survived on either side, one the
+// edit took whole goes away with its text, and a survivor that lands in another
+// block becomes that block's run. Typing inside a bold run keeps the new text
+// bold; typing at a run's edge stays outside it, as it does with a link.
+func remapStrong(oldBlocks []domain.NoteBlock, oldStarts []int, newBlocks []domain.NoteBlock, newStarts []int, start, oldEnd int) {
+	if len(newBlocks) == 0 {
+		return
+	}
+	delta := groupLength(newBlocks, newStarts) - groupLength(oldBlocks, oldStarts)
+	newEnd := oldEnd + delta
+	for index := range newBlocks {
+		newBlocks[index].Strong = nil
+	}
+	for index, block := range oldBlocks {
+		for _, span := range block.Strong {
+			a, b := oldStarts[index]+span.Start, oldStarts[index]+span.End
+			switch {
+			case a >= start && b <= oldEnd:
+				continue
+			case b <= start:
+			case a >= oldEnd:
+				a, b = a+delta, b+delta
+			default:
+				a = max(0, min(a, start))
+				b = max(newEnd, b+delta)
+			}
+			if b <= a {
+				continue
+			}
+			for target := range newBlocks {
+				from := newStarts[target]
+				to := from + len(newBlocks[target].Text)
+				left, right := max(a, from), min(b, to)
+				if right <= left {
+					continue
+				}
+				newBlocks[target].Strong = append(newBlocks[target].Strong,
+					domain.NoteSpan{Start: left - from, End: right - from})
+			}
+		}
+	}
+}
+
 // linkAt locates the link whose text contains the character at a document byte
 // offset.
 func (d *document) linkAt(offset int) (int, int, bool) {
@@ -855,7 +908,7 @@ func (d *document) linkBetween(start, end int) (int, int, bool) {
 // that only touch it stay separate unless they name the same address, in which
 // case the model joins them.
 func (d *document) setLink(block, start, end int, target string) bool {
-	if block < 0 || block >= len(d.blocks) || !takesLinks(d.blocks[block].Kind) {
+	if block < 0 || block >= len(d.blocks) || !takesMarks(d.blocks[block].Kind) {
 		return false
 	}
 	one := d.blocks[block]
@@ -874,6 +927,50 @@ func (d *document) setLink(block, start, end int, target string) bool {
 	one.Links = domain.NoteLinks(one.Text, links)
 	d.blocks[block] = one
 	return true
+}
+
+// toggleStrong turns bold on or off over one block's [start, end). A selection that
+// is bold whole loses it; anything else gains it whole, so one press answers the
+// question the key asks. The runs stay normalized: joined where they touch, and cut
+// where the selection ends.
+func (d *document) toggleStrong(block, start, end int) bool {
+	if block < 0 || block >= len(d.blocks) || !takesMarks(d.blocks[block].Kind) {
+		return false
+	}
+	one := d.blocks[block]
+	start = max(0, min(start, len(one.Text)))
+	end = max(start, min(end, len(one.Text)))
+	if end <= start || strings.TrimSpace(one.Text[start:end]) == "" {
+		return false
+	}
+	var spans []domain.NoteSpan
+	if domain.NoteStrongBetween(one.Strong, start, end) {
+		spans = cutStrong(one.Strong, start, end)
+	} else {
+		spans = append(append([]domain.NoteSpan(nil), one.Strong...), domain.NoteSpan{Start: start, End: end})
+	}
+	one.Strong = domain.NoteStrong(one.Text, spans)
+	d.blocks[block] = one
+	return true
+}
+
+// cutStrong removes [start, end) from a block's bold runs, keeping the parts of a
+// run that reach past either end.
+func cutStrong(spans []domain.NoteSpan, start, end int) []domain.NoteSpan {
+	kept := make([]domain.NoteSpan, 0, len(spans)+1)
+	for _, span := range spans {
+		if span.End <= start || end <= span.Start {
+			kept = append(kept, span)
+			continue
+		}
+		if span.Start < start {
+			kept = append(kept, domain.NoteSpan{Start: span.Start, End: start})
+		}
+		if end < span.End {
+			kept = append(kept, domain.NoteSpan{Start: end, End: span.End})
+		}
+	}
+	return kept
 }
 
 // setLinkTarget changes one link's address and leaves its text alone.

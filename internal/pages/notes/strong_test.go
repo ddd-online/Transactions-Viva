@@ -1,0 +1,260 @@
+package notes
+
+import (
+	"testing"
+	"unicode/utf8"
+
+	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/text"
+	"github.com/vivaui/viva/window"
+
+	"transactions/internal/components/typography"
+	"transactions/internal/domain"
+)
+
+// boldNote opens a note whose one prose block holds a paragraph to bold from.
+func boldNote(t *testing.T) (*app.Driver, *Model, *fakeRepository) {
+	t.Helper()
+	driver, model, fake := newNotesPage(t)
+	createNote(t, driver)
+	if err := driver.Type("加粗"); err != nil {
+		t.Fatal(err)
+	}
+	model.draft.document.load([]domain.NoteBlock{{
+		Kind: domain.NoteBlockText, Text: "看这一段文字里的加粗",
+	}})
+	model.bodyLayout = bodyLayout{}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	return driver, model, fake
+}
+
+// selectAndPaint selects one block's bytes and paints the frame that shows the
+// selection, so the bar over it is declared.
+func selectAndPaint(t *testing.T, driver *app.Driver, model *Model, from, to int) {
+	t.Helper()
+	click(t, driver, "笔记正文")
+	model.draft.document.selectRange(from, to)
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// paintedWeight is the weight the canvas paints a piece of text in.
+func paintedWeight(driver *app.Driver, value string) (float32, bool) {
+	for _, painted := range driver.Snapshot().Texts {
+		if painted.Value == value {
+			return painted.Style.Weight, true
+		}
+	}
+	return 0, false
+}
+
+// TestNotesBoldsASelection: 加粗 turns the selected words bold, the run is saved on
+// the block, and the row paints them as one fragment in the bold weight — the
+// stretch, not the whole paragraph, is what changes.
+func TestNotesBoldsASelection(t *testing.T) {
+	driver, model, fake := boldNote(t)
+	// "这一段" is bytes 3..12 of 看这一段文字里的加粗.
+	selectAndPaint(t, driver, model, 3, 12)
+
+	click(t, driver, "加粗")
+	if got := model.draft.document.blocks[0].Strong; len(got) != 1 || got[0] != (domain.NoteSpan{Start: 3, End: 12}) {
+		t.Fatalf("bold runs = %+v, want one run over the selection", got)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if weight, ok := paintedWeight(driver, "这一段"); !ok || weight != gfx.WeightBold {
+		t.Fatalf("the selected words paint at weight %v (found %v), want bold", weight, ok)
+	}
+	if weight, _ := paintedWeight(driver, "看"); weight != gfx.WeightRegular {
+		t.Fatalf("the words before the run paint at weight %v, want regular", weight)
+	}
+
+	// The note goes to the workspace with its run.
+	advance(t, driver)
+	note := noteByTitle(t, fake, "加粗")
+	var run domain.NoteSpan
+	found := false
+	for _, block := range note.Blocks {
+		if len(block.Strong) == 0 {
+			continue
+		}
+		run, found = block.Strong[0], true
+	}
+	if !found || run.Start != 3 || run.End != 12 {
+		t.Fatalf("saved blocks carry %+v, want the run 3..12", note.Blocks)
+	}
+}
+
+// TestNotesBoldKeyTogglesOff: a selection that is bold whole takes the same press
+// again and loses it, which is the state the key wears while it is on.
+func TestNotesBoldKeyTogglesOff(t *testing.T) {
+	driver, model, _ := boldNote(t)
+	selectAndPaint(t, driver, model, 3, 12)
+	click(t, driver, "加粗")
+	if !model.selectionBold() {
+		t.Fatal("the key should wear its on state over a bold selection")
+	}
+	click(t, driver, "加粗")
+	if got := model.draft.document.blocks[0].Strong; got != nil {
+		t.Fatalf("bold runs after the second press = %+v, want none", got)
+	}
+	// The paragraph is painted whole again: one fragment, in the regular weight.
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := paintedWeight(driver, "这一段"); ok {
+		t.Fatal("the run should not be a fragment of its own once it is plain")
+	}
+	if weight, ok := paintedWeight(driver, "看这一段文字里的加粗"); !ok || weight != gfx.WeightRegular {
+		t.Fatalf("the paragraph paints at weight %v, want regular", weight)
+	}
+}
+
+// TestNotesBoldKeyIsDisabledWithoutASelection: the title bar's 加粗 key is the one
+// on screen with no selection, and it says so instead of doing nothing.
+func TestNotesBoldKeyIsDisabledWithoutASelection(t *testing.T) {
+	driver, model, _ := boldNote(t)
+	click(t, driver, "笔记正文")
+	model.draft.document.moveTo(0, false)
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	seen := false
+	for _, hit := range driver.Snapshot().Hits {
+		if hit.Label != "加粗" || hit.IsLabel {
+			continue
+		}
+		seen = true
+		if !hit.Disabled {
+			t.Fatal("the 加粗 key should be disabled with a caret and no selection")
+		}
+	}
+	if !seen {
+		t.Fatal("the title bar should keep the 加粗 key on screen")
+	}
+
+	selectAndPaint(t, driver, model, 3, 12)
+	for _, hit := range driver.Snapshot().Hits {
+		if hit.Label == "加粗" && !hit.IsLabel && hit.Disabled {
+			t.Fatal("a selection should enable the 加粗 keys")
+		}
+	}
+}
+
+// TestNotesBoldFollowsTypingAndSplitting: text typed inside a run joins it, Enter
+// splits the run with its block, and what lands after the split stays bold on the
+// block it landed in.
+func TestNotesBoldFollowsTypingAndSplitting(t *testing.T) {
+	driver, model, _ := boldNote(t)
+	selectAndPaint(t, driver, model, 3, 12)
+	click(t, driver, "加粗")
+
+	// Typing inside the run keeps the new character in it; the body takes the
+	// keyboard back from the key that was just pressed.
+	click(t, driver, "笔记正文")
+	model.draft.document.moveTo(6, false)
+	if err := driver.Type("真"); err != nil {
+		t.Fatal(err)
+	}
+	advance(t, driver)
+	block := model.draft.document.blocks[0]
+	if block.Text != "看这真一段文字里的加粗" {
+		t.Fatalf("text = %q", block.Text)
+	}
+	if len(block.Strong) != 1 || block.Strong[0] != (domain.NoteSpan{Start: 3, End: 15}) {
+		t.Fatalf("the run did not take the typed character: %+v", block.Strong)
+	}
+
+	// Enter inside the run leaves 这一真段 bold in the block above and moves the
+	// rest of the paragraph, bold tail included, into the block below.
+	d := newDocument()
+	d.load([]domain.NoteBlock{{Kind: domain.NoteBlockText, Text: "甲乙丙",
+		Strong: []domain.NoteSpan{{Start: 0, End: 3}, {Start: 6, End: 9}}}})
+	d.editor.SetSelection(text.Range{Start: 1, End: 1})
+	d.applyText(window.TextEvent{
+		Kind: window.TextCommandEvent, Command: window.TextInsertNewline,
+		Selection: window.TextRange{Start: 1, End: 1},
+	})
+	d.commit()
+	if len(d.blocks) != 2 || d.blocks[0].Text != "甲" || d.blocks[1].Text != "乙丙" {
+		t.Fatalf("split = %+v", d.blocks)
+	}
+	if got := d.blocks[0].Strong; len(got) != 1 || got[0] != (domain.NoteSpan{Start: 0, End: 3}) {
+		t.Fatalf("the block above the split = %+v", got)
+	}
+	if got := d.blocks[1].Strong; len(got) != 1 || got[0] != (domain.NoteSpan{Start: 3, End: 6}) {
+		t.Fatalf("the block below the split = %+v", got)
+	}
+}
+
+// TestNotesBoldWrapsAtItsOwnWeight: a line is measured stretch by stretch, so the
+// same words take one row plain and two when they are bold, at a width that sits
+// between the plain and the bold measure.
+func TestNotesBoldWrapsAtItsOwnWeight(t *testing.T) {
+	driver, model, _ := newNotesPage(t)
+	createNote(t, driver)
+	line := "The quick brown fox jumps over the lazy dog."
+	model.draft.document.load([]domain.NoteBlock{{Kind: domain.NoteBlockText, Text: line}})
+	model.bodyLayout = bodyLayout{}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	base := gfx.TextStyle{Size: typography.SizeBody, Weight: gfx.WeightRegular}
+	bold := base
+	bold.Weight = gfx.WeightBold
+	plainWidth := model.canvas.TextWidthStyle(line, base)
+	boldWidth := model.canvas.TextWidthStyle(line, bold)
+	if boldWidth <= plainWidth {
+		t.Fatalf("the bold face is not wider: %v vs %v", boldWidth, plainWidth)
+	}
+	width := boldWidth - 1
+	plain := wrapRuns(model.canvas, line, inlineRuns(domain.NoteBlock{Kind: domain.NoteBlockText, Text: line}), base, width)
+	wrapped := wrapRuns(model.canvas, line, inlineRuns(domain.NoteBlock{Kind: domain.NoteBlockText, Text: line,
+		Strong: []domain.NoteSpan{{Start: 0, End: len(line)}}}), base, width)
+	if len(plain) != 1 {
+		t.Fatalf("the plain line takes %d rows at %v, want 1", len(plain), width)
+	}
+	if len(wrapped) < 2 {
+		t.Fatalf("the bold line takes %d rows at a width under its own measure, want 2", len(wrapped))
+	}
+}
+
+// TestNotesBoldOffsetsRoundTripThroughTheRow: a row measured stretch by stretch
+// still maps a byte offset to a column and back to the same offset, in bold words,
+// plain words and at their joins — which is what puts a press and a caret where the
+// words paint.
+func TestNotesBoldOffsetsRoundTripThroughTheRow(t *testing.T) {
+	driver, model, _ := newNotesPage(t)
+	createNote(t, driver)
+	line := "量能是这周的关键 quick brown fox 再等一根阳线"
+	bold := len("量能是这周的关键 quick brown fox")
+	model.draft.document.load([]domain.NoteBlock{{Kind: domain.NoteBlockText, Text: line,
+		Strong: []domain.NoteSpan{{Start: 0, End: bold}, {Start: len(line) - 6, End: len(line)}}}})
+	model.bodyLayout = bodyLayout{}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if len(model.bodyLayout.rows) == 0 {
+		t.Fatal("the paragraph laid out no rows")
+	}
+	row := model.bodyLayout.rows[0]
+	rowText := line[row.start:row.end]
+	style := model.style(model.theme, model.draft.blocks()[row.block])
+	runs := rowRuns(model.canvas, model.theme, model.draft.blocks()[row.block], row, rowText, style)
+	if len(runs) < 3 {
+		t.Fatalf("the row split into %d stretches, want bold / plain / bold", len(runs))
+	}
+	for offset := 0; offset <= len(rowText); {
+		x := rowCaretX(model.canvas, rowText, runs, offset)
+		if got := rowOffsetAt(model.canvas, rowText, runs, x); got != offset {
+			t.Fatalf("offset %d painted at %v reads back as %d (row %q)", offset, x, got, rowText)
+		}
+		_, size := utf8.DecodeRuneInString(rowText[offset:])
+		offset += max(size, 1)
+	}
+}

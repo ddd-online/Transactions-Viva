@@ -92,7 +92,10 @@ type NoteBlock struct {
 	Text   string // 标题、文本与列表块的文字
 	// Links 是这段文字上的链接，只出现在正文、标题与列表块上；代码块、图片与
 	// 分隔线没有链接。区间以 Text 的字节计，按位置排好。
-	Links       []NoteLink
+	Links []NoteLink
+	// Strong 是这段文字上加粗的区间，和 Links 出现在同样的块上，同样以 Text 的
+	// 字节计、按位置排好。点上去就是这一段粗体，没有反向区间。
+	Strong      []NoteSpan
 	ImagePath   string
 	ImageWidth  int     // 原图像素宽
 	ImageHeight int     // 原图像素高
@@ -180,6 +183,67 @@ func NoteLinkBetween(links []NoteLink, start, end int) (NoteLink, bool) {
 		}
 	}
 	return NoteLink{}, false
+}
+
+// NoteSpan 是块里的一段行内格式——现在是加粗：Start 与 End 是块文字的字节区间，
+// End 不含。区间本身就代表「这一段是粗的」，没有“不加粗”的反向区间：取消加粗就是
+// 把覆盖它的区间去掉或切开。
+type NoteSpan struct {
+	Start int
+	End   int
+}
+
+// NoteStrong 把一段文字上的加粗区间整理成能存的样子：夹到文字长度、端点退到字符
+// 边界，空区间与只有空白的区间丢掉；相交或紧挨着的两段合成一段，因为加粗是开关，
+// 两段贴着就是一段，存下来的数据里不会有一串分片。
+func NoteStrong(text string, spans []NoteSpan) []NoteSpan {
+	if len(spans) == 0 {
+		return nil
+	}
+	normalized := make([]NoteSpan, 0, len(spans))
+	for _, span := range spans {
+		span.Start = clampRuneStart(text, span.Start)
+		span.End = clampRuneEnd(text, span.End)
+		if span.End <= span.Start || strings.TrimSpace(text[span.Start:span.End]) == "" {
+			continue
+		}
+		normalized = append(normalized, span)
+	}
+	sort.SliceStable(normalized, func(left, right int) bool {
+		if normalized[left].Start != normalized[right].Start {
+			return normalized[left].Start < normalized[right].Start
+		}
+		return normalized[left].End < normalized[right].End
+	})
+	kept := normalized[:0]
+	for _, span := range normalized {
+		if len(kept) > 0 {
+			last := &kept[len(kept)-1]
+			if span.Start <= last.End {
+				last.End = max(last.End, span.End)
+				continue
+			}
+		}
+		kept = append(kept, span)
+	}
+	if len(kept) == 0 {
+		return nil
+	}
+	return kept
+}
+
+// NoteStrongBetween 报告 [start, end) 是否整段都被加粗区间盖住。整段都盖住时按钮
+// 是按下态，再按一次就是取消加粗；只要还有一截没盖住，按下去就先盖满。
+func NoteStrongBetween(spans []NoteSpan, start, end int) bool {
+	if end <= start {
+		return false
+	}
+	for _, span := range spans {
+		if span.Start <= start && end <= span.End {
+			return true
+		}
+	}
+	return false
 }
 
 // clampRuneStart moves offset forward to a character boundary of text.

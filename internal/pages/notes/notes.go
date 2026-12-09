@@ -1057,17 +1057,22 @@ func (m *Model) detail(c ui.C) {
 	})
 }
 
-// titleBar is the band: the panel button that shows or hides the tree and the
-// note's title as a field. The title is always the field, as the reference
-// application has it: a title is read and typed in the same place.
+// titleBar is the band: the note's title as a field, and the one command that acts
+// on the words in the body rather than on a block — 加粗. The title is always the
+// field, as the reference application has it: a title is read and typed in the same
+// place.
 func (m *Model) titleBar(c ui.C) {
 	// The title takes the body's measure and its centre: on a wide window the
 	// note's name starts where the note's text starts, instead of staying behind
-	// at the band's edge. The two gaps keep that column centred, as the body's is.
-	// The directory toggle lives in the band below, against the path it opens.
+	// at the band's edge. The two gaps keep that column centred, as the body's is;
+	// the left one reserves the 加粗 key's width, so the key on the trailing edge
+	// does not pull the title off the body's column. The directory toggle lives in
+	// the band below, against the path it opens.
 	ui.Spacer(c).Grow(1).Shrink(1).Basis(0).MinWidth(0)
+	ui.Spacer(c).Width(bandControlHeight).Shrink(0)
 	m.titleField(c)
 	ui.Spacer(c).Grow(1).Shrink(1).Basis(0).MinWidth(0)
+	m.boldKey(c)
 }
 
 // railButton shows or hides the tree column. It lives in the band rather than

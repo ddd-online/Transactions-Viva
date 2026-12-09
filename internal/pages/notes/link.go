@@ -109,7 +109,7 @@ func (m *Model) selectionSpan() (block, start, end int, ok bool) {
 	if end != block {
 		return 0, 0, 0, false
 	}
-	if !takesLinks(m.draft.blocks()[block].Kind) {
+	if !takesMarks(m.draft.blocks()[block].Kind) {
 		return 0, 0, 0, false
 	}
 	start = first - m.draft.starts()[block]
@@ -320,13 +320,16 @@ func (m *Model) openLinkAt(block, link int) {
 	m.openLinkAddress(links[link].Target)
 }
 
-// linkBar is the floating bar over a selection: one key that makes the selection
-// a link. The bar itself is the shared floating toolbar; the page only says where
-// the selection is. Over a link there is nothing to make, so the bar is gone and
-// the link is edited by a right-click; while the menu is open the bar's surface
-// stays declared and empty.
-func (m *Model) linkBar(c ui.C) {
-	show := m.canMakeLink()
+// markBar is the floating bar over a selection: the marks the words under it can
+// carry. 加粗 is there whenever the selection is words of one block; 链接 joins it
+// when the selection is not a link already, because editing a link is a right-click
+// on its words. The bar itself is the shared floating toolbar; the page only says
+// where the selection is and which keys it has. While the link's popup is open the
+// bar's surface stays declared and empty.
+func (m *Model) markBar(c ui.C) {
+	bold := m.canMarkBold()
+	link := m.canMakeLink()
+	show := bold || link
 	if !show && !m.linkEditor.open {
 		return
 	}
@@ -334,8 +337,14 @@ func (m *Model) linkBar(c ui.C) {
 	if !ok {
 		return
 	}
-	floatingbar.Show(c, floatingbar.Spec{Anchor: anchor, Viewport: m.bodyPane, Visible: show && !m.linkEditor.open},
-		[]floatingbar.Item{{Label: "链接", Icon: icons.Link, Size: linkMarkSize, Action: m.linkCommand}})
+	keys := make([]floatingbar.Item, 0, 2)
+	if bold {
+		keys = append(keys, floatingbar.Item{Label: "加粗", Icon: icons.Bold, Action: m.toggleBold})
+	}
+	if link {
+		keys = append(keys, floatingbar.Item{Label: "链接", Icon: icons.Link, Size: linkMarkSize, Action: m.linkCommand})
+	}
+	floatingbar.Show(c, floatingbar.Spec{Anchor: anchor, Viewport: m.bodyPane, Visible: show && !m.linkEditor.open}, keys)
 }
 
 // selectionAnchor is the selection's box in window pixels: from the first line's

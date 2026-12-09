@@ -90,7 +90,10 @@ type lineWrap struct {
 	size   float32
 	weight float32
 	width  float32
-	spans  [][2]int32
+	// strong is the block's bold signature and key: a new run can move where the
+	// rows break, so a cached wrapping is only good while both match.
+	strong string
+	spans  [][2]int
 }
 
 // blockExtent is one block's painted box, in the body's own coordinates.
@@ -221,7 +224,7 @@ func (m *Model) bodyView(c ui.C) {
 	m.slashMenu(c, body)
 	m.imageContextMenu(c, body)
 	m.codeLanguageMenu(c, body)
-	m.linkBar(c)
+	m.markBar(c)
 	m.linkPopup(c)
 	m.settleLinkEditor()
 }
@@ -355,20 +358,12 @@ func (m *Model) layoutBody(canvas *gfx.Canvas, width float32, theme *ui.Theme) {
 			line = m.draft.lines()[index]
 		}
 		textWidth := width - listTextInset(block)
+		marks := strongKey(block)
 		wrap, cached := m.wraps[index]
 		if !cached || wrap.text != line || wrap.size != style.Size || wrap.weight != style.Weight ||
-			wrap.width != textWidth {
-			spans := make([][2]int32, 0, 1)
-			from := 0
-			for {
-				row, next := canvas.WrapRow(line, from, style.Size, style.Weight, textWidth)
-				spans = append(spans, [2]int32{int32(row.Start), int32(row.End)})
-				if next < 0 {
-					break
-				}
-				from = next
-			}
-			wrap = lineWrap{text: line, size: style.Size, weight: style.Weight, width: textWidth, spans: spans}
+			wrap.width != textWidth || wrap.strong != marks {
+			wrap = lineWrap{text: line, size: style.Size, weight: style.Weight, width: textWidth,
+				strong: marks, spans: wrapRuns(canvas, line, inlineRuns(block), style, textWidth)}
 			if m.wraps == nil {
 				m.wraps = map[int]lineWrap{}
 			}
@@ -376,7 +371,7 @@ func (m *Model) layoutBody(canvas *gfx.Canvas, width float32, theme *ui.Theme) {
 		}
 		for _, span := range wrap.spans {
 			layout.rows = append(layout.rows, bodyRow{
-				block: index, start: int(span[0]), end: int(span[1]), y: top, height: height,
+				block: index, start: span[0], end: span[1], y: top, height: height,
 			})
 			top += height
 		}
@@ -467,7 +462,7 @@ func (m *Model) drawBody(d *ui.DrawContext) {
 	m.paintDividers(canvas, theme, rect, column, offsetY, width)
 	m.paintCode(canvas, theme, rect, column, offsetY, width)
 	m.paintListMarkers(canvas, theme, column, offsetY)
-	m.paintText(canvas, theme, rect, column, offsetY, width)
+	m.paintText(canvas, theme, rect, column, offsetY)
 	m.paintCaret(canvas, theme, column, offsetY, focused)
 	canvas.Unclip()
 
@@ -507,7 +502,7 @@ func (m *Model) linkHovered(hovered gfx.ID) bool {
 // paintText paints the text rows, the selection and the input method's
 // composition underline.
 func (m *Model) paintText(canvas *gfx.Canvas, theme *ui.Theme, rect gfx.Rect,
-	column, offsetY, width float32) {
+	column, offsetY float32) {
 	selection := m.draft.editor().Selection()
 	selStart, selEnd := m.draft.editor().ByteOffset(selection.Start), m.draft.editor().ByteOffset(selection.End)
 	if selStart > selEnd {
@@ -543,22 +538,23 @@ func (m *Model) paintText(canvas *gfx.Canvas, theme *ui.Theme, rect gfx.Rect,
 		rowEnd := m.draft.blockStart(row.block) + row.end
 		style := m.style(theme, block)
 		indent := listTextInset(block)
+		runs := rowRuns(canvas, theme, block, row, rowText, style)
 		if selEnd > selStart && selEnd > global && selStart < rowEnd {
 			start := max(selStart, global) - global
 			end := min(selEnd, rowEnd) - global
-			for _, span := range canvas.TextSelectionStyle(nil, rowText, style, start, end) {
+			for _, span := range rowSelection(canvas, rowText, runs, start, end) {
 				canvas.Fill(gfx.Rect{X: column + indent + span.X, Y: y, Width: span.Width, Height: row.height}, outline)
 			}
 		}
 		if rowText != "" {
-			m.paintTextRow(canvas, theme, block, row, rowText, column+indent, y, width-indent, style)
+			m.paintTextRow(canvas, theme, block, row, rowText, column+indent, y, runs)
 		}
 		if compositionEnd > compositionStart && compositionEnd > global && compositionStart < rowEnd {
 			start := max(compositionStart, global) - global
 			end := min(compositionEnd, rowEnd) - global
 			if end > start {
-				x := canvas.TextCaretStyle(rowText, style, start)
-				right := canvas.TextCaretStyle(rowText, style, end)
+				x := rowCaretX(canvas, rowText, runs, start)
+				right := rowCaretX(canvas, rowText, runs, end)
 				canvas.Fill(gfx.Rect{X: column + indent + x, Y: y + row.height - 2, Width: right - x, Height: 1}, theme.Foreground)
 			}
 		}
@@ -1342,9 +1338,11 @@ func (m *Model) caretColumn(row bodyRow, inLine int) float32 {
 	if row.start > len(line) {
 		return 0
 	}
-	style := m.style(m.theme, m.draft.blocks()[row.block])
-	text := line[row.start:max(row.start, min(inLine, len(line)))]
-	return m.canvas.TextCaretStyle(text, style, len(text))
+	block := m.draft.blocks()[row.block]
+	style := m.style(m.theme, block)
+	rowText := line[row.start:max(row.start, min(max(row.end, inLine), len(line)))]
+	runs := rowRuns(m.canvas, m.theme, block, row, rowText, style)
+	return rowCaretX(m.canvas, rowText, runs, min(inLine, len(line))-row.start)
 }
 
 // placeInRow puts the caret at the column inside a row.
@@ -1361,7 +1359,8 @@ func (m *Model) placeInRow(block int, row bodyRow, column float32, extend bool) 
 	if row.start < len(line) {
 		rowText = line[row.start:min(row.end, len(line))]
 	}
-	offset := m.canvas.TextOffsetAtStyle(rowText, style, column)
+	runs := rowRuns(m.canvas, m.theme, m.draft.blocks()[block], row, rowText, style)
+	offset := rowOffsetAt(m.canvas, rowText, runs, column)
 	global := m.draft.blockStart(block) + row.start + offset
 	m.draft.document.moveTo(global, extend)
 }
@@ -1421,8 +1420,9 @@ func (m *Model) OffsetAt(point gfx.Point) (int, bool) {
 	}
 	inLine := row.start
 	if takesText(m.draft.blocks()[row.block].Kind) {
-		inRow := m.canvas.TextOffsetAtStyle(rowText, style, point.X-x)
-		inLine = row.start + inRow
+		block := m.draft.blocks()[row.block]
+		runs := rowRuns(m.canvas, m.theme, block, row, rowText, style)
+		inLine = row.start + rowOffsetAt(m.canvas, rowText, runs, point.X-x)
 	}
 	// A link is one object to the caret: a press inside one lands at its nearer
 	// end, never in its middle.
@@ -1454,52 +1454,35 @@ func (m *Model) CaretBounds() (gfx.Rect, bool) {
 	} else {
 		x += listTextInset(m.draft.blocks()[block])
 	}
-	x += m.canvas.TextCaretStyle(rowText, style, inLine-row.start)
+	runs := rowRuns(m.canvas, m.theme, m.draft.blocks()[block], row, rowText, style)
+	x += rowCaretX(m.canvas, rowText, runs, inLine-row.start)
 	y := bodyOffset(m.bodyPane) + row.y
 	return gfx.Rect{X: x, Y: y + 2, Width: 2, Height: row.height - 4}, true
 }
 
-// paintTextRow paints one painted row of a block: the plain words in the block's
-// own style, and each link fragment in the accent colour, underlined, with a hit
-// that shows the pointer and its address. The fragments split the row, so a link
-// that wraps carries its underline to the next line too.
+// paintTextRow paints one painted row of a block: the stretches its marks make, in
+// the style each paints in, and each link fragment with the accent colour, its
+// underline and a hit that shows the pointer and its address. The stretches split
+// the row, so a link or a bold run that wraps carries its own style to the next line
+// too.
 func (m *Model) paintTextRow(canvas *gfx.Canvas, theme *ui.Theme, block domain.NoteBlock, row bodyRow,
-	rowText string, x, y, available float32, style gfx.TextStyle) {
-	linkStyle := style
-	linkStyle.Color = theme.Primary
-	cursor := 0
-	drawPlain := func(from, to int) {
-		if to <= from {
-			return
-		}
-		piece := rowText[from:to]
-		canvas.Label(piece, gfx.Rect{X: x, Y: y, Width: available - float32(from), Height: row.height}, style)
-		x += canvas.TextWidthStyle(piece, style)
-	}
-	for index, link := range block.Links {
-		from := max(link.Start, row.start) - row.start
-		to := min(link.End, row.end) - row.start
-		from = max(0, min(from, len(rowText)))
-		to = max(0, min(to, len(rowText)))
-		if to <= from {
+	rowText string, x, y float32, runs []rowRun) {
+	for _, run := range runs {
+		piece := rowText[run.start:run.end]
+		rect := gfx.Rect{X: x + run.x, Y: y, Width: run.width, Height: row.height}
+		canvas.Label(piece, rect, run.style)
+		if run.link < 0 {
 			continue
 		}
-		if from > cursor {
-			drawPlain(cursor, from)
-			cursor = from
+		baseline := canvas.LabelBaseline(rect, run.style)
+		canvas.Fill(gfx.Rect{X: rect.X, Y: baseline + 1, Width: rect.Width, Height: 1}, theme.Primary)
+		target := ""
+		if run.link < len(block.Links) {
+			target = block.Links[run.link].Target
 		}
-		piece := rowText[from:to]
-		pieceWidth := canvas.TextWidthStyle(piece, linkStyle)
-		rect := gfx.Rect{X: x, Y: y, Width: pieceWidth, Height: row.height}
-		canvas.Label(piece, rect, linkStyle)
-		baseline := canvas.LabelBaseline(rect, linkStyle)
-		canvas.Fill(gfx.Rect{X: x, Y: baseline + 1, Width: pieceWidth, Height: 1}, theme.Primary)
 		part := partLinkBase + len(m.linkHits)
-		m.linkHits = append(m.linkHits, linkHit{part: part, block: row.block, link: index, rect: rect})
+		m.linkHits = append(m.linkHits, linkHit{part: part, block: row.block, link: run.link, rect: rect})
 		canvas.HitWithOptions(m.bodyInput.Parts().At(part), rect, "链接："+piece,
-			gfx.HitOptions{Role: gfx.RoleLink, Cursor: gfx.PointerCursorHand, Hint: link.Target, SkipFocus: true})
-		x += pieceWidth
-		cursor = to
+			gfx.HitOptions{Role: gfx.RoleLink, Cursor: gfx.PointerCursorHand, Hint: target, SkipFocus: true})
 	}
-	drawPlain(cursor, len(rowText))
 }

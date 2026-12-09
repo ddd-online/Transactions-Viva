@@ -296,3 +296,94 @@ func TestNoteLinkOpenable(t *testing.T) {
 		}
 	}
 }
+
+// TestNoteStrong: a block's bold runs are ordered, kept inside the text, trimmed
+// of empty runs, and joined wherever they touch or overlap — bold is a switch, so
+// two runs meeting are one run.
+func TestNoteStrong(t *testing.T) {
+	text := "粗体和普通文字"
+	// Byte offsets: 粗 0-3, 体 3-6, 和 6-9, 普 9-12, 通 12-15, 文 15-18, 字 18-21.
+	cases := []struct {
+		name  string
+		spans []NoteSpan
+		want  []NoteSpan
+	}{
+		{
+			name:  "one run kept",
+			spans: []NoteSpan{{Start: 0, End: 6}},
+			want:  []NoteSpan{{Start: 0, End: 6}},
+		},
+		{
+			name:  "sorted by position",
+			spans: []NoteSpan{{Start: 15, End: 21}, {Start: 0, End: 6}},
+			want:  []NoteSpan{{Start: 0, End: 6}, {Start: 15, End: 21}},
+		},
+		{
+			name:  "clamped to the text",
+			spans: []NoteSpan{{Start: -6, End: 6}, {Start: 15, End: 99}},
+			want:  []NoteSpan{{Start: 0, End: 6}, {Start: 15, End: 21}},
+		},
+		{
+			name:  "empty runs dropped",
+			spans: []NoteSpan{{Start: 6, End: 6}, {Start: 9, End: 9}},
+			want:  nil,
+		},
+		{
+			name:  "touching runs join",
+			spans: []NoteSpan{{Start: 0, End: 6}, {Start: 6, End: 9}},
+			want:  []NoteSpan{{Start: 0, End: 9}},
+		},
+		{
+			name:  "overlapping runs join",
+			spans: []NoteSpan{{Start: 0, End: 12}, {Start: 6, End: 18}},
+			want:  []NoteSpan{{Start: 0, End: 18}},
+		},
+		{
+			name:  "a run splitting a character has no bold",
+			spans: []NoteSpan{{Start: 1, End: 4}},
+			want:  nil,
+		},
+		{
+			name:  "a run starting mid-character moves to the boundary",
+			spans: []NoteSpan{{Start: 1, End: 6}},
+			want:  []NoteSpan{{Start: 3, End: 6}},
+		},
+	}
+	for _, test := range cases {
+		got := NoteStrong(text, test.spans)
+		if len(got) != len(test.want) {
+			t.Errorf("%s: %+v, want %+v", test.name, got, test.want)
+			continue
+		}
+		for index := range got {
+			if got[index] != test.want[index] {
+				t.Errorf("%s: %+v, want %+v", test.name, got, test.want)
+				break
+			}
+		}
+	}
+	if got := NoteStrong("a b", []NoteSpan{{Start: 1, End: 2}}); got != nil {
+		t.Errorf("a blank run by itself has no bold: %+v", got)
+	}
+}
+
+// TestNoteStrongBetween: bold covers a selection whole or it does not; the
+// selection's ends are the run's ends, and a gap in the middle is not covered.
+func TestNoteStrongBetween(t *testing.T) {
+	spans := []NoteSpan{{Start: 0, End: 9}, {Start: 12, End: 18}}
+	if !NoteStrongBetween(spans, 0, 9) {
+		t.Fatal("a run covers itself")
+	}
+	if !NoteStrongBetween(spans, 3, 6) {
+		t.Fatal("a run covers a selection inside it")
+	}
+	if NoteStrongBetween(spans, 3, 15) {
+		t.Fatal("a selection reaching into the gap is not covered")
+	}
+	if NoteStrongBetween(spans, 9, 12) {
+		t.Fatal("the gap itself is not covered")
+	}
+	if NoteStrongBetween(spans, 0, 0) {
+		t.Fatal("an empty selection is not bold")
+	}
+}

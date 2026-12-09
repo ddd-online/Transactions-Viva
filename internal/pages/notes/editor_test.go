@@ -558,7 +558,11 @@ func TestNotesDividerTakesTheCaretBelowIt(t *testing.T) {
 	}
 	advance(t, driver)
 
-	line, ok := dividerRule(driver, noteTextBounds(t, driver, "上").Width)
+	// The rule is as wide as the body's text column, which is the body pane's
+	// share of the width — read from the body itself, not from a painted word.
+	pane := noteControlBounds(t, driver, "笔记正文")
+	column, _ := bodyColumn(pane.Width)
+	line, ok := dividerRule(driver, column)
 	if !ok {
 		t.Fatal("a divider should paint one hairline across the text column")
 	}
