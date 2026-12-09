@@ -216,8 +216,10 @@ func (d *document) setKind(index int, kind string, level int) {
 		d.blocks[index].Language = domain.NoteLanguage(current.Language)
 	}
 	if !takesMarks(kind) {
-		// Code keeps no links, and a picture or a rule has no words to hold them.
+		// Code keeps no marks, and a picture or a rule has no words to hold them:
+		// both the links and the bold runs go with the words.
 		d.blocks[index].Links = nil
+		d.blocks[index].Strong = nil
 	}
 	d.ensureTrailingCodeText()
 }
@@ -676,6 +678,7 @@ func (d *document) setBlockText(index int, value string) {
 	d.blocks[index].Text = value
 	if takesMarks(d.blocks[index].Kind) {
 		d.blocks[index].Links = domain.NoteLinks(value, d.blocks[index].Links)
+		d.blocks[index].Strong = domain.NoteStrong(value, d.blocks[index].Strong)
 	}
 	d.lines[index] = value
 	d.rebuildStarts()

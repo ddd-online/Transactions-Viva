@@ -315,3 +315,25 @@ func TestNotesBoldKeySitsAfterTheHeadingKey(t *testing.T) {
 	}
 	_ = model
 }
+
+// TestNotesMarksLeaveABlockThatCannotHoldThem: a block turned into code, a picture
+// or a rule holds no words, so the bold runs and the links go with the text; and a
+// block whose text is rewritten fits its runs back to the new words instead of
+// keeping a range past their end.
+func TestNotesMarksLeaveABlockThatCannotHoldThem(t *testing.T) {
+	d := newDocument()
+	d.load([]domain.NoteBlock{{Kind: domain.NoteBlockText, Text: "甲这一段乙",
+		Strong: []domain.NoteSpan{{Start: 0, End: 12}},
+		Links:  []domain.NoteLink{{Start: 0, End: 3, Target: "https://a"}}}})
+	d.setKind(0, domain.NoteBlockCode, 0)
+	if d.blocks[0].Strong != nil || d.blocks[0].Links != nil {
+		t.Fatalf("a code block kept its marks: strong %+v links %+v", d.blocks[0].Strong, d.blocks[0].Links)
+	}
+
+	d.load([]domain.NoteBlock{{Kind: domain.NoteBlockText, Text: "甲这一段乙",
+		Strong: []domain.NoteSpan{{Start: 0, End: 12}}}})
+	d.setBlockText(0, "甲")
+	if got := d.blocks[0].Strong; len(got) != 1 || got[0] != (domain.NoteSpan{Start: 0, End: 3}) {
+		t.Fatalf("the runs after a shorter text = %+v, want one run fitted to 甲", got)
+	}
+}
