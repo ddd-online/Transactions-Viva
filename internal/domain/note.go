@@ -107,6 +107,188 @@ type NoteBlock struct {
 	UpdatedAt int64
 }
 
+// 标记种类是行内格式的字面量，存进块的 marks 列。加一种格式只加一个常量与它的
+// 语义，不必动 schema；读到不认识的种类当作没有这个标记（旧版本读新库时的写法）。
+const (
+	// MarkBold 是加粗：一种开关标记，同一段文字上可以叠别的开关标记。
+	MarkBold = "bold"
+	// MarkLink 是文本链接：一种地址标记，带一个地址。
+	MarkLink = "link"
+)
+
+// markKind is what one kind of mark is: how its ranges behave when they meet.
+type markKind struct {
+	// address marks a kind that carries an address: two of them never share
+	// text, and a new one takes the range it covers.
+	address bool
+}
+
+// markKinds is every kind the program knows. A kind that is not here is dropped by
+// NoteMarks rather than painted as something it is not.
+var markKinds = map[string]markKind{
+	MarkBold: {},
+	MarkLink: {address: true},
+}
+
+// NoteMark 是块文字上的一个行内格式：种类加上字节区间 [Start, End)（End 不含）。
+// 只有地址标记（链接）填 Target，它原样保存——可能还不是网址（只标记了文字、地址
+// 还没填），所以这里不校验，打开时才看它是不是 http/https/mailto。
+type NoteMark struct {
+	Kind   string `json:"kind"`
+	Start  int    `json:"start"`
+	End    int    `json:"end"`
+	Target string `json:"target,omitempty"`
+}
+
+// NoteMarks 把一块文字上的标记整理成能存的样子。这是全程序唯一的归一化入口：
+// 不认识的种类、空区间与只有空白的区间丢掉，端点退到字符边界、夹到文字长度，然后
+// 按位置排好；相遇时按两条规则合流——开关标记（加粗）相交或相邻就并成一段，因为
+// 它们是开关，两段贴着就是一段；地址标记（链接）同一段文字上只留一条，后一条被
+// 前一条压住时从它的末尾开始，已经没有剩余就整条丢掉，紧挨着且地址相同的合成一条。
+func NoteMarks(text string, marks []NoteMark) []NoteMark {
+	if len(marks) == 0 {
+		return nil
+	}
+	cleaned := make([]NoteMark, 0, len(marks))
+	for _, mark := range marks {
+		kind, known := markKinds[mark.Kind]
+		if !known {
+			continue
+		}
+		mark.Start = clampRuneStart(text, mark.Start)
+		mark.End = clampRuneEnd(text, mark.End)
+		if mark.End <= mark.Start || strings.TrimSpace(text[mark.Start:mark.End]) == "" {
+			continue
+		}
+		if !kind.address {
+			mark.Target = ""
+		}
+		cleaned = append(cleaned, mark)
+	}
+	sort.SliceStable(cleaned, func(left, right int) bool {
+		if cleaned[left].Start != cleaned[right].Start {
+			return cleaned[left].Start < cleaned[right].Start
+		}
+		return cleaned[left].End < cleaned[right].End
+	})
+	kept := cleaned[:0]
+	last := make(map[string]int, len(markKinds))
+	for _, mark := range cleaned {
+		if index, seen := last[mark.Kind]; seen {
+			previous := &kept[index]
+			if markKinds[mark.Kind].address {
+				if mark.Start < previous.End {
+					mark.Start = previous.End
+					if mark.End <= mark.Start {
+						continue
+					}
+				}
+				if mark.Start == previous.End && strings.TrimSpace(previous.Target) == strings.TrimSpace(mark.Target) {
+					previous.End = mark.End
+					continue
+				}
+			} else if mark.Start <= previous.End {
+				previous.End = max(previous.End, mark.End)
+				continue
+			}
+		}
+		last[mark.Kind] = len(kept)
+		kept = append(kept, mark)
+	}
+	if len(kept) == 0 {
+		return nil
+	}
+	return kept
+}
+
+// NoteMarkAt 给出 offset 处那个字符所属的一种标记：返回它在 marks 里的下标与内容。
+// offset 等于一段标记的 End 时，那个位置属于它后面的文字。
+func NoteMarkAt(marks []NoteMark, kind string, offset int) (int, NoteMark, bool) {
+	for index, mark := range marks {
+		if mark.Kind == kind && mark.Start <= offset && offset < mark.End {
+			return index, mark, true
+		}
+	}
+	return 0, NoteMark{}, false
+}
+
+// NoteMarkBetween 给出一段选区整个落在里面的那种标记：选中的正是这段标记上的文字
+// （可以是它的一截）。跨出标记的选区不算。
+func NoteMarkBetween(marks []NoteMark, kind string, start, end int) (int, NoteMark, bool) {
+	for index, mark := range marks {
+		if mark.Kind == kind && mark.Start <= start && end <= mark.End {
+			return index, mark, true
+		}
+	}
+	return 0, NoteMark{}, false
+}
+
+// NoteMarkCovered 报告 [start, end) 是否整段被一种标记盖住：整段都盖住时按钮是
+// 按下态，再按一次就是取消。
+func NoteMarkCovered(marks []NoteMark, kind string, start, end int) bool {
+	_, _, ok := NoteMarkBetween(marks, kind, start, end)
+	return ok
+}
+
+// ToggleNoteMark 把一种开关标记在区间上按一下：整段都有就去掉，否则补满整段。
+// 地址标记不是开关，传进来什么也不变。
+func ToggleNoteMark(text string, marks []NoteMark, kind string, start, end int) []NoteMark {
+	settings, known := markKinds[kind]
+	if !known || settings.address {
+		return marks
+	}
+	start = clampRuneStart(text, start)
+	end = clampRuneEnd(text, end)
+	if end <= start || strings.TrimSpace(text[start:end]) == "" {
+		return marks
+	}
+	if !NoteMarkCovered(marks, kind, start, end) {
+		next := append([]NoteMark(nil), marks...)
+		return NoteMarks(text, append(next, NoteMark{Kind: kind, Start: start, End: end}))
+	}
+	// Covered whole: cut the range out of this kind's runs and leave the rest.
+	next := make([]NoteMark, 0, len(marks)+1)
+	for _, mark := range marks {
+		if mark.Kind != kind || mark.End <= start || end <= mark.Start {
+			next = append(next, mark)
+			continue
+		}
+		if mark.Start < start {
+			next = append(next, NoteMark{Kind: kind, Start: mark.Start, End: start})
+		}
+		if end < mark.End {
+			next = append(next, NoteMark{Kind: kind, Start: end, End: mark.End})
+		}
+	}
+	return NoteMarks(text, next)
+}
+
+// SetNoteMark 用一条新标记盖住它的区间：同种类压在它上面的旧标记整段让位（链接换
+// 地址就是重新标一次），其它种类的标记不受影响。
+func SetNoteMark(text string, marks []NoteMark, mark NoteMark) []NoteMark {
+	if _, known := markKinds[mark.Kind]; !known {
+		return marks
+	}
+	kept := make([]NoteMark, 0, len(marks)+1)
+	for _, current := range marks {
+		if current.Kind == mark.Kind && current.Start < mark.End && mark.Start < current.End {
+			continue
+		}
+		kept = append(kept, current)
+	}
+	return NoteMarks(text, append(kept, mark))
+}
+
+// RemoveNoteMark 去掉下标处的那条标记（其余标记不动）。
+func RemoveNoteMark(marks []NoteMark, index int) []NoteMark {
+	if index < 0 || index >= len(marks) {
+		return marks
+	}
+	kept := make([]NoteMark, 0, len(marks)-1)
+	kept = append(kept, marks[:index]...)
+	return append(kept, marks[index+1:]...)
+}
+
 // NoteLink 是块里的一段文字链接：Start 与 End 是块文字的字节区间（End 不含），
 // 这段区间就是锚文本。Target 是链接地址，原样保存——它可能还不是网址（只标记了
 // 文字、地址还没填），所以这里不校验它，打开时才看它是不是 http/https/mailto。
