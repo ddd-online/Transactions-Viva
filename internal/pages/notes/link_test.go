@@ -411,3 +411,40 @@ func TestLinkTipPaintsForLinksOnly(t *testing.T) {
 		t.Fatal("the address tooltip should paint over a link")
 	}
 }
+
+// TestNotesLinkRetargetKeepsTheAnchorEdit: the menu's two fields are one write. A new
+// address that joins the link to its neighbour merges the two runs, and the words the
+// menu was given still have to land — a second write would have addressed the mark
+// index the merge already moved and lost them.
+func TestNotesLinkRetargetKeepsTheAnchorEdit(t *testing.T) {
+	driver, model, _ := linkNote(t)
+	model.draft.document.load([]domain.NoteBlock{{Kind: domain.NoteBlockText, Text: "看这一段文字",
+		Marks: []domain.NoteMark{linkMark(3, 6, "https://a"), linkMark(6, 9, "https://b")}}})
+	model.bodyLayout = bodyLayout{}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	model.openLinkEditor(0, 1, gfx.Point{X: 10, Y: 10})
+	if got := model.linkEditor.anchor.Text(); got != "一" {
+		t.Fatalf("the menu opened on anchor %q, want the second link's 一", got)
+	}
+	model.linkEditor.anchor.SetText("别的")
+	model.linkEditor.target.SetText("https://a")
+	model.applyLinkEditor()
+
+	block := model.draft.document.blocks[0]
+	if block.Text != "看这别的段文字" {
+		t.Fatalf("the anchor edit did not land: text = %q", block.Text)
+	}
+	links := linkMarks(block)
+	if len(links) != 1 || links[0].Start != 3 || links[0].End != 12 || links[0].Target != "https://a" {
+		t.Fatalf("the two runs with one address should be one link over the new words: %+v", links)
+	}
+	// The selection covers the whole merged link, so the menu could reopen on it.
+	selection := model.draft.document.editor.Selection()
+	from := model.draft.document.editor.ByteOffset(selection.Start)
+	to := model.draft.document.editor.ByteOffset(selection.End)
+	if from != 3 || to != 12 {
+		t.Fatalf("selection = %d..%d, want the whole link 3..12", from, to)
+	}
+}

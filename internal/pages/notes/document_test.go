@@ -405,8 +405,8 @@ func TestDocumentSetLinkRefuses(t *testing.T) {
 // shifts the links after it, and leaves the selection on the new anchor.
 func TestDocumentSetLinkAnchor(t *testing.T) {
 	d := newLinkedDocument(t)
-	if !d.setLinkAnchor(0, 0, "东西") {
-		t.Fatal("setLinkAnchor refused a real link")
+	if !d.rewriteLink(0, 0, "东西", "https://a") {
+		t.Fatal("rewriteLink refused a real link")
 	}
 	if got := d.blocks[0].Text; got != "看东西一段文字" {
 		t.Fatalf("text = %q", got)

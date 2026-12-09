@@ -22,12 +22,6 @@ import (
 // the popup, the address and the press that opens it.
 
 const (
-	// linkBarWidth and linkBarHeight are the floating bar's box: one 28px key
-	// inside a 4px inset.
-	linkBarWidth  float32 = 44
-	linkBarHeight float32 = 36
-	// linkBarGap is the air between the bar and the selection's first line.
-	linkBarGap float32 = 6
 	// linkPopupWidth is the editing popup's width.
 	linkPopupWidth float32 = 320
 	// partLinkBase is the first painted link fragment's part number inside the
@@ -54,7 +48,7 @@ type linkEditorState struct {
 }
 
 // linkHit is one painted fragment of a link: the part number, the link it belongs
-// to, and where it was painted.
+// to (its index among the block's marks), and where it was painted.
 type linkHit struct {
 	part  int
 	block int
@@ -232,8 +226,7 @@ func (m *Model) applyLinkEditor() {
 		return
 	}
 	m.metaEdit(func() {
-		m.draft.document.setLinkTarget(editor.block, editor.link, target)
-		m.draft.document.setLinkAnchor(editor.block, editor.link, anchor)
+		m.draft.document.rewriteLink(editor.block, editor.link, anchor, target)
 		m.focusBody = true
 	})
 }

@@ -882,28 +882,14 @@ func (d *document) toggleMark(block int, kind string, start, end int) bool {
 	return true
 }
 
-// setLinkTarget changes one link's address and leaves its text alone.
-func (d *document) setLinkTarget(block, mark int, target string) bool {
-	if block < 0 || block >= len(d.blocks) || mark < 0 || mark >= len(d.blocks[block].Marks) {
-		return false
-	}
-	one := d.blocks[block]
-	if one.Marks[mark].Kind != domain.MarkLink {
-		return false
-	}
-	marks := append([]domain.NoteMark(nil), one.Marks...)
-	marks[mark].Target = target
-	one.Marks = domain.NoteMarks(one.Text, marks)
-	d.blocks[block] = one
-	return true
-}
-
-// setLinkAnchor replaces one link's anchor text, keeping its address. The words are
-// replaced through the same edit path a paste over a selection takes, so every mark
-// on them follows by the one remap rule — a bold run inside the anchor moves with
-// it. The selection lands on the whole link afterwards so the popup can show it
-// again; an empty value removes the link with its text.
-func (d *document) setLinkAnchor(block, mark int, value string) bool {
+// rewriteLink writes a link's two fields in one step. The words are replaced
+// through the same edit path a paste over a selection takes, so every mark on them
+// follows by the one remap rule — a bold run inside the anchor moves with it; then
+// the link is re-marked over the new words with its new address. It is one step
+// because a new address can make the link join its neighbour: two writes would leave
+// the second one addressing a mark index the merge already moved, and the words it
+// was given would be lost. An empty anchor removes the link with its text.
+func (d *document) rewriteLink(block, mark int, anchor, target string) bool {
 	if block < 0 || block >= len(d.blocks) || mark < 0 || mark >= len(d.blocks[block].Marks) {
 		return false
 	}
@@ -912,31 +898,42 @@ func (d *document) setLinkAnchor(block, mark int, value string) bool {
 	if old.Kind != domain.MarkLink {
 		return false
 	}
-	target := old.Target
 	start := d.blockStart(block) + old.Start
 	end := start + old.End - old.Start
 	runeStart, runeEnd := d.bytesToRune(start), d.bytesToRune(end)
 	d.editor.SetSelection(text.Range{Start: runeStart, End: runeEnd})
 	d.applyText(window.TextEvent{
 		Kind:      window.TextInsert,
-		Text:      value,
+		Text:      anchor,
 		Selection: window.TextRange{Start: runeStart, End: runeEnd},
 	})
-	if len(value) == 0 {
+	if len(anchor) == 0 {
 		return true
 	}
 	at, inBlock := d.position(start)
-	if at >= 0 && at < len(d.blocks) && takesMarks(d.blocks[at].Kind) {
-		d.blocks[at].Marks = domain.SetNoteMark(d.blocks[at].Text, d.blocks[at].Marks,
-			domain.NoteMark{Kind: domain.MarkLink, Start: inBlock, End: inBlock + len(value), Target: target})
-		d.selectRange(start, start+len(value))
+	if at < 0 || at >= len(d.blocks) || !takesMarks(d.blocks[at].Kind) {
+		return true
 	}
+	d.blocks[at].Marks = domain.SetNoteMark(d.blocks[at].Text, d.blocks[at].Marks,
+		domain.NoteMark{Kind: domain.MarkLink, Start: inBlock, End: inBlock + len(anchor), Target: target})
+	// The selection lands on the whole link afterwards so the popup can show it
+	// again — the whole of it, which is more than the words when the new address
+	// joined it to its neighbour.
+	from, to := start, start+len(anchor)
+	if linkBlock, linkMark, ok := d.linkBetween(from, to); ok {
+		if linkMark < len(d.blocks[linkBlock].Marks) {
+			link := d.blocks[linkBlock].Marks[linkMark]
+			from = d.blockStart(linkBlock) + link.Start
+			to = from + link.End - link.Start
+		}
+	}
+	d.selectRange(from, to)
 	return true
 }
 
 // deleteLink removes one link and the anchor text it held (剪切 and 删除).
 func (d *document) deleteLink(block, mark int) bool {
-	return d.setLinkAnchor(block, mark, "")
+	return d.rewriteLink(block, mark, "", "")
 }
 
 // removeLink removes one link and keeps its text (转换为文本).
