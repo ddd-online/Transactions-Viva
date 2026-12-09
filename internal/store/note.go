@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -16,7 +18,7 @@ import (
 
 const noteNodeColumns = "id, parent_id, kind, title, sort_order, expanded, created_at, updated_at"
 
-const noteBlockColumns = "id, note_id, kind, level, depth, text, image_path, image_width, image_height, image_scale, language, sort_order, created_at, updated_at"
+const noteBlockColumns = "id, note_id, kind, level, depth, text, image_path, image_width, image_height, image_scale, language, sort_order, created_at, updated_at, marks"
 
 // NoteTree returns every node of the notes tree. The page assembles the tree from
 // ParentID and SortOrder, so one query is enough for a whole workspace.
@@ -100,80 +102,73 @@ func readNote(ctx context.Context, query interface {
 	if err := rows.Err(); err != nil {
 		return domain.Note{}, err
 	}
-	links, err := readNoteLinks(ctx, query, id)
-	if err != nil {
-		return domain.Note{}, err
-	}
-	strong, err := readNoteStrongs(ctx, query, id)
-	if err != nil {
-		return domain.Note{}, err
-	}
-	for index := range note.Blocks {
-		note.Blocks[index].Links = links[note.Blocks[index].ID]
-		note.Blocks[index].Strong = strong[note.Blocks[index].ID]
-	}
 	return note, nil
-}
-
-// readNoteLinks reads the links of every block of one note, by block id, in the
-// order they were saved.
-func readNoteLinks(ctx context.Context, query interface {
-	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-}, noteID string) (map[string][]domain.NoteLink, error) {
-	rows, err := query.QueryContext(ctx,
-		"SELECT link.block_id, link.start_offset, link.end_offset, link.target "+
-			"FROM note_block_link link JOIN note_block block ON block.id = link.block_id "+
-			"WHERE block.note_id = ? ORDER BY link.block_id, link.sort_order", noteID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	links := map[string][]domain.NoteLink{}
-	for rows.Next() {
-		var blockID string
-		var link domain.NoteLink
-		if err := rows.Scan(&blockID, &link.Start, &link.End, &link.Target); err != nil {
-			return nil, err
-		}
-		links[blockID] = append(links[blockID], link)
-	}
-	return links, rows.Err()
-}
-
-// readNoteStrongs reads the bold runs of every block of one note, by block id, in
-// the order they were saved.
-func readNoteStrongs(ctx context.Context, query interface {
-	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-}, noteID string) (map[string][]domain.NoteSpan, error) {
-	rows, err := query.QueryContext(ctx,
-		"SELECT strong.block_id, strong.start_offset, strong.end_offset "+
-			"FROM note_block_strong strong JOIN note_block block ON block.id = strong.block_id "+
-			"WHERE block.note_id = ? ORDER BY strong.block_id, strong.sort_order", noteID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	spans := map[string][]domain.NoteSpan{}
-	for rows.Next() {
-		var blockID string
-		var span domain.NoteSpan
-		if err := rows.Scan(&blockID, &span.Start, &span.End); err != nil {
-			return nil, err
-		}
-		spans[blockID] = append(spans[blockID], span)
-	}
-	return spans, rows.Err()
 }
 
 // scanNoteBlock reads one block row.
 func scanNoteBlock(rows interface{ Scan(...any) error }) (domain.NoteBlock, error) {
 	var block domain.NoteBlock
+	var marks string
 	if err := rows.Scan(&block.ID, &block.NoteID, &block.Kind, &block.Level, &block.Depth, &block.Text,
 		&block.ImagePath, &block.ImageWidth, &block.ImageHeight, &block.ImageScale,
-		&block.Language, &block.SortOrder, &block.CreatedAt, &block.UpdatedAt); err != nil {
+		&block.Language, &block.SortOrder, &block.CreatedAt, &block.UpdatedAt, &marks); err != nil {
 		return domain.NoteBlock{}, err
 	}
+	readNoteMarks(&block, marks)
 	return block, nil
+}
+
+// readNoteMarks fills a block's links and bold runs from the one marks column. A
+// cell the program cannot read leaves the block with no marks instead of costing it
+// its words: the text is the person's data, the marks are decoration.
+func readNoteMarks(block *domain.NoteBlock, raw string) {
+	if strings.TrimSpace(raw) == "" {
+		return
+	}
+	var marks []domain.NoteMark
+	if err := json.Unmarshal([]byte(raw), &marks); err != nil {
+		return
+	}
+	for _, mark := range marks {
+		switch mark.Kind {
+		case domain.MarkLink:
+			block.Links = append(block.Links, domain.NoteLink{Start: mark.Start, End: mark.End, Target: mark.Target})
+		case domain.MarkBold:
+			block.Strong = append(block.Strong, domain.NoteSpan{Start: mark.Start, End: mark.End})
+		}
+	}
+	block.Links = domain.NoteLinks(block.Text, block.Links)
+	block.Strong = domain.NoteStrong(block.Text, block.Strong)
+}
+
+// noteMarksColumn is a block's inline formats as the one list the column holds: its
+// links and its bold runs, in position order, so the stored file reads like the
+// page. No marks is the empty string, not an empty array.
+func noteMarksColumn(block domain.NoteBlock) string {
+	count := len(block.Links) + len(block.Strong)
+	if count == 0 {
+		return ""
+	}
+	marks := make([]domain.NoteMark, 0, count)
+	for _, link := range block.Links {
+		marks = append(marks, domain.NoteMark{Kind: domain.MarkLink, Start: link.Start, End: link.End, Target: link.Target})
+	}
+	for _, span := range block.Strong {
+		marks = append(marks, domain.NoteMark{Kind: domain.MarkBold, Start: span.Start, End: span.End})
+	}
+	sort.SliceStable(marks, func(left, right int) bool {
+		if marks[left].Start != marks[right].Start {
+			return marks[left].Start < marks[right].Start
+		}
+		return marks[left].End < marks[right].End
+	})
+	// The encoder cannot fail on this shape: a string, an int and two string fields
+	// always marshal. A failure here would be a program bug, not a data problem.
+	data, err := json.Marshal(marks)
+	if err != nil {
+		return ""
+	}
+	return string(data)
 }
 
 // CreateNoteNode inserts a folder or a note at the end of its parent's children.
@@ -328,18 +323,6 @@ func (w *Workspace) DeleteNoteNode(ctx context.Context, id string) (domain.NoteD
 				deleted.ImagePaths = append(deleted.ImagePaths, imagePath)
 			}
 			if err := imageRows.Close(); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx,
-				"DELETE FROM note_block_link WHERE block_id IN ("+
-					"SELECT id FROM note_block WHERE note_id IN ("+notePlaceholders+"))",
-				imageArgs...); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx,
-				"DELETE FROM note_block_strong WHERE block_id IN ("+
-					"SELECT id FROM note_block WHERE note_id IN ("+notePlaceholders+"))",
-				imageArgs...); err != nil {
 				return err
 			}
 			if _, err := tx.ExecContext(ctx,
@@ -551,12 +534,6 @@ func (w *Workspace) SaveNote(ctx context.Context, note domain.Note) (domain.Note
 				if _, err := tx.ExecContext(ctx, "DELETE FROM note_block WHERE id = ?", blockID); err != nil {
 					return err
 				}
-				if _, err := tx.ExecContext(ctx, "DELETE FROM note_block_link WHERE block_id = ?", blockID); err != nil {
-					return err
-				}
-				if _, err := tx.ExecContext(ctx, "DELETE FROM note_block_strong WHERE block_id = ?", blockID); err != nil {
-					return err
-				}
 			}
 		}
 		saved, err = readNote(ctx, tx, id)
@@ -749,63 +726,24 @@ func maxInt(left, right int) int {
 // insertNoteBlock writes a new block row and its links.
 func insertNoteBlock(ctx context.Context, tx *sql.Tx, block domain.NoteBlock) error {
 	if _, err := tx.ExecContext(ctx,
-		"INSERT INTO note_block ("+noteBlockColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		"INSERT INTO note_block ("+noteBlockColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		block.ID, block.NoteID, block.Kind, block.Level, block.Depth, block.Text, block.ImagePath,
 		block.ImageWidth, block.ImageHeight, block.ImageScale, block.Language,
-		block.SortOrder, block.CreatedAt, block.UpdatedAt); err != nil {
+		block.SortOrder, block.CreatedAt, block.UpdatedAt, noteMarksColumn(block)); err != nil {
 		return fmt.Errorf("保存笔记块失败：%w", err)
 	}
-	if err := writeNoteLinks(ctx, tx, block.ID, block.Links); err != nil {
-		return err
-	}
-	return writeNoteStrongs(ctx, tx, block.ID, block.Strong)
+	return nil
 }
 
 // updateNoteBlock rewrites one existing block row and its links.
 func updateNoteBlock(ctx context.Context, tx *sql.Tx, block domain.NoteBlock) error {
 	if _, err := tx.ExecContext(ctx,
 		"UPDATE note_block SET kind = ?, level = ?, depth = ?, text = ?, image_path = ?, image_width = ?, "+
-			"image_height = ?, image_scale = ?, language = ?, sort_order = ?, updated_at = ? WHERE id = ?",
+			"image_height = ?, image_scale = ?, language = ?, sort_order = ?, updated_at = ?, marks = ? WHERE id = ?",
 		block.Kind, block.Level, block.Depth, block.Text, block.ImagePath, block.ImageWidth,
-		block.ImageHeight, block.ImageScale, block.Language, block.SortOrder, block.UpdatedAt, block.ID); err != nil {
+		block.ImageHeight, block.ImageScale, block.Language, block.SortOrder, block.UpdatedAt,
+		noteMarksColumn(block), block.ID); err != nil {
 		return fmt.Errorf("保存笔记块失败：%w", err)
-	}
-	if err := writeNoteLinks(ctx, tx, block.ID, block.Links); err != nil {
-		return err
-	}
-	return writeNoteStrongs(ctx, tx, block.ID, block.Strong)
-}
-
-// writeNoteLinks replaces a block's links with the given ones. The rows are few
-// and always written together with their block, so replacing them is cheaper to
-// reason about than matching old and new.
-func writeNoteLinks(ctx context.Context, tx *sql.Tx, blockID string, links []domain.NoteLink) error {
-	if _, err := tx.ExecContext(ctx, "DELETE FROM note_block_link WHERE block_id = ?", blockID); err != nil {
-		return fmt.Errorf("保存文本链接失败：%w", err)
-	}
-	for order, link := range links {
-		if _, err := tx.ExecContext(ctx,
-			"INSERT INTO note_block_link (block_id, start_offset, end_offset, target, sort_order) VALUES (?, ?, ?, ?, ?)",
-			blockID, link.Start, link.End, link.Target, order); err != nil {
-			return fmt.Errorf("保存文本链接失败：%w", err)
-		}
-	}
-	return nil
-}
-
-// writeNoteStrongs replaces a block's bold runs with the given ones, beside its
-// links and for the same reason: the runs are few and always written with the
-// block.
-func writeNoteStrongs(ctx context.Context, tx *sql.Tx, blockID string, spans []domain.NoteSpan) error {
-	if _, err := tx.ExecContext(ctx, "DELETE FROM note_block_strong WHERE block_id = ?", blockID); err != nil {
-		return fmt.Errorf("保存加粗区间失败：%w", err)
-	}
-	for order, span := range spans {
-		if _, err := tx.ExecContext(ctx,
-			"INSERT INTO note_block_strong (block_id, start_offset, end_offset, sort_order) VALUES (?, ?, ?, ?)",
-			blockID, span.Start, span.End, order); err != nil {
-			return fmt.Errorf("保存加粗区间失败：%w", err)
-		}
 	}
 	return nil
 }
@@ -862,19 +800,6 @@ func readNoteBlocks(ctx context.Context, tx *sql.Tx, noteID string) (map[string]
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
-	}
-	links, err := readNoteLinks(ctx, tx, noteID)
-	if err != nil {
-		return nil, err
-	}
-	strong, err := readNoteStrongs(ctx, tx, noteID)
-	if err != nil {
-		return nil, err
-	}
-	for id, block := range blocks {
-		block.Links = links[id]
-		block.Strong = strong[id]
-		blocks[id] = block
 	}
 	return blocks, nil
 }

@@ -2,6 +2,9 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"transactions/internal/domain"
@@ -448,16 +451,20 @@ func TestNotesSaveStrongRuns(t *testing.T) {
 	if len(note.Blocks) != 2 || !sameNoteSpans(note.Blocks[0].Strong, []domain.NoteSpan{{Start: 0, End: 3}}) {
 		t.Fatalf("rewritten bold = %+v", note.Blocks[0].Strong)
 	}
-	var orphans int
+	// A mark lives in its block's own column now: rewriting one block rewrites its
+	// list and leaving another alone leaves its list alone.
+	if marks := noteMarksOf(t, workspace, note.Blocks[0].ID); !strings.Contains(marks, `"kind":"bold"`) {
+		t.Fatalf("the rewritten block's marks = %q", marks)
+	}
+	if marks := noteMarksOf(t, workspace, note.Blocks[1].ID); !strings.Contains(marks, `"kind":"bold"`) {
+		t.Fatalf("the untouched block kept no bold run: %q", marks)
+	}
 	db, err := workspace.dbHandle()
 	if err != nil {
 		t.Fatalf("dbHandle: %v", err)
 	}
-	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM note_block_strong").Scan(&orphans); err != nil {
-		t.Fatalf("count bold runs: %v", err)
-	}
-	if orphans != 2 {
-		t.Fatalf("%d bold rows left, want 2 (prose and heading)", orphans)
+	if gone, err := tableExists(db, "note_block_strong"); err != nil || gone {
+		t.Fatalf("note_block_strong should be gone: gone=%v err=%v", gone, err)
 	}
 }
 
@@ -524,15 +531,102 @@ func TestNotesSaveTextLinks(t *testing.T) {
 		[]domain.NoteLink{{Start: 0, End: 3, Target: "https://example.com/d"}}) {
 		t.Fatalf("rewritten links = %+v", note.Blocks[0].Links)
 	}
-	var orphans int
+	// A mark lives in its block's own column now: rewriting one block rewrites its
+	// list and leaving another alone leaves its list alone.
+	if marks := noteMarksOf(t, workspace, note.Blocks[0].ID); !strings.Contains(marks, "https://example.com/d") {
+		t.Fatalf("the rewritten block's marks = %q", marks)
+	}
+	if marks := noteMarksOf(t, workspace, note.Blocks[1].ID); !strings.Contains(marks, `"kind":"link"`) {
+		t.Fatalf("the untouched block kept no link: %q", marks)
+	}
 	db, err := workspace.dbHandle()
 	if err != nil {
 		t.Fatalf("dbHandle: %v", err)
 	}
-	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM note_block_link").Scan(&orphans); err != nil {
-		t.Fatalf("count links: %v", err)
+	if gone, err := tableExists(db, "note_block_link"); err != nil || gone {
+		t.Fatalf("note_block_link should be gone: gone=%v err=%v", gone, err)
 	}
-	if orphans != 2 {
-		t.Fatalf("%d link rows left, want 2 (prose and heading)", orphans)
+}
+
+// noteMarksOf reads one block's marks column: the one place a mark lives.
+func noteMarksOf(t *testing.T, workspace *Workspace, blockID string) string {
+	t.Helper()
+	db, err := workspace.dbHandle()
+	if err != nil {
+		t.Fatalf("dbHandle: %v", err)
+	}
+	var marks string
+	if err := db.QueryRow("SELECT marks FROM note_block WHERE id = ?", blockID).Scan(&marks); err != nil {
+		t.Fatalf("read marks: %v", err)
+	}
+	return marks
+}
+
+// TestNotesMarksMigrateTheTwoTables: a workspace still holding the link and bold
+// rows gains one marks column and loses both tables, without losing a range or an
+// address.
+func TestNotesMarksMigrateTheTwoTables(t *testing.T) {
+	directory := t.TempDir()
+	path := filepath.Join(directory, "transactions.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := applyPragmas(db); err != nil {
+		t.Fatal(err)
+	}
+	// Everything up to the two old format tables; version 11 adds the column.
+	if err := applyMigrations(db, path, migrations[:10], 0); err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		"INSERT INTO note_node (id, parent_id, kind, title, sort_order, expanded, created_at, updated_at) " +
+			"VALUES ('n1', '', 'note', '旧笔记', 0, 0, 1, 1)",
+		"INSERT INTO note_block (id, note_id, kind, level, depth, text, image_path, image_width, image_height, " +
+			"image_scale, language, sort_order, created_at, updated_at) " +
+			"VALUES ('b1', 'n1', 'text', 0, 0, '看这一段文字里的链接', '', 0, 0, 1, '', 0, 1, 1)",
+		"INSERT INTO note_block_link (block_id, start_offset, end_offset, target, sort_order) " +
+			"VALUES ('b1', 3, 12, 'https://example.com/a', 0)",
+		"INSERT INTO note_block_strong (block_id, start_offset, end_offset, sort_order) VALUES ('b1', 0, 6, 0)",
+	} {
+		if _, err := db.Exec(statement); err != nil {
+			t.Fatalf("seed v10: %v", err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	workspace, err := Open(directory)
+	if err != nil {
+		t.Fatalf("Open after v10: %v", err)
+	}
+	defer workspace.Close()
+	note, err := workspace.Note(context.Background(), "n1")
+	if err != nil {
+		t.Fatalf("Note: %v", err)
+	}
+	if len(note.Blocks) != 1 {
+		t.Fatalf("blocks = %+v", note.Blocks)
+	}
+	block := note.Blocks[0]
+	if !sameNoteLinks(block.Links, []domain.NoteLink{{Start: 3, End: 12, Target: "https://example.com/a"}}) {
+		t.Fatalf("links after the migration = %+v", block.Links)
+	}
+	if !sameNoteSpans(block.Strong, []domain.NoteSpan{{Start: 0, End: 6}}) {
+		t.Fatalf("bold runs after the migration = %+v", block.Strong)
+	}
+	if marks := noteMarksOf(t, workspace, "b1"); !strings.Contains(marks, `"kind":"bold"`) ||
+		!strings.Contains(marks, `"kind":"link"`) {
+		t.Fatalf("the column holds one kind only: %q", marks)
+	}
+	handle, err := workspace.dbHandle()
+	if err != nil {
+		t.Fatalf("dbHandle: %v", err)
+	}
+	for _, table := range []string{"note_block_link", "note_block_strong"} {
+		if gone, err := tableExists(handle, table); err != nil || gone {
+			t.Fatalf("%s should be gone: gone=%v err=%v", table, gone, err)
+		}
 	}
 }
