@@ -3,6 +3,8 @@ package notes
 import (
 	"context"
 	"errors"
+	"math"
+	"strconv"
 	"strings"
 
 	"github.com/vivaui/viva/gfx"
@@ -31,6 +33,11 @@ type imageMenuState struct {
 	at    gfx.Point
 }
 
+// imageScaleChoices are the sizes a picture's menu offers, as fractions of its base
+// width — its own pixel width, the column for a picture wider than the page. One is
+// the size it arrives at; 缩放大小 is the pointer-free version of the grip under it.
+var imageScaleChoices = []float64{0.25, 0.3, 0.5, 0.75, 1}
+
 // imageContextMenu declares the picture's menu as a Viva context menu at the point
 // the secondary press landed, the way the "/" menu hangs from the caret. It is
 // declared after the body, so the press that opens it never reaches the text.
@@ -40,6 +47,18 @@ func (m *Model) imageContextMenu(c ui.C, body ui.Box) {
 	}
 	block := m.imageMenu.block
 	ui.ContextMenuAt(c, body, &m.imageMenu.open, m.imageMenu.at, func(items *ui.MenuItems) {
+		items.Sub("缩放大小", func(sizes *ui.MenuItems) {
+			current := m.imageFraction(block)
+			for _, fraction := range imageScaleChoices {
+				item := sizes.Item(strconv.Itoa(int(math.Round(fraction*100))) + "%")
+				// One of several, not a switch: the picture is always at exactly one
+				// of these sizes once it has been chosen.
+				item = item.Chosen(math.Abs(current-fraction) < 0.005)
+				if item.Clicked() {
+					m.scaleImage(block, fraction)
+				}
+			}
+		})
 		if items.Item("复制图片到剪贴板").Clicked() {
 			m.copyImage(block)
 			return
@@ -47,6 +66,39 @@ func (m *Model) imageContextMenu(c ui.C, body ui.Box) {
 		if items.Item("删除图片块").Destructive().Clicked() {
 			m.deleteImage(block)
 		}
+	})
+}
+
+// imageFraction is the fraction of its base width the picture draws at now, for the
+// menu's chosen mark. A block the page cannot size reads as the default.
+func (m *Model) imageFraction(block int) float64 {
+	if block < 0 || block >= len(m.draft.blocks()) {
+		return 1
+	}
+	one := m.draft.blocks()[block]
+	if one.Kind != domain.NoteBlockImage {
+		return 1
+	}
+	return domain.NoteImageFraction(one.ImageWidth, one.ImageScale, float64(m.bodyLayout.width))
+}
+
+// scaleImage sets one picture's width to a fraction of its base width. It is one
+// undo step, like dragging the grip that far.
+func (m *Model) scaleImage(block int, fraction float64) {
+	if block < 0 || block >= len(m.draft.blocks()) {
+		return
+	}
+	one := m.draft.blocks()[block]
+	if one.Kind != domain.NoteBlockImage {
+		return
+	}
+	scale := domain.NoteImageScaleForFraction(one.ImageWidth, fraction, float64(m.bodyLayout.width))
+	if scale == one.ImageScale {
+		return
+	}
+	one.ImageScale = scale
+	m.metaEdit(func() {
+		m.draft.document.replace(block, one)
 	})
 }
 

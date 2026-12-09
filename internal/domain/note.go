@@ -471,6 +471,37 @@ func NoteImageSize(width, height int, scale, maxWidth float64) (float64, float64
 	return w, h
 }
 
+// NoteImageBaseWidth is 1 in the picture scale the editor talks about: the widest the
+// picture draws in a column of maxWidth, which is its own pixel width no wider than
+// the column.
+func NoteImageBaseWidth(width int, maxWidth float64) float64 {
+	if width <= 0 || maxWidth <= 0 {
+		return 0
+	}
+	return min(float64(width), maxWidth)
+}
+
+// NoteImageScaleForFraction is the stored scale that draws a picture at fraction of
+// that base width: 1 is the picture at its own width (the column for a picture wider
+// than the page), 0.5 half of it.
+func NoteImageScaleForFraction(width int, fraction, maxWidth float64) float64 {
+	base := NoteImageBaseWidth(width, maxWidth)
+	if base <= 0 || fraction <= 0 {
+		return NoteImageDefaultScale
+	}
+	return NoteImageScale(fraction * base / float64(width))
+}
+
+// NoteImageFraction is where a stored scale draws: the inverse of
+// NoteImageScaleForFraction, so a picture at its base width reads 1.
+func NoteImageFraction(width int, scale, maxWidth float64) float64 {
+	base := NoteImageBaseWidth(width, maxWidth)
+	if base <= 0 {
+		return 0
+	}
+	return min(1, NoteImageScale(scale)*float64(width)/base)
+}
+
 // NoteLinkOpenable reports whether a link's address is one the program hands to
 // the browser: http, https or mailto. Anything else — an address still left as
 // the sentence the link was marked from, a file path, a bare word — is kept as

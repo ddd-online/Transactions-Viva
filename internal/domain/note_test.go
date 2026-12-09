@@ -131,6 +131,46 @@ func TestNoteImageSize(t *testing.T) {
 	}
 }
 
+// TestNoteImageFractions: the menu's sizes are fractions of the width the picture
+// draws at by itself — its own pixels, the text column for a picture wider than the
+// page — and a stored scale reads back as the fraction it draws at.
+func TestNoteImageFractions(t *testing.T) {
+	const column = 720
+	// A picture narrower than the column is measured against its own width.
+	if base := NoteImageBaseWidth(400, column); base != 400 {
+		t.Fatalf("base of a narrow picture = %v, want 400", base)
+	}
+	if scale := NoteImageScaleForFraction(400, 0.5, column); scale != 0.5 {
+		t.Fatalf("half of a narrow picture = scale %v, want 0.5", scale)
+	}
+	if fraction := NoteImageFraction(400, 0.5, column); fraction != 0.5 {
+		t.Fatalf("a narrow picture at 0.5 reads %v", fraction)
+	}
+	// A picture wider than the column is measured against the column: 0.75 of it is
+	// three quarters of the page, not three quarters of the original pixels.
+	if base := NoteImageBaseWidth(2000, column); base != column {
+		t.Fatalf("base of a wide picture = %v, want the column %v", base, column)
+	}
+	wide := NoteImageScaleForFraction(2000, 0.75, column)
+	if width, _ := NoteImageSize(2000, 1000, wide, column); width != 540 {
+		t.Fatalf("three quarters of the column = %v, want 540", width)
+	}
+	if fraction := NoteImageFraction(2000, wide, column); fraction < 0.7499 || fraction > 0.7501 {
+		t.Fatalf("the stored scale reads %v, want 0.75", fraction)
+	}
+	// A wide picture at its default scale fills the column, so it reads as one.
+	if fraction := NoteImageFraction(2000, NoteImageDefaultScale, column); fraction != 1 {
+		t.Fatalf("a wide picture at its natural size reads %v, want 1", fraction)
+	}
+	// Nothing to measure against falls back to the default scale.
+	if scale := NoteImageScaleForFraction(0, 0.5, column); scale != NoteImageDefaultScale {
+		t.Fatalf("unknown size = %v, want the default", scale)
+	}
+	if fraction := NoteImageFraction(0, 1, column); fraction != 0 {
+		t.Fatalf("an unknown picture reads %v, want 0", fraction)
+	}
+}
+
 func TestNoteImageScale(t *testing.T) {
 	if NoteImageScale(0) != NoteImageDefaultScale {
 		t.Fatal("zero scale should mean natural size")
