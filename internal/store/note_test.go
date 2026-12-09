@@ -393,10 +393,10 @@ func TestNotesRailWidthIsRemembered(t *testing.T) {
 	}
 }
 
-// TestNotesSaveStrongRuns: a block's bold runs are saved with it and read back in
-// order, the offsets are fitted to the text on the way in, a code block keeps
-// none, and removing a block takes its rows with it.
-func TestNotesSaveStrongRuns(t *testing.T) {
+// TestNotesSaveMarks: a block's inline formats are saved with it and read back in
+// order — links and bold runs are one list now — the offsets are fitted to the text
+// on the way in, and a block that cannot hold words drops them.
+func TestNotesSaveMarks(t *testing.T) {
 	ctx := context.Background()
 	workspace := testWorkspace(t)
 	folder := testNoteFolder(t, workspace, "工作")
@@ -407,15 +407,17 @@ func TestNotesSaveStrongRuns(t *testing.T) {
 	if _, err := workspace.SaveNote(ctx, domain.Note{
 		Node: domain.NoteNode{ID: node.ID},
 		Blocks: []domain.NoteBlock{
-			{Kind: domain.NoteBlockText, Text: "看这一段文字", Strong: []domain.NoteSpan{
-				{Start: 3, End: 9},
-				{Start: 9, End: 99},
+			{Kind: domain.NoteBlockText, Text: "看这一段文字", Marks: []domain.NoteMark{
+				{Kind: domain.MarkBold, Start: 0, End: 6},
+				{Kind: domain.MarkLink, Start: 3, End: 9, Target: "https://example.com/a"},
+				{Kind: domain.MarkLink, Start: 9, End: 99, Target: "https://example.com/b"},
+				{Kind: "underline", Start: 0, End: 3},
 			}},
-			{Kind: domain.NoteBlockHeading, Level: 2, Text: "标题", Strong: []domain.NoteSpan{
-				{Start: 0, End: 6},
+			{Kind: domain.NoteBlockHeading, Level: 2, Text: "标题", Marks: []domain.NoteMark{
+				{Kind: domain.MarkLink, Start: 3, End: 6},
 			}},
-			{Kind: domain.NoteBlockCode, Text: "x := 1", Strong: []domain.NoteSpan{
-				{Start: 0, End: 1},
+			{Kind: domain.NoteBlockCode, Text: "x := 1", Marks: []domain.NoteMark{
+				{Kind: domain.MarkBold, Start: 0, End: 1},
 			}},
 		},
 	}); err != nil {
@@ -428,18 +430,23 @@ func TestNotesSaveStrongRuns(t *testing.T) {
 	if len(note.Blocks) != 3 {
 		t.Fatalf("blocks = %+v", note.Blocks)
 	}
-	if !sameNoteSpans(note.Blocks[0].Strong, []domain.NoteSpan{{Start: 3, End: 18}}) {
-		t.Fatalf("prose bold = %+v, want one run joined from two", note.Blocks[0].Strong)
+	wantProse := []domain.NoteMark{
+		{Kind: domain.MarkBold, Start: 0, End: 6},
+		{Kind: domain.MarkLink, Start: 3, End: 9, Target: "https://example.com/a"},
+		{Kind: domain.MarkLink, Start: 9, End: 18, Target: "https://example.com/b"},
 	}
-	if !sameNoteSpans(note.Blocks[1].Strong, []domain.NoteSpan{{Start: 0, End: 6}}) {
-		t.Fatalf("heading bold = %+v", note.Blocks[1].Strong)
+	if !sameNoteMarks(note.Blocks[0].Marks, wantProse) {
+		t.Fatalf("prose marks = %+v, want %+v", note.Blocks[0].Marks, wantProse)
 	}
-	if len(note.Blocks[2].Strong) != 0 {
-		t.Fatalf("a code block kept bold runs: %+v", note.Blocks[2].Strong)
+	if !sameNoteMarks(note.Blocks[1].Marks, []domain.NoteMark{{Kind: domain.MarkLink, Start: 3, End: 6}}) {
+		t.Fatalf("heading marks = %+v, want the link with no address yet", note.Blocks[1].Marks)
 	}
-	// Rewriting the runs replaces them; removing a block takes its rows along.
+	if len(note.Blocks[2].Marks) != 0 {
+		t.Fatalf("a code block kept marks: %+v", note.Blocks[2].Marks)
+	}
+	// Editing the marks rewrites them; removing a block takes its column with it.
 	blocks := note.Blocks
-	blocks[0].Strong = []domain.NoteSpan{{Start: 0, End: 3}}
+	blocks[0].Marks = []domain.NoteMark{{Kind: domain.MarkLink, Start: 0, End: 3, Target: "https://example.com/d"}}
 	blocks = blocks[:2]
 	if _, err := workspace.SaveNote(ctx, domain.Note{Node: domain.NoteNode{ID: node.ID}, Blocks: blocks}); err != nil {
 		t.Fatalf("SaveNote(rewrite): %v", err)
@@ -448,88 +455,9 @@ func TestNotesSaveStrongRuns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Note(rewrite): %v", err)
 	}
-	if len(note.Blocks) != 2 || !sameNoteSpans(note.Blocks[0].Strong, []domain.NoteSpan{{Start: 0, End: 3}}) {
-		t.Fatalf("rewritten bold = %+v", note.Blocks[0].Strong)
-	}
-	// A mark lives in its block's own column now: rewriting one block rewrites its
-	// list and leaving another alone leaves its list alone.
-	if marks := noteMarksOf(t, workspace, note.Blocks[0].ID); !strings.Contains(marks, `"kind":"bold"`) {
-		t.Fatalf("the rewritten block's marks = %q", marks)
-	}
-	if marks := noteMarksOf(t, workspace, note.Blocks[1].ID); !strings.Contains(marks, `"kind":"bold"`) {
-		t.Fatalf("the untouched block kept no bold run: %q", marks)
-	}
-	db, err := workspace.dbHandle()
-	if err != nil {
-		t.Fatalf("dbHandle: %v", err)
-	}
-	if gone, err := tableExists(db, "note_block_strong"); err != nil || gone {
-		t.Fatalf("note_block_strong should be gone: gone=%v err=%v", gone, err)
-	}
-}
-
-// TestNotesSaveTextLinks: a block's links are saved with it and read back in
-// order, the offsets are fitted to the text on the way in, and a block that
-// cannot hold words drops them.
-func TestNotesSaveTextLinks(t *testing.T) {
-	ctx := context.Background()
-	workspace := testWorkspace(t)
-	folder := testNoteFolder(t, workspace, "工作")
-	node, err := workspace.CreateNoteNode(ctx, folder.ID, domain.NoteKindNote, "")
-	if err != nil {
-		t.Fatalf("CreateNoteNode: %v", err)
-	}
-	if _, err := workspace.SaveNote(ctx, domain.Note{
-		Node: domain.NoteNode{ID: node.ID},
-		Blocks: []domain.NoteBlock{
-			{Kind: domain.NoteBlockText, Text: "看这一段文字", Links: []domain.NoteLink{
-				{Start: 3, End: 9, Target: "https://example.com/a"},
-				{Start: 9, End: 99, Target: "https://example.com/b"},
-			}},
-			{Kind: domain.NoteBlockHeading, Level: 2, Text: "标题", Links: []domain.NoteLink{
-				{Start: 3, End: 6, Target: ""},
-			}},
-			{Kind: domain.NoteBlockCode, Text: "x := 1", Links: []domain.NoteLink{
-				{Start: 0, End: 1, Target: "https://example.com/c"},
-			}},
-		},
-	}); err != nil {
-		t.Fatalf("SaveNote: %v", err)
-	}
-	note, err := workspace.Note(ctx, node.ID)
-	if err != nil {
-		t.Fatalf("Note: %v", err)
-	}
-	if len(note.Blocks) != 3 {
-		t.Fatalf("blocks = %+v", note.Blocks)
-	}
-	wantLinks := []domain.NoteLink{
-		{Start: 3, End: 9, Target: "https://example.com/a"},
-		{Start: 9, End: 18, Target: "https://example.com/b"},
-	}
-	if !sameNoteLinks(note.Blocks[0].Links, wantLinks) {
-		t.Fatalf("prose links = %+v, want %+v", note.Blocks[0].Links, wantLinks)
-	}
-	if len(note.Blocks[1].Links) != 1 || note.Blocks[1].Links[0].Target != "" {
-		t.Fatalf("heading links = %+v, want one link with no address yet", note.Blocks[1].Links)
-	}
-	if len(note.Blocks[2].Links) != 0 {
-		t.Fatalf("a code block kept links: %+v", note.Blocks[2].Links)
-	}
-	// Editing the links rewrites them; removing the block removes its rows.
-	blocks := note.Blocks
-	blocks[0].Links = []domain.NoteLink{{Start: 0, End: 3, Target: "https://example.com/d"}}
-	blocks = blocks[:2]
-	if _, err := workspace.SaveNote(ctx, domain.Note{Node: domain.NoteNode{ID: node.ID}, Blocks: blocks}); err != nil {
-		t.Fatalf("SaveNote(rewrite): %v", err)
-	}
-	note, err = workspace.Note(ctx, node.ID)
-	if err != nil {
-		t.Fatalf("Note(rewrite): %v", err)
-	}
-	if len(note.Blocks) != 2 || !sameNoteLinks(note.Blocks[0].Links,
-		[]domain.NoteLink{{Start: 0, End: 3, Target: "https://example.com/d"}}) {
-		t.Fatalf("rewritten links = %+v", note.Blocks[0].Links)
+	if len(note.Blocks) != 2 || !sameNoteMarks(note.Blocks[0].Marks,
+		[]domain.NoteMark{{Kind: domain.MarkLink, Start: 0, End: 3, Target: "https://example.com/d"}}) {
+		t.Fatalf("rewritten marks = %+v", note.Blocks[0].Marks)
 	}
 	// A mark lives in its block's own column now: rewriting one block rewrites its
 	// list and leaving another alone leaves its list alone.
@@ -543,8 +471,10 @@ func TestNotesSaveTextLinks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dbHandle: %v", err)
 	}
-	if gone, err := tableExists(db, "note_block_link"); err != nil || gone {
-		t.Fatalf("note_block_link should be gone: gone=%v err=%v", gone, err)
+	for _, table := range []string{"note_block_link", "note_block_strong"} {
+		if gone, err := tableExists(db, table); err != nil || gone {
+			t.Fatalf("%s should be gone: gone=%v err=%v", table, gone, err)
+		}
 	}
 }
 
@@ -610,11 +540,12 @@ func TestNotesMarksMigrateTheTwoTables(t *testing.T) {
 		t.Fatalf("blocks = %+v", note.Blocks)
 	}
 	block := note.Blocks[0]
-	if !sameNoteLinks(block.Links, []domain.NoteLink{{Start: 3, End: 12, Target: "https://example.com/a"}}) {
-		t.Fatalf("links after the migration = %+v", block.Links)
+	want := []domain.NoteMark{
+		{Kind: domain.MarkBold, Start: 0, End: 6},
+		{Kind: domain.MarkLink, Start: 3, End: 12, Target: "https://example.com/a"},
 	}
-	if !sameNoteSpans(block.Strong, []domain.NoteSpan{{Start: 0, End: 6}}) {
-		t.Fatalf("bold runs after the migration = %+v", block.Strong)
+	if !sameNoteMarks(block.Marks, want) {
+		t.Fatalf("marks after the migration = %+v, want %+v", block.Marks, want)
 	}
 	if marks := noteMarksOf(t, workspace, "b1"); !strings.Contains(marks, `"kind":"bold"`) ||
 		!strings.Contains(marks, `"kind":"link"`) {

@@ -62,7 +62,7 @@ func TestNotesBoldsASelection(t *testing.T) {
 	selectAndPaint(t, driver, model, 3, 12)
 
 	click(t, driver, "加粗")
-	if got := model.draft.document.blocks[0].Strong; len(got) != 1 || got[0] != (domain.NoteSpan{Start: 3, End: 12}) {
+	if got := boldMarks(model.draft.document.blocks[0]); len(got) != 1 || got[0] != boldMark(3, 12) {
 		t.Fatalf("bold runs = %+v, want one run over the selection", got)
 	}
 	if err := driver.Paint(); err != nil {
@@ -78,13 +78,13 @@ func TestNotesBoldsASelection(t *testing.T) {
 	// The note goes to the workspace with its run.
 	advance(t, driver)
 	note := noteByTitle(t, fake, "加粗")
-	var run domain.NoteSpan
+	var run domain.NoteMark
 	found := false
 	for _, block := range note.Blocks {
-		if len(block.Strong) == 0 {
+		if len(boldMarks(block)) == 0 {
 			continue
 		}
-		run, found = block.Strong[0], true
+		run, found = boldMarks(block)[0], true
 	}
 	if !found || run.Start != 3 || run.End != 12 {
 		t.Fatalf("saved blocks carry %+v, want the run 3..12", note.Blocks)
@@ -97,11 +97,11 @@ func TestNotesBoldKeyTogglesOff(t *testing.T) {
 	driver, model, _ := boldNote(t)
 	selectAndPaint(t, driver, model, 3, 12)
 	click(t, driver, "加粗")
-	if !model.selectionBold() {
+	if !model.selectionMarked(domain.MarkBold) {
 		t.Fatal("the key should wear its on state over a bold selection")
 	}
 	click(t, driver, "加粗")
-	if got := model.draft.document.blocks[0].Strong; got != nil {
+	if got := boldMarks(model.draft.document.blocks[0]); len(got) != 0 {
 		t.Fatalf("bold runs after the second press = %+v, want none", got)
 	}
 	// The paragraph is painted whole again: one fragment, in the regular weight.
@@ -167,15 +167,15 @@ func TestNotesBoldFollowsTypingAndSplitting(t *testing.T) {
 	if block.Text != "看这真一段文字里的加粗" {
 		t.Fatalf("text = %q", block.Text)
 	}
-	if len(block.Strong) != 1 || block.Strong[0] != (domain.NoteSpan{Start: 3, End: 15}) {
-		t.Fatalf("the run did not take the typed character: %+v", block.Strong)
+	if bold := boldMarks(block); len(bold) != 1 || bold[0] != boldMark(3, 15) {
+		t.Fatalf("the run did not take the typed character: %+v", boldMarks(block))
 	}
 
 	// Enter inside the run leaves 这一真段 bold in the block above and moves the
 	// rest of the paragraph, bold tail included, into the block below.
 	d := newDocument()
 	d.load([]domain.NoteBlock{{Kind: domain.NoteBlockText, Text: "甲乙丙",
-		Strong: []domain.NoteSpan{{Start: 0, End: 3}, {Start: 6, End: 9}}}})
+		Marks: []domain.NoteMark{boldMark(0, 3), boldMark(6, 9)}}})
 	d.editor.SetSelection(text.Range{Start: 1, End: 1})
 	d.applyText(window.TextEvent{
 		Kind: window.TextCommandEvent, Command: window.TextInsertNewline,
@@ -185,10 +185,10 @@ func TestNotesBoldFollowsTypingAndSplitting(t *testing.T) {
 	if len(d.blocks) != 2 || d.blocks[0].Text != "甲" || d.blocks[1].Text != "乙丙" {
 		t.Fatalf("split = %+v", d.blocks)
 	}
-	if got := d.blocks[0].Strong; len(got) != 1 || got[0] != (domain.NoteSpan{Start: 0, End: 3}) {
+	if got := boldMarks(d.blocks[0]); len(got) != 1 || got[0] != boldMark(0, 3) {
 		t.Fatalf("the block above the split = %+v", got)
 	}
-	if got := d.blocks[1].Strong; len(got) != 1 || got[0] != (domain.NoteSpan{Start: 3, End: 6}) {
+	if got := boldMarks(d.blocks[1]); len(got) != 1 || got[0] != boldMark(3, 6) {
 		t.Fatalf("the block below the split = %+v", got)
 	}
 }
@@ -214,9 +214,9 @@ func TestNotesBoldWrapsAtItsOwnWeight(t *testing.T) {
 		t.Fatalf("the bold face is not wider: %v vs %v", boldWidth, plainWidth)
 	}
 	width := boldWidth - 1
-	plain := wrapRuns(model.canvas, line, inlineRuns(domain.NoteBlock{Kind: domain.NoteBlockText, Text: line}), base, width)
-	wrapped := wrapRuns(model.canvas, line, inlineRuns(domain.NoteBlock{Kind: domain.NoteBlockText, Text: line,
-		Strong: []domain.NoteSpan{{Start: 0, End: len(line)}}}), base, width)
+	plain := wrapRuns(model.canvas, line, domain.NoteBlock{Kind: domain.NoteBlockText, Text: line}, base, width)
+	wrapped := wrapRuns(model.canvas, line, domain.NoteBlock{Kind: domain.NoteBlockText, Text: line,
+		Marks: []domain.NoteMark{boldMark(0, len(line))}}, base, width)
 	if len(plain) != 1 {
 		t.Fatalf("the plain line takes %d rows at %v, want 1", len(plain), width)
 	}
@@ -235,7 +235,7 @@ func TestNotesBoldOffsetsRoundTripThroughTheRow(t *testing.T) {
 	line := "量能是这周的关键 quick brown fox 再等一根阳线"
 	bold := len("量能是这周的关键 quick brown fox")
 	model.draft.document.load([]domain.NoteBlock{{Kind: domain.NoteBlockText, Text: line,
-		Strong: []domain.NoteSpan{{Start: 0, End: bold}, {Start: len(line) - 6, End: len(line)}}}})
+		Marks: []domain.NoteMark{boldMark(0, bold), boldMark(len(line)-6, len(line))}}})
 	model.bodyLayout = bodyLayout{}
 	if err := driver.Paint(); err != nil {
 		t.Fatal(err)
@@ -323,17 +323,16 @@ func TestNotesBoldKeySitsAfterTheHeadingKey(t *testing.T) {
 func TestNotesMarksLeaveABlockThatCannotHoldThem(t *testing.T) {
 	d := newDocument()
 	d.load([]domain.NoteBlock{{Kind: domain.NoteBlockText, Text: "甲这一段乙",
-		Strong: []domain.NoteSpan{{Start: 0, End: 12}},
-		Links:  []domain.NoteLink{{Start: 0, End: 3, Target: "https://a"}}}})
+		Marks: []domain.NoteMark{boldMark(0, 12), linkMark(0, 3, "https://a")}}})
 	d.setKind(0, domain.NoteBlockCode, 0)
-	if d.blocks[0].Strong != nil || d.blocks[0].Links != nil {
-		t.Fatalf("a code block kept its marks: strong %+v links %+v", d.blocks[0].Strong, d.blocks[0].Links)
+	if d.blocks[0].Marks != nil {
+		t.Fatalf("a code block kept its marks: %+v", d.blocks[0].Marks)
 	}
 
 	d.load([]domain.NoteBlock{{Kind: domain.NoteBlockText, Text: "甲这一段乙",
-		Strong: []domain.NoteSpan{{Start: 0, End: 12}}}})
+		Marks: []domain.NoteMark{boldMark(0, 12)}}})
 	d.setBlockText(0, "甲")
-	if got := d.blocks[0].Strong; len(got) != 1 || got[0] != (domain.NoteSpan{Start: 0, End: 3}) {
+	if got := boldMarks(d.blocks[0]); len(got) != 1 || got[0] != boldMark(0, 3) {
 		t.Fatalf("the runs after a shorter text = %+v, want one run fitted to 甲", got)
 	}
 }

@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -129,41 +128,19 @@ func readNoteMarks(block *domain.NoteBlock, raw string) {
 	if err := json.Unmarshal([]byte(raw), &marks); err != nil {
 		return
 	}
-	for _, mark := range marks {
-		switch mark.Kind {
-		case domain.MarkLink:
-			block.Links = append(block.Links, domain.NoteLink{Start: mark.Start, End: mark.End, Target: mark.Target})
-		case domain.MarkBold:
-			block.Strong = append(block.Strong, domain.NoteSpan{Start: mark.Start, End: mark.End})
-		}
-	}
-	block.Links = domain.NoteLinks(block.Text, block.Links)
-	block.Strong = domain.NoteStrong(block.Text, block.Strong)
+	block.Marks = domain.NoteMarks(block.Text, marks)
 }
 
 // noteMarksColumn is a block's inline formats as the one list the column holds: its
 // links and its bold runs, in position order, so the stored file reads like the
 // page. No marks is the empty string, not an empty array.
 func noteMarksColumn(block domain.NoteBlock) string {
-	count := len(block.Links) + len(block.Strong)
-	if count == 0 {
+	marks := domain.NoteMarks(block.Text, block.Marks)
+	if len(marks) == 0 {
 		return ""
 	}
-	marks := make([]domain.NoteMark, 0, count)
-	for _, link := range block.Links {
-		marks = append(marks, domain.NoteMark{Kind: domain.MarkLink, Start: link.Start, End: link.End, Target: link.Target})
-	}
-	for _, span := range block.Strong {
-		marks = append(marks, domain.NoteMark{Kind: domain.MarkBold, Start: span.Start, End: span.End})
-	}
-	sort.SliceStable(marks, func(left, right int) bool {
-		if marks[left].Start != marks[right].Start {
-			return marks[left].Start < marks[right].Start
-		}
-		return marks[left].End < marks[right].End
-	})
-	// The encoder cannot fail on this shape: a string, an int and two string fields
-	// always marshal. A failure here would be a program bug, not a data problem.
+	// The encoder cannot fail on this shape: a string and two ints always marshal.
+	// A failure here would be a program bug, not a data problem.
 	data, err := json.Marshal(marks)
 	if err != nil {
 		return ""
@@ -694,15 +671,12 @@ func normalizeNoteBlock(block domain.NoteBlock) (domain.NoteBlock, error) {
 	if block.Kind != domain.NoteBlockCode {
 		block.Language = ""
 	}
-	// Links and bold runs live on a block's words: a code block, a picture and a
-	// rule hold neither, and on the others the offsets are fitted back to the text
-	// they point at.
+	// Marks live on a block's words: a code block, a picture and a rule hold none,
+	// and on the others the ranges are fitted back to the text they point at.
 	if takesTextKind(block.Kind) {
-		block.Links = domain.NoteLinks(block.Text, block.Links)
-		block.Strong = domain.NoteStrong(block.Text, block.Strong)
+		block.Marks = domain.NoteMarks(block.Text, block.Marks)
 	} else {
-		block.Links = nil
-		block.Strong = nil
+		block.Marks = nil
 	}
 	block.ImageWidth = maxInt(block.ImageWidth, 0)
 	block.ImageHeight = maxInt(block.ImageHeight, 0)
@@ -750,27 +724,14 @@ func updateNoteBlock(ctx context.Context, tx *sql.Tx, block domain.NoteBlock) er
 
 func sameNoteBlock(left, right domain.NoteBlock) bool {
 	return left.Kind == right.Kind && left.Level == right.Level && left.Depth == right.Depth && left.Text == right.Text &&
-		sameNoteLinks(left.Links, right.Links) && sameNoteSpans(left.Strong, right.Strong) &&
+		sameNoteMarks(left.Marks, right.Marks) &&
 		left.ImagePath == right.ImagePath && left.ImageWidth == right.ImageWidth &&
 		left.ImageHeight == right.ImageHeight && left.ImageScale == right.ImageScale &&
 		left.Language == right.Language && left.SortOrder == right.SortOrder
 }
 
-// sameNoteLinks compares two blocks' links in order.
-func sameNoteLinks(left, right []domain.NoteLink) bool {
-	if len(left) != len(right) {
-		return false
-	}
-	for index := range left {
-		if left[index] != right[index] {
-			return false
-		}
-	}
-	return true
-}
-
-// sameNoteSpans compares two blocks' bold runs in order.
-func sameNoteSpans(left, right []domain.NoteSpan) bool {
+// sameNoteMarks compares two blocks' inline formats in order.
+func sameNoteMarks(left, right []domain.NoteMark) bool {
 	if len(left) != len(right) {
 		return false
 	}

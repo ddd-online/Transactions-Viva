@@ -59,7 +59,7 @@ func TestNotesLinkCreateAndOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	click(t, driver, "链接")
-	links := model.draft.document.blocks[0].Links
+	links := linkMarks(model.draft.document.blocks[0])
 	if len(links) != 1 || links[0].Start != 3 || links[0].End != 12 || links[0].Target != "这一段" {
 		t.Fatalf("links = %+v, want one link over the selection, its words as the address", links)
 	}
@@ -99,7 +99,7 @@ func TestNotesLinkCreateAndOpen(t *testing.T) {
 	if model.linkEditor.open {
 		t.Fatal("Escape should close the menu")
 	}
-	if links := model.draft.document.blocks[0].Links; len(links) != 1 || links[0].Target != "https://example.com" {
+	if links := linkMarks(model.draft.document.blocks[0]); len(links) != 1 || links[0].Target != "https://example.com" {
 		t.Fatalf("the menu did not apply as it closed: %+v", links)
 	}
 	if err := driver.Paint(); err != nil {
@@ -135,16 +135,16 @@ func TestNotesLinkEditsAndConvert(t *testing.T) {
 	if block.Text != "看那一段文字里的链接" {
 		t.Fatalf("text = %q", block.Text)
 	}
-	if len(block.Links) != 1 || block.Links[0].Start != 3 || block.Links[0].End != 12 ||
-		block.Links[0].Target != "https://example.com" {
-		t.Fatalf("links after the anchor edit = %+v", block.Links)
+	if links := linkMarks(block); len(links) != 1 || links[0].Start != 3 || links[0].End != 12 ||
+		links[0].Target != "https://example.com" {
+		t.Fatalf("links after the anchor edit = %+v", linkMarks(block))
 	}
 	rightClickLink(t, driver, model)
 	clickLast(t, driver, "转换为文本")
 	advance(t, driver)
 	block = model.draft.document.blocks[0]
-	if len(block.Links) != 0 || block.Text != "看那一段文字里的链接" {
-		t.Fatalf("转换为文本 left text %q and links %+v", block.Text, block.Links)
+	if len(linkMarks(block)) != 0 || block.Text != "看那一段文字里的链接" {
+		t.Fatalf("转换为文本 left text %q and links %+v", block.Text, linkMarks(block))
 	}
 }
 
@@ -204,7 +204,7 @@ func TestNotesLinkOpensOnlyURLs(t *testing.T) {
 	if fake.openedURL != "" {
 		t.Fatalf("a click on a link without an address opened %q", fake.openedURL)
 	}
-	if links := model.draft.document.blocks[0].Links; len(links) != 1 {
+	if links := linkMarks(model.draft.document.blocks[0]); len(links) != 1 {
 		t.Fatalf("the link should stay: %+v", links)
 	}
 }
@@ -291,10 +291,10 @@ func TestNotesLinkSavesWithTheBlock(t *testing.T) {
 	})
 	advance(t, driver)
 	note := noteByTitle(t, fake, "链接")
-	if len(note.Blocks) != 1 || len(note.Blocks[0].Links) != 1 {
+	if len(note.Blocks) != 1 || len(linkMarks(note.Blocks[0])) != 1 {
 		t.Fatalf("saved blocks = %+v", note.Blocks)
 	}
-	link := note.Blocks[0].Links[0]
+	link := linkMarks(note.Blocks[0])[0]
 	if link.Start != 3 || link.End != 12 || link.Target != "https://example.com" {
 		t.Fatalf("saved link = %+v", link)
 	}
@@ -316,7 +316,7 @@ func TestNotesLinkPopupDismisses(t *testing.T) {
 	if model.linkEditor.open {
 		t.Fatal("Escape should close the menu")
 	}
-	if links := model.draft.document.blocks[0].Links; len(links) != 1 || links[0].Target != "https://example.com" {
+	if links := linkMarks(model.draft.document.blocks[0]); len(links) != 1 || links[0].Target != "https://example.com" {
 		t.Fatalf("Escape changed the link: %+v", links)
 	}
 	rightClickLink(t, driver, model)
@@ -332,7 +332,7 @@ func TestNotesLinkPopupDismisses(t *testing.T) {
 	if model.linkEditor.open {
 		t.Fatal("a press outside should close the menu")
 	}
-	if links := model.draft.document.blocks[0].Links; len(links) != 1 || links[0].Target != "https://second.example" {
+	if links := linkMarks(model.draft.document.blocks[0]); len(links) != 1 || links[0].Target != "https://second.example" {
 		t.Fatalf("a press outside should apply the fields: %+v", links)
 	}
 }

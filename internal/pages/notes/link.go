@@ -14,11 +14,12 @@ import (
 	"transactions/internal/icons"
 )
 
-// A text link is a run of a block's words plus the address it opens. The page
-// gives it three surfaces: the words themselves, painted in the accent colour
-// and underlined by paintText; a bar over the selection that makes one, and the
-// popup that edits it. The links themselves live on the block (see
-// domain.NoteLink) and go to the workspace with it.
+// A text link is a run of a block's words plus the address it opens: one mark of
+// kind link among the block's marks (see domain.NoteMark). The page gives it three
+// surfaces: the words themselves, painted in the accent colour and underlined; a
+// bar over the selection that makes one, and the popup that edits it. The words,
+// the address and the selection rules are the mark model's; what stays link-only is
+// the popup, the address and the press that opens it.
 
 const (
 	// linkBarWidth and linkBarHeight are the floating bar's box: one 28px key
@@ -180,13 +181,13 @@ func (m *Model) openLinkEditor(block, link int, at gfx.Point) {
 		m.linkEditor.open = false
 	}
 	one := m.draft.blocks()[block]
-	if link < 0 || link >= len(one.Links) {
+	if link < 0 || link >= len(one.Marks) || one.Marks[link].Kind != domain.MarkLink {
 		return
 	}
-	linkRange := one.Links[link]
+	mark := one.Marks[link]
 	m.linkEditor = linkEditorState{open: true, block: block, link: link, at: at, wasOpen: true}
-	m.linkEditor.anchor.SetText(one.Text[linkRange.Start:linkRange.End])
-	m.linkEditor.target.SetText(linkRange.Target)
+	m.linkEditor.anchor.SetText(one.Text[mark.Start:mark.End])
+	m.linkEditor.target.SetText(mark.Target)
 }
 
 // settleLinkEditor applies the menu's drafts when it closes: an outside press,
@@ -218,7 +219,7 @@ func (m *Model) applyLinkEditor() {
 		return
 	}
 	one := m.draft.blocks()[editor.block]
-	if editor.link < 0 || editor.link >= len(one.Links) {
+	if editor.link < 0 || editor.link >= len(one.Marks) || one.Marks[editor.link].Kind != domain.MarkLink {
 		return
 	}
 	anchor := editor.anchor.Text()
@@ -226,7 +227,7 @@ func (m *Model) applyLinkEditor() {
 		return
 	}
 	target := strings.TrimSpace(editor.target.Text())
-	current := one.Links[editor.link]
+	current := one.Marks[editor.link]
 	if target == current.Target && anchor == one.Text[current.Start:current.End] {
 		return
 	}
@@ -313,11 +314,11 @@ func (m *Model) openLinkAt(block, link int) {
 	if block < 0 || block >= len(m.draft.blocks()) {
 		return
 	}
-	links := m.draft.blocks()[block].Links
-	if link < 0 || link >= len(links) {
+	marks := m.draft.blocks()[block].Marks
+	if link < 0 || link >= len(marks) || marks[link].Kind != domain.MarkLink {
 		return
 	}
-	m.openLinkAddress(links[link].Target)
+	m.openLinkAddress(marks[link].Target)
 }
 
 // markBar is the floating bar over a selection: the marks the words under it can
@@ -328,7 +329,7 @@ func (m *Model) openLinkAt(block, link int) {
 // toolbar; the page only says where the selection is and which keys it has. While
 // the link's popup is open the bar's surface stays declared and empty.
 func (m *Model) markBar(c ui.C) {
-	bold := m.canMarkBold()
+	bold := m.canMark()
 	link := m.canMakeLink()
 	show := bold || link
 	if !show && !m.linkEditor.open {
@@ -343,7 +344,8 @@ func (m *Model) markBar(c ui.C) {
 		keys = append(keys, floatingbar.Item{Label: "链接", Icon: icons.Link, Size: linkMarkSize, Action: m.linkCommand})
 	}
 	if bold {
-		keys = append(keys, floatingbar.Item{Label: "加粗", Icon: icons.Bold, Action: m.toggleBold})
+		keys = append(keys, floatingbar.Item{Label: "加粗", Icon: icons.Bold,
+			Action: func() { m.toggleMark(domain.MarkBold) }})
 	}
 	floatingbar.Show(c, floatingbar.Spec{Anchor: anchor, Viewport: m.bodyPane, Visible: show && !m.linkEditor.open}, keys)
 }
@@ -502,20 +504,20 @@ func (m *Model) snapLinkEnd(document *document, offset, previous int) int {
 	if block < 0 || block >= len(document.blocks) {
 		return offset
 	}
-	for _, link := range document.blocks[block].Links {
-		if link.Start >= inBlock || inBlock >= link.End {
+	for _, mark := range document.blocks[block].Marks {
+		if mark.Kind != domain.MarkLink || mark.Start >= inBlock || inBlock >= mark.End {
 			continue
 		}
 		at := document.blockStart(block)
 		switch {
 		case offset > previous:
-			return at + link.End
+			return at + mark.End
 		case offset < previous:
-			return at + link.Start
-		case inBlock-link.Start > link.End-inBlock:
-			return at + link.End
+			return at + mark.Start
+		case inBlock-mark.Start > mark.End-inBlock:
+			return at + mark.End
 		default:
-			return at + link.Start
+			return at + mark.Start
 		}
 	}
 	return offset

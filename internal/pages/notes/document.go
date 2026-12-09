@@ -79,22 +79,19 @@ func normalizeBlock(block domain.NoteBlock) domain.NoteBlock {
 	default:
 		block.Language = ""
 	}
-	// Links and bold runs live on a block's words: code, pictures and rules hold
-	// neither, and on the others the ranges are fitted back to the text they
-	// point at.
+	// Marks live on a block's words: code, pictures and rules hold none, and on
+	// the others the ranges are fitted back to the text they point at.
 	if takesMarks(block.Kind) {
-		block.Links = domain.NoteLinks(block.Text, block.Links)
-		block.Strong = domain.NoteStrong(block.Text, block.Strong)
+		block.Marks = domain.NoteMarks(block.Text, block.Marks)
 	} else {
-		block.Links = nil
-		block.Strong = nil
+		block.Marks = nil
 	}
 	return block
 }
 
 // takesMarks reports whether a block kind carries words a mark can sit on — prose,
 // a heading and a list item. A code block's words are code, and pictures and rules
-// have no words at all, so both kinds carry links and bold runs nowhere else.
+// have no words at all, so marks live nowhere else.
 func takesMarks(kind string) bool {
 	return kind == domain.NoteBlockText || kind == domain.NoteBlockHeading ||
 		kind == domain.NoteBlockBullet || kind == domain.NoteBlockOrdered
@@ -216,10 +213,8 @@ func (d *document) setKind(index int, kind string, level int) {
 		d.blocks[index].Language = domain.NoteLanguage(current.Language)
 	}
 	if !takesMarks(kind) {
-		// Code keeps no marks, and a picture or a rule has no words to hold them:
-		// both the links and the bold runs go with the words.
-		d.blocks[index].Links = nil
-		d.blocks[index].Strong = nil
+		// Code keeps no marks, and a picture or a rule has no words to hold them.
+		d.blocks[index].Marks = nil
 	}
 	d.ensureTrailingCodeText()
 }
@@ -379,19 +374,16 @@ func (d *document) applyText(event window.TextEvent) {
 		blocks[index] = normalizeBlock(blocks[index])
 		lines[index] = blocks[index].Text
 	}
-	// The blocks the edit replaced give their links and their bold runs to the
-	// blocks that took their place: an edit before or after a mark moves it, and
-	// one through it keeps whatever text survived.
+	// The blocks the edit replaced give their marks to the blocks that took their
+	// place: an edit before or after a mark moves it, and one through it keeps
+	// whatever text survived.
 	oldSpan := oldBlocks[startBlock : endBlock+1]
 	oldLineStarts := lineOffsets(oldLines[startBlock : endBlock+1])
 	newSpan := blocks[startBlock:rangeEnd]
 	newLineStarts := lineOffsets(lines[startBlock:rangeEnd])
-	from, to := start-oldStarts[startBlock], oldEnd-oldStarts[startBlock]
-	remapLinks(oldSpan, oldLineStarts, newSpan, newLineStarts, from, to)
-	remapStrong(oldSpan, oldLineStarts, newSpan, newLineStarts, from, to)
+	remapMarks(oldSpan, oldLineStarts, newSpan, newLineStarts, start-oldStarts[startBlock], oldEnd-oldStarts[startBlock])
 	for index := startBlock; index < rangeEnd; index++ {
-		blocks[index].Links = domain.NoteLinks(lines[index], blocks[index].Links)
-		blocks[index].Strong = domain.NoteStrong(lines[index], blocks[index].Strong)
+		blocks[index].Marks = domain.NoteMarks(lines[index], blocks[index].Marks)
 	}
 	d.blocks, d.lines = blocks, lines
 	d.rebuildStarts()
@@ -677,8 +669,7 @@ func (d *document) setBlockText(index int, value string) {
 	d.replaceRange(start, start+len(d.lines[index]), value)
 	d.blocks[index].Text = value
 	if takesMarks(d.blocks[index].Kind) {
-		d.blocks[index].Links = domain.NoteLinks(value, d.blocks[index].Links)
-		d.blocks[index].Strong = domain.NoteStrong(value, d.blocks[index].Strong)
+		d.blocks[index].Marks = domain.NoteMarks(value, d.blocks[index].Marks)
 	}
 	d.lines[index] = value
 	d.rebuildStarts()
@@ -785,70 +776,25 @@ func groupLength(blocks []domain.NoteBlock, offsets []int) int {
 	return offsets[len(blocks)-1] + len(blocks[len(blocks)-1].Text)
 }
 
-// remapLinks moves the links of the blocks an edit replaced onto the blocks that
-// replaced them. oldStarts and newStarts are each group's byte offsets inside the
-// replaced region, and start / oldEnd are the edit's span inside the old region.
-// A link the edit did not touch keeps its text; one the edit cut keeps what
-// survived on either side; one the edit took whole goes away with its text; a
-// survivor that lands in another block becomes a link there.
-func remapLinks(oldBlocks []domain.NoteBlock, oldStarts []int, newBlocks []domain.NoteBlock, newStarts []int, start, oldEnd int) {
+// remapMarks moves the marks of the blocks an edit replaced onto the blocks that
+// replaced them, whatever their kind. oldStarts and newStarts are each group's byte
+// offsets inside the replaced region, and start / oldEnd are the edit's span inside
+// the old region. A mark the edit did not touch keeps its text; one the edit cut
+// keeps what survived on either side; one the edit took whole goes away with its
+// text; a survivor that lands in another block becomes that block's mark. Typing
+// inside a mark keeps the new text marked, typing at its edge stays outside it.
+func remapMarks(oldBlocks []domain.NoteBlock, oldStarts []int, newBlocks []domain.NoteBlock, newStarts []int, start, oldEnd int) {
 	if len(newBlocks) == 0 {
 		return
 	}
 	delta := groupLength(newBlocks, newStarts) - groupLength(oldBlocks, oldStarts)
 	newEnd := oldEnd + delta
 	for index := range newBlocks {
-		newBlocks[index].Links = nil
+		newBlocks[index].Marks = nil
 	}
 	for index, block := range oldBlocks {
-		for _, link := range block.Links {
-			a, b := oldStarts[index]+link.Start, oldStarts[index]+link.End
-			switch {
-			case a >= start && b <= oldEnd:
-				// The edit took the anchor text itself.
-				continue
-			case b <= start:
-			case a >= oldEnd:
-				a, b = a+delta, b+delta
-			default:
-				a = max(0, min(a, start))
-				b = max(newEnd, b+delta)
-			}
-			if b <= a {
-				continue
-			}
-			for target := range newBlocks {
-				from := newStarts[target]
-				to := from + len(newBlocks[target].Text)
-				left, right := max(a, from), min(b, to)
-				if right <= left {
-					continue
-				}
-				newBlocks[target].Links = append(newBlocks[target].Links,
-					domain.NoteLink{Start: left - from, End: right - from, Target: link.Target})
-			}
-		}
-	}
-}
-
-// remapStrong moves the bold runs of the blocks an edit replaced onto the blocks
-// that replaced them, by the same rule as remapLinks: a run the edit did not touch
-// keeps its text, one the edit cut keeps what survived on either side, one the
-// edit took whole goes away with its text, and a survivor that lands in another
-// block becomes that block's run. Typing inside a bold run keeps the new text
-// bold; typing at a run's edge stays outside it, as it does with a link.
-func remapStrong(oldBlocks []domain.NoteBlock, oldStarts []int, newBlocks []domain.NoteBlock, newStarts []int, start, oldEnd int) {
-	if len(newBlocks) == 0 {
-		return
-	}
-	delta := groupLength(newBlocks, newStarts) - groupLength(oldBlocks, oldStarts)
-	newEnd := oldEnd + delta
-	for index := range newBlocks {
-		newBlocks[index].Strong = nil
-	}
-	for index, block := range oldBlocks {
-		for _, span := range block.Strong {
-			a, b := oldStarts[index]+span.Start, oldStarts[index]+span.End
+		for _, mark := range block.Marks {
+			a, b := oldStarts[index]+mark.Start, oldStarts[index]+mark.End
 			switch {
 			case a >= start && b <= oldEnd:
 				continue
@@ -869,26 +815,22 @@ func remapStrong(oldBlocks []domain.NoteBlock, oldStarts []int, newBlocks []doma
 				if right <= left {
 					continue
 				}
-				newBlocks[target].Strong = append(newBlocks[target].Strong,
-					domain.NoteSpan{Start: left - from, End: right - from})
+				newBlocks[target].Marks = append(newBlocks[target].Marks,
+					domain.NoteMark{Kind: mark.Kind, Start: left - from, End: right - from, Target: mark.Target})
 			}
 		}
 	}
 }
 
 // linkAt locates the link whose text contains the character at a document byte
-// offset.
+// offset: the block and the index of that link in the block's marks.
 func (d *document) linkAt(offset int) (int, int, bool) {
 	block, inBlock := d.position(offset)
 	if block < 0 || block >= len(d.blocks) {
 		return 0, 0, false
 	}
-	for index, link := range d.blocks[block].Links {
-		if link.Start <= inBlock && inBlock < link.End {
-			return block, index, true
-		}
-	}
-	return 0, 0, false
+	index, _, ok := domain.NoteMarkAt(d.blocks[block].Marks, domain.MarkLink, inBlock)
+	return block, index, ok
 }
 
 // linkBetween locates the link that holds a selection whole, if there is one.
@@ -898,18 +840,14 @@ func (d *document) linkBetween(start, end int) (int, int, bool) {
 	if first < 0 || first != last || first >= len(d.blocks) {
 		return 0, 0, false
 	}
-	for index, link := range d.blocks[first].Links {
-		if link.Start <= inStart && inEnd <= link.End {
-			return first, index, true
-		}
-	}
-	return 0, 0, false
+	index, _, ok := domain.NoteMarkBetween(d.blocks[first].Marks, domain.MarkLink, inStart, inEnd)
+	return first, index, ok
 }
 
 // setLink makes one block's [start, end) a link to target. A link the new text
 // runs into gives up all of its text: the new link replaces it whole, and links
 // that only touch it stay separate unless they name the same address, in which
-// case the model joins them.
+// case the model joins them. The bold under it is untouched.
 func (d *document) setLink(block, start, end int, target string) bool {
 	if block < 0 || block >= len(d.blocks) || !takesMarks(d.blocks[block].Kind) {
 		return false
@@ -920,23 +858,16 @@ func (d *document) setLink(block, start, end int, target string) bool {
 	if end <= start || strings.TrimSpace(one.Text[start:end]) == "" {
 		return false
 	}
-	links := make([]domain.NoteLink, 0, len(one.Links)+1)
-	for _, link := range one.Links {
-		if link.End <= start || link.Start >= end {
-			links = append(links, link)
-		}
-	}
-	links = append(links, domain.NoteLink{Start: start, End: end, Target: target})
-	one.Links = domain.NoteLinks(one.Text, links)
+	one.Marks = domain.SetNoteMark(one.Text, one.Marks,
+		domain.NoteMark{Kind: domain.MarkLink, Start: start, End: end, Target: target})
 	d.blocks[block] = one
 	return true
 }
 
-// toggleStrong turns bold on or off over one block's [start, end). A selection that
-// is bold whole loses it; anything else gains it whole, so one press answers the
-// question the key asks. The runs stay normalized: joined where they touch, and cut
-// where the selection ends.
-func (d *document) toggleStrong(block, start, end int) bool {
+// toggleMark turns one switch kind on or off over a block's [start, end). A
+// selection that is marked whole loses it; anything else gains it whole, so one
+// press answers the question the key asks.
+func (d *document) toggleMark(block int, kind string, start, end int) bool {
 	if block < 0 || block >= len(d.blocks) || !takesMarks(d.blocks[block].Kind) {
 		return false
 	}
@@ -946,107 +877,78 @@ func (d *document) toggleStrong(block, start, end int) bool {
 	if end <= start || strings.TrimSpace(one.Text[start:end]) == "" {
 		return false
 	}
-	var spans []domain.NoteSpan
-	if domain.NoteStrongBetween(one.Strong, start, end) {
-		spans = cutStrong(one.Strong, start, end)
-	} else {
-		spans = append(append([]domain.NoteSpan(nil), one.Strong...), domain.NoteSpan{Start: start, End: end})
-	}
-	one.Strong = domain.NoteStrong(one.Text, spans)
+	one.Marks = domain.ToggleNoteMark(one.Text, one.Marks, kind, start, end)
 	d.blocks[block] = one
 	return true
-}
-
-// cutStrong removes [start, end) from a block's bold runs, keeping the parts of a
-// run that reach past either end.
-func cutStrong(spans []domain.NoteSpan, start, end int) []domain.NoteSpan {
-	kept := make([]domain.NoteSpan, 0, len(spans)+1)
-	for _, span := range spans {
-		if span.End <= start || end <= span.Start {
-			kept = append(kept, span)
-			continue
-		}
-		if span.Start < start {
-			kept = append(kept, domain.NoteSpan{Start: span.Start, End: start})
-		}
-		if end < span.End {
-			kept = append(kept, domain.NoteSpan{Start: end, End: span.End})
-		}
-	}
-	return kept
 }
 
 // setLinkTarget changes one link's address and leaves its text alone.
-func (d *document) setLinkTarget(block, link int, target string) bool {
-	if block < 0 || block >= len(d.blocks) || link < 0 || link >= len(d.blocks[block].Links) {
+func (d *document) setLinkTarget(block, mark int, target string) bool {
+	if block < 0 || block >= len(d.blocks) || mark < 0 || mark >= len(d.blocks[block].Marks) {
 		return false
 	}
 	one := d.blocks[block]
-	one.Links[link].Target = target
-	one.Links = domain.NoteLinks(one.Text, one.Links)
+	if one.Marks[mark].Kind != domain.MarkLink {
+		return false
+	}
+	marks := append([]domain.NoteMark(nil), one.Marks...)
+	marks[mark].Target = target
+	one.Marks = domain.NoteMarks(one.Text, marks)
 	d.blocks[block] = one
 	return true
 }
 
-// setLinkAnchor replaces one link's anchor text, keeping its address. A new
-// anchor lets the links after it shift, and the selection lands on the whole
-// link afterwards so the popup can show it again. An empty value removes the
-// link with its text.
-func (d *document) setLinkAnchor(block, link int, value string) bool {
-	if block < 0 || block >= len(d.blocks) || link < 0 || link >= len(d.blocks[block].Links) {
+// setLinkAnchor replaces one link's anchor text, keeping its address. The words are
+// replaced through the same edit path a paste over a selection takes, so every mark
+// on them follows by the one remap rule — a bold run inside the anchor moves with
+// it. The selection lands on the whole link afterwards so the popup can show it
+// again; an empty value removes the link with its text.
+func (d *document) setLinkAnchor(block, mark int, value string) bool {
+	if block < 0 || block >= len(d.blocks) || mark < 0 || mark >= len(d.blocks[block].Marks) {
 		return false
 	}
 	one := d.blocks[block]
-	old := one.Links[link]
-	delta := len(value) - (old.End - old.Start)
-	next := one.Text[:old.Start] + value + one.Text[old.End:]
-	links := make([]domain.NoteLink, 0, len(one.Links))
-	for index, current := range one.Links {
-		switch {
-		case index == link:
-			if len(value) > 0 {
-				current.Start, current.End = old.Start, old.Start+len(value)
-				links = append(links, current)
-			}
-		case current.End <= old.Start:
-			links = append(links, current)
-		case current.Start >= old.End:
-			current.Start += delta
-			current.End += delta
-			links = append(links, current)
-		}
+	old := one.Marks[mark]
+	if old.Kind != domain.MarkLink {
+		return false
 	}
-	one.Text = next
-	one.Links = domain.NoteLinks(next, links)
-	d.blocks[block] = one
-	d.lines[block] = next
-	d.rebuildStarts()
-	linkStart := d.blockStart(block) + old.Start
-	d.rebuildEditor(linkStart)
-	if len(value) > 0 {
-		d.editor.SetSelection(text.Range{
-			Start: d.bytesToRune(linkStart),
-			End:   d.bytesToRune(linkStart + len(value)),
-		})
+	target := old.Target
+	start := d.blockStart(block) + old.Start
+	end := start + old.End - old.Start
+	runeStart, runeEnd := d.bytesToRune(start), d.bytesToRune(end)
+	d.editor.SetSelection(text.Range{Start: runeStart, End: runeEnd})
+	d.applyText(window.TextEvent{
+		Kind:      window.TextInsert,
+		Text:      value,
+		Selection: window.TextRange{Start: runeStart, End: runeEnd},
+	})
+	if len(value) == 0 {
+		return true
+	}
+	at, inBlock := d.position(start)
+	if at >= 0 && at < len(d.blocks) && takesMarks(d.blocks[at].Kind) {
+		d.blocks[at].Marks = domain.SetNoteMark(d.blocks[at].Text, d.blocks[at].Marks,
+			domain.NoteMark{Kind: domain.MarkLink, Start: inBlock, End: inBlock + len(value), Target: target})
+		d.selectRange(start, start+len(value))
 	}
 	return true
 }
 
 // deleteLink removes one link and the anchor text it held (剪切 and 删除).
-func (d *document) deleteLink(block, link int) bool {
-	return d.setLinkAnchor(block, link, "")
+func (d *document) deleteLink(block, mark int) bool {
+	return d.setLinkAnchor(block, mark, "")
 }
 
 // removeLink removes one link and keeps its text (转换为文本).
-func (d *document) removeLink(block, link int) bool {
-	if block < 0 || block >= len(d.blocks) || link < 0 || link >= len(d.blocks[block].Links) {
+func (d *document) removeLink(block, mark int) bool {
+	if block < 0 || block >= len(d.blocks) || mark < 0 || mark >= len(d.blocks[block].Marks) {
 		return false
 	}
 	one := d.blocks[block]
-	links := make([]domain.NoteLink, 0, len(one.Links)-1)
-	links = append(links, one.Links[:link]...)
-	links = append(links, one.Links[link+1:]...)
-	one.Links = links
+	if one.Marks[mark].Kind != domain.MarkLink {
+		return false
+	}
+	one.Marks = domain.RemoveNoteMark(one.Marks, mark)
 	d.blocks[block] = one
 	return true
 }
@@ -1059,13 +961,14 @@ func (d *document) snapOutOfLinks(offset int) int {
 	if block < 0 || block >= len(d.blocks) {
 		return offset
 	}
-	for _, link := range d.blocks[block].Links {
-		if link.Start < inBlock && inBlock < link.End {
-			if inBlock-link.Start > link.End-inBlock {
-				return d.blockStart(block) + link.End
-			}
-			return d.blockStart(block) + link.Start
+	for _, mark := range d.blocks[block].Marks {
+		if mark.Kind != domain.MarkLink || mark.Start >= inBlock || inBlock >= mark.End {
+			continue
 		}
+		if inBlock-mark.Start > mark.End-inBlock {
+			return d.blockStart(block) + mark.End
+		}
+		return d.blockStart(block) + mark.Start
 	}
 	return offset
 }

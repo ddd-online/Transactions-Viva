@@ -768,3 +768,48 @@ func createNote(t *testing.T, driver *app.Driver) {
 func hasControl(driver *app.Driver, name string) bool { return pagetest.HasControl(driver, name) }
 
 func clickLast(t *testing.T, driver *app.Driver, name string) { pagetest.ClickLast(t, driver, name) }
+
+// linkMark and boldMark build one mark for a literal list.
+func linkMark(start, end int, target string) domain.NoteMark {
+	return domain.NoteMark{Kind: domain.MarkLink, Start: start, End: end, Target: target}
+}
+
+func boldMark(start, end int) domain.NoteMark {
+	return domain.NoteMark{Kind: domain.MarkBold, Start: start, End: end}
+}
+
+// linkMarks is a block's link marks in order: the tests that only care about links
+// read them through this, whatever else the block carries.
+func linkMarks(block domain.NoteBlock) []domain.NoteMark {
+	kept := make([]domain.NoteMark, 0, len(block.Marks))
+	for _, mark := range block.Marks {
+		if mark.Kind == domain.MarkLink {
+			kept = append(kept, mark)
+		}
+	}
+	return kept
+}
+
+// boldMarks is a block's bold runs in order.
+func boldMarks(block domain.NoteBlock) []domain.NoteMark {
+	kept := make([]domain.NoteMark, 0, len(block.Marks))
+	for _, mark := range block.Marks {
+		if mark.Kind == domain.MarkBold {
+			kept = append(kept, mark)
+		}
+	}
+	return kept
+}
+
+// sameMarks compares two mark lists in order.
+func sameMarks(left, right []domain.NoteMark) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for index := range left {
+		if left[index] != right[index] {
+			return false
+		}
+	}
+	return true
+}

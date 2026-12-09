@@ -356,9 +356,9 @@ func newLinkedDocument(t *testing.T) *document {
 	d.load([]domain.NoteBlock{{
 		Kind: domain.NoteBlockText,
 		Text: "看这一段文字",
-		Links: []domain.NoteLink{
-			{Start: 3, End: 6, Target: "https://a"},
-			{Start: 6, End: 9, Target: "https://b"},
+		Marks: []domain.NoteMark{
+			linkMark(3, 6, "https://a"),
+			linkMark(6, 9, "https://b"),
 		},
 	}})
 	return d
@@ -371,14 +371,14 @@ func TestDocumentSetLinkReplacesOverlap(t *testing.T) {
 	if !d.setLink(0, 3, 9, "https://c") {
 		t.Fatal("setLink refused a real range")
 	}
-	want := []domain.NoteLink{{Start: 3, End: 9, Target: "https://c"}}
-	if links := d.blocks[0].Links; len(links) != 1 || links[0] != want[0] {
+	want := []domain.NoteMark{linkMark(3, 9, "https://c")}
+	if links := linkMarks(d.blocks[0]); len(links) != 1 || links[0] != want[0] {
 		t.Fatalf("links = %+v, want %+v", links, want)
 	}
 	if !d.setLink(0, 9, 12, "https://c") {
 		t.Fatal("setLink refused the second range")
 	}
-	links := d.blocks[0].Links
+	links := linkMarks(d.blocks[0])
 	if len(links) != 1 || links[0].Start != 3 || links[0].End != 12 {
 		t.Fatalf("touching links with one address did not join: %+v", links)
 	}
@@ -411,9 +411,8 @@ func TestDocumentSetLinkAnchor(t *testing.T) {
 	if got := d.blocks[0].Text; got != "看东西一段文字" {
 		t.Fatalf("text = %q", got)
 	}
-	links := d.blocks[0].Links
-	if len(links) != 2 || links[0] != (domain.NoteLink{Start: 3, End: 9, Target: "https://a"}) ||
-		links[1] != (domain.NoteLink{Start: 9, End: 12, Target: "https://b"}) {
+	links := linkMarks(d.blocks[0])
+	if len(links) != 2 || links[0] != linkMark(3, 9, "https://a") || links[1] != linkMark(9, 12, "https://b") {
 		t.Fatalf("links = %+v", links)
 	}
 	selection := d.editor.Selection()
@@ -431,7 +430,7 @@ func TestDocumentRemoveAndDeleteLink(t *testing.T) {
 	if got := d.blocks[0].Text; got != "看这一段文字" {
 		t.Fatalf("removeLink changed the text: %q", got)
 	}
-	if links := d.blocks[0].Links; len(links) != 1 || links[0].Start != 6 {
+	if links := linkMarks(d.blocks[0]); len(links) != 1 || links[0].Start != 6 {
 		t.Fatalf("links after removeLink = %+v", links)
 	}
 	if !d.deleteLink(0, 0) {
@@ -441,7 +440,7 @@ func TestDocumentRemoveAndDeleteLink(t *testing.T) {
 	if got, want := d.blocks[0].Text, "看这段文字"; got != want {
 		t.Fatalf("text after deleteLink = %q, want %q", got, want)
 	}
-	if links := d.blocks[0].Links; len(links) != 0 {
+	if links := linkMarks(d.blocks[0]); len(links) != 0 {
 		t.Fatalf("links after deleteLink = %+v", links)
 	}
 }

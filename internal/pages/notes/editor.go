@@ -90,10 +90,10 @@ type lineWrap struct {
 	size   float32
 	weight float32
 	width  float32
-	// strong is the block's bold signature and key: a new run can move where the
-	// rows break, so a cached wrapping is only good while both match.
-	strong string
-	spans  [][2]int
+	// marks is the block's weight-changing marks as a key: a new run can move where
+	// the rows break, so a cached wrapping is only good while it matches.
+	marks string
+	spans [][2]int
 }
 
 // blockExtent is one block's painted box, in the body's own coordinates.
@@ -358,12 +358,12 @@ func (m *Model) layoutBody(canvas *gfx.Canvas, width float32, theme *ui.Theme) {
 			line = m.draft.lines()[index]
 		}
 		textWidth := width - listTextInset(block)
-		marks := strongKey(block)
+		marks := marksKey(block)
 		wrap, cached := m.wraps[index]
 		if !cached || wrap.text != line || wrap.size != style.Size || wrap.weight != style.Weight ||
-			wrap.width != textWidth || wrap.strong != marks {
+			wrap.width != textWidth || wrap.marks != marks {
 			wrap = lineWrap{text: line, size: style.Size, weight: style.Weight, width: textWidth,
-				strong: marks, spans: wrapRuns(canvas, line, inlineRuns(block), style, textWidth)}
+				marks: marks, spans: wrapRuns(canvas, line, block, style, textWidth)}
 			if m.wraps == nil {
 				m.wraps = map[int]lineWrap{}
 			}
@@ -1471,17 +1471,19 @@ func (m *Model) paintTextRow(canvas *gfx.Canvas, theme *ui.Theme, block domain.N
 		piece := rowText[run.start:run.end]
 		rect := gfx.Rect{X: x + run.x, Y: y, Width: run.width, Height: row.height}
 		canvas.Label(piece, rect, run.style)
-		if run.link < 0 {
+		if run.mark < 0 {
 			continue
 		}
-		baseline := canvas.LabelBaseline(rect, run.style)
-		canvas.Fill(gfx.Rect{X: rect.X, Y: baseline + 1, Width: rect.Width, Height: 1}, theme.Primary)
+		if run.underline {
+			baseline := canvas.LabelBaseline(rect, run.style)
+			canvas.Fill(gfx.Rect{X: rect.X, Y: baseline + 1, Width: rect.Width, Height: 1}, theme.Primary)
+		}
 		target := ""
-		if run.link < len(block.Links) {
-			target = block.Links[run.link].Target
+		if run.mark < len(block.Marks) {
+			target = block.Marks[run.mark].Target
 		}
 		part := partLinkBase + len(m.linkHits)
-		m.linkHits = append(m.linkHits, linkHit{part: part, block: row.block, link: run.link, rect: rect})
+		m.linkHits = append(m.linkHits, linkHit{part: part, block: row.block, link: run.mark, rect: rect})
 		canvas.HitWithOptions(m.bodyInput.Parts().At(part), rect, "链接："+piece,
 			gfx.HitOptions{Role: gfx.RoleLink, Cursor: gfx.PointerCursorHand, Hint: target, SkipFocus: true})
 	}
