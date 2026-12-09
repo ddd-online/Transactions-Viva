@@ -116,8 +116,8 @@ func TestNotesBoldKeyTogglesOff(t *testing.T) {
 	}
 }
 
-// TestNotesBoldKeyIsDisabledWithoutASelection: the title bar's 加粗 key is the one
-// on screen with no selection, and it says so instead of doing nothing.
+// TestNotesBoldKeyIsDisabledWithoutASelection: the band's 加粗 key is the one on
+// screen with no selection, and it says so instead of doing nothing.
 func TestNotesBoldKeyIsDisabledWithoutASelection(t *testing.T) {
 	driver, model, _ := boldNote(t)
 	click(t, driver, "笔记正文")
@@ -136,7 +136,7 @@ func TestNotesBoldKeyIsDisabledWithoutASelection(t *testing.T) {
 		}
 	}
 	if !seen {
-		t.Fatal("the title bar should keep the 加粗 key on screen")
+		t.Fatal("the band should keep the 加粗 key on screen")
 	}
 
 	selectAndPaint(t, driver, model, 3, 12)

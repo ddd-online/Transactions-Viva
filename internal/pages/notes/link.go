@@ -444,12 +444,12 @@ func (m *Model) linkButton(c ui.C) {
 		Focus(ui.Look{}.Ring(2, theme.Ring)).
 		Tooltip(label).Shrink(0).Disabled(!enabled)
 	button.Children(func() {
-		// A key without work to do fades its mark the way the framework's own
-		// disabled controls do: the recipe dims what it paints itself, not a mark
-		// the page hands it.
-		icon := ui.Icon(c, icons.Link).Size(linkMarkSize, linkMarkSize)
+		// A key without work to do takes the secondary ink: the recipe dims what it
+		// paints itself, not a mark the page hands it, so the page says it — at full
+		// strength, so the glyph reads as unavailable instead of washing out.
+		mark := ui.Icon(c, icons.Link).Size(linkMarkSize, linkMarkSize)
 		if !enabled {
-			icon.Opacity(0.5)
+			mark = mark.Color(theme.MutedForeground)
 		}
 	})
 	if button.Clicked() {

@@ -268,10 +268,10 @@ func (m *Model) toggleMark(kind string) {
 	})
 }
 
-// keyButton is one 28px icon key of the title bar and the band: the mark at size,
-// the pointer wash, the focus ring, the tooltip, and the chosen fill while it is
-// on. A key with nothing to do is disabled, and dims its mark the way a disabled
-// control dims what it paints itself.
+// keyButton is one 28px icon key of the band: the mark at size, the pointer wash,
+// the focus ring, the tooltip, and the chosen fill while it is on. A key with
+// nothing to do is disabled: its mark takes the secondary ink, so it reads as
+// present but unavailable instead of vanishing into the surface.
 func (m *Model) keyButton(c ui.C, label string, icon gfx.Icon, size float32, on, enabled bool, action func()) {
 	theme := c.Theme()
 	button := ui.ButtonBase(c, label).Size(bandControlHeight, bandControlHeight).
@@ -286,9 +286,12 @@ func (m *Model) keyButton(c ui.C, label string, icon gfx.Icon, size float32, on,
 			Pressed(ui.Look{}.Background(theme.Accent.Over(state.Pressed(*theme))))
 	}
 	button.Children(func() {
+		// The recipe dims what it paints itself, not a mark the page hands it, so a
+		// key with nothing to do says it with the secondary ink — at full strength,
+		// so the glyph reads as unavailable instead of washing out to near-white.
 		mark := ui.Icon(c, icon).Size(size, size)
 		if !enabled {
-			mark.Opacity(0.5)
+			mark = mark.Color(theme.MutedForeground)
 		}
 	})
 	if button.Clicked() {
@@ -296,9 +299,8 @@ func (m *Model) keyButton(c ui.C, label string, icon gfx.Icon, size float32, on,
 	}
 }
 
-// boldKey is the 加粗 key: the band keeps it after the heading dropdown, the title
-// bar on its trailing edge, and the selection bar over the words. All three are one
-// action on one kind.
+// boldKey is the 加粗 key: the band keeps it after the heading dropdown, and the
+// selection bar carries it over the words. Both are one action on one kind.
 func (m *Model) boldKey(c ui.C) {
 	m.keyButton(c, "加粗", icons.Bold, bandMarkSize,
 		m.selectionMarked(domain.MarkBold), m.canMark(), func() { m.toggleMark(domain.MarkBold) })
