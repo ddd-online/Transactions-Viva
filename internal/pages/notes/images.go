@@ -3,6 +3,7 @@ package notes
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
@@ -90,32 +91,44 @@ type lightbox struct {
 	bitmap        gfx.Bitmap
 }
 
-// loadNoteImages decodes the pictures of one note for the editor. It runs off
-// the paint. The view copies are read, not the originals: a note's pictures are
-// scaled once when they are imported or first shown, and coming back to the note
-// decodes a few megapixels instead of every camera original again.
-func (m *Model) loadNoteImages(ctx context.Context, key noteImageKey) (map[string]gfx.Bitmap, error) {
+// loadNoteImages decodes the pictures the open note shows. It runs off the paint,
+// and it decodes the paths the page named — the picture blocks on screen, which can
+// be newer than the saved note's. The view copies are read, not the originals: a
+// note's pictures are scaled once when they are imported or first shown, and coming
+// back to the note decodes a few megapixels instead of every camera original again.
+func (m *Model) loadNoteImages(_ context.Context, key noteImageKey) (map[string]gfx.Bitmap, error) {
 	images := map[string]gfx.Bitmap{}
-	if m.repo == nil || m.cmds.LoadImage == nil {
+	if key.note == "" || key.paths == "" || m.cmds.LoadImage == nil {
 		return images, nil
 	}
-	note, err := m.repo.Note(ctx, key.note)
-	if err != nil {
-		return nil, err
-	}
-	for _, block := range note.Blocks {
-		if block.Kind != domain.NoteBlockImage || block.ImagePath == "" {
+	for _, relative := range strings.Split(key.paths, pictureKeySeparator) {
+		if relative == "" {
 			continue
 		}
-		if _, ok := images[block.ImagePath]; ok {
+		if _, ok := images[relative]; ok {
 			continue
 		}
-		if bitmap, err := m.loadPicture(block.ImagePath, imageEdge); err == nil {
-			images[block.ImagePath] = bitmap
+		if bitmap, err := m.loadPicture(relative, imageEdge); err == nil {
+			images[relative] = bitmap
 		}
 	}
 	return images, nil
 }
+
+// picturePaths is the picture blocks of a note, as the key the decode runs on.
+func picturePaths(blocks []domain.NoteBlock) string {
+	paths := make([]string, 0, len(blocks))
+	for _, block := range blocks {
+		if block.Kind == domain.NoteBlockImage && block.ImagePath != "" {
+			paths = append(paths, block.ImagePath)
+		}
+	}
+	return strings.Join(paths, pictureKeySeparator)
+}
+
+// pictureKeySeparator joins the paths in a key: a stored path never holds it, so two
+// different sets of pictures never read as one.
+const pictureKeySeparator = "\x00"
 
 // loadPicture decodes one stored picture at maxEdge, through its view copy when
 // the platform makes one.

@@ -308,9 +308,8 @@ type Model struct {
 	pickPending bool
 	focusBody   bool
 
-	// imageRev changes whenever a picture block is added, so the effect that
-	// decodes the note's pictures runs again.
-	imageRev int
+	// imageKey names the pictures the open note shows, so the effect that decodes
+	// them runs again whenever that set changes.
 	imageKey noteImageKey
 
 	// defaultFolder is set once the first entry to an empty tree made the
@@ -320,10 +319,14 @@ type Model struct {
 	loaded bool
 }
 
-// noteImageKey says which note's pictures to decode, and that the set changed.
+// noteImageKey says whose pictures to decode: the note it is showing, and the stored
+// paths of that note's picture blocks. The paths are in the key because a picture can
+// be in the note on screen before it is in the saved one — a decode that read the
+// saved note left a just-inserted picture grey until the page was left and entered
+// again. A note opened again keeps its decoded copy, so entering it costs nothing.
 type noteImageKey struct {
-	note string
-	rev  int
+	note  string
+	paths string
 }
 
 // New returns the page with nothing loaded; desktop calls SetDataSource once a
@@ -445,8 +448,6 @@ func (m *Model) Reload() {
 	}
 	if m.selected != "" {
 		if node, ok := m.nodes[m.selected]; ok && node.Kind == domain.NoteKindNote {
-			m.imageRev++
-			m.imageKey = noteImageKey{note: m.selected, rev: m.imageRev}
 			m.rebuildRows()
 			return
 		}
@@ -543,6 +544,7 @@ func (m *Model) View(c ui.C) {
 	if m.rowsDirty {
 		m.rebuildRows()
 	}
+	m.imageKey = noteImageKey{note: m.selected, paths: picturePaths(m.draft.blocks())}
 	ui.Effect(c, m.imageEffect, m.imageKey)
 	if images, err, ok := m.imageEffect.Take(); ok {
 		if err == nil {
@@ -1241,8 +1243,6 @@ func (m *Model) openNote(id string) {
 	m.scroll, m.caretShown, m.caretViewport = 0, -1, 0
 	m.selectedImage = -1
 	m.noteImages = map[string]gfx.Bitmap{}
-	m.imageRev++
-	m.imageKey = noteImageKey{note: id, rev: m.imageRev}
 	if m.window != nil {
 		if err := m.window.SetLastNoteID(context.Background(), id); err != nil {
 			m.report(err)

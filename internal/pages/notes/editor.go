@@ -958,16 +958,15 @@ func (m *Model) pastePicture() {
 	})
 }
 
-// insertPicture puts a picture block at the caret and remembers that the note's
-// pictures changed, so the effect that decodes them runs again.
+// insertPicture puts a picture block at the caret. The effect that decodes the
+// note's pictures reads the key the page builds from its blocks, so the new one is
+// decoded on the next paint — before its save has to land.
 func (m *Model) insertPicture(block domain.NoteBlock) {
 	if m.selected == "" {
 		return
 	}
 	m.metaEdit(func() {
 		m.insertColdBlock(block, true)
-		m.imageRev++
-		m.imageKey = noteImageKey{note: m.selected, rev: m.imageRev}
 	})
 }
 

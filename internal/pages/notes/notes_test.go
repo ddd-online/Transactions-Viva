@@ -147,6 +147,55 @@ func TestNotesRailToggleHidesTheTree(t *testing.T) {
 	}
 }
 
+// TestNotesPictureIsDecodedBeforeItsSave: a picture inserted into the open note is
+// decoded on the next paint, before its save has landed. The decode used to read the
+// saved note, so a picture whose save had not landed yet stayed a grey placeholder
+// until the page was left and entered again.
+func TestNotesPictureIsDecodedBeforeItsSave(t *testing.T) {
+	driver, model, fake := newNotesPage(t)
+	createNote(t, driver)
+	if err := driver.Type("配图"); err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(t.TempDir(), "dot.png")
+	file, err := os.Create(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	canvas := image.NewRGBA(image.Rect(0, 0, 40, 30))
+	for y := 0; y < 30; y++ {
+		for x := 0; x < 40; x++ {
+			canvas.Set(x, y, color.RGBA{R: 200, G: 40, B: 40, A: 255})
+		}
+	}
+	if err := png.Encode(file, canvas); err != nil {
+		t.Fatal(err)
+	}
+	file.Close()
+	fake.images.pick = source
+
+	insertPicture(t, driver)
+	path := ""
+	for _, block := range model.draft.blocks() {
+		if block.Kind == domain.NoteBlockImage {
+			path = block.ImagePath
+		}
+	}
+	if path == "" {
+		t.Fatal("the picture block did not land in the note")
+	}
+	if bitmap, ok := model.noteImages[path]; !ok || bitmap.Width == 0 {
+		t.Fatalf("the picture on screen is not decoded: it paints the grey placeholder until the page is re-entered (%+v)", bitmap)
+	}
+	// One paint later it is still there: the decode is not undone by a save.
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if bitmap, ok := model.noteImages[path]; !ok || bitmap.Width != 40 {
+		t.Fatalf("the decoded picture left the frame: %+v", bitmap)
+	}
+}
+
 // TestNotesImageBlockIsStored inserts one picture through the page's picker and
 // checks that the block keeps the stored path and the picture's size.
 func TestNotesImageBlockIsStored(t *testing.T) {
