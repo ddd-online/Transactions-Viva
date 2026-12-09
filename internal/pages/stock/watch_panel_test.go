@@ -927,8 +927,10 @@ func pickWatchDay(t *testing.T, driver *app.Driver, trigger string, daysAgo int)
 }
 
 // TestWatchRedatesAWrittenNote: a note written on the wrong day moves to another
-// day instead of being retyped. 改日期 carries its text into a 420 dialog whose
-// only field is the day it should sit on; the day it came from is left empty.
+// day instead of being retyped. 改日期 is a field in the editor's footer, so the
+// pick is the move: the panel closes on the day that was pressed, the note lands
+// there with its text, the day it came from is left empty, and no second window
+// asks to confirm a day already chosen.
 func TestWatchRedatesAWrittenNote(t *testing.T) {
 	repo := newWatchTestRepo()
 	repo.seed("600519", "贵州茅台", "", time.Now().Add(-4*24*time.Hour).Unix(), nil)
@@ -942,25 +944,12 @@ func TestWatchRedatesAWrittenNote(t *testing.T) {
 	if !p.note.open || p.noteText != "今天的判断" {
 		t.Fatalf("写今日 did not open today's note: %q", p.noteText)
 	}
-	pagetest.Click(t, driver, "改日期")
-	if !p.redate.open || p.note.open {
-		t.Fatalf("改日期 did not open its dialog: redate %v note %v", p.redate.open, p.note.open)
+	want := pickWatchDay(t, driver, "改日期", 1)
+	if p.note.open || p.movePick.Open {
+		t.Fatalf("the move left the editor open: note %v panel %v", p.note.open, p.movePick.Open)
 	}
-	if p.redateFrom != domain.Today() || p.redateText != "今天的判断" {
-		t.Fatalf("the dialog carries %q from %q", p.redateText, p.redateFrom)
-	}
-	// A day has to be picked; an empty field keeps the dialog open.
-	pagetest.Click(t, driver, "改到这一天")
-	if !p.redate.open || p.redate.error == "" {
-		t.Fatalf("an empty day did not stay in the dialog: %v %q", p.redate.open, p.redate.error)
-	}
-	want := pickWatchDay(t, driver, "选一天", 1)
-	if p.redateTo != want {
-		t.Fatalf("picked day = %q, want %q", p.redateTo, want)
-	}
-	pagetest.Click(t, driver, "改到这一天")
-	if p.redate.open {
-		t.Fatalf("the dialog stayed open: %q", p.redate.error)
+	if p.note.error != "" {
+		t.Fatalf("the move failed: %q", p.note.error)
 	}
 	notes := repo.notes["600519"]
 	if len(notes) != 1 || notes[0].NoteDate != want || notes[0].Text != "今天的判断" {
@@ -971,8 +960,36 @@ func TestWatchRedatesAWrittenNote(t *testing.T) {
 	}
 }
 
+// TestWatchRedateKeepsTheTextBeingTyped: the move carries what the editor holds,
+// so a rewrite made just before the day changes is not thrown away with the
+// panel that closed.
+func TestWatchRedateKeepsTheTextBeingTyped(t *testing.T) {
+	repo := newWatchTestRepo()
+	repo.seed("600519", "贵州茅台", "", time.Now().Add(-4*24*time.Hour).Unix(), nil)
+	repo.notes["600519"] = []domain.StockWatchNote{
+		{ID: "n1", StockCode: "600519", NoteDate: domain.Today(), Text: "今天的判断"},
+	}
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+
+	pagetest.Click(t, driver, "写今日")
+	pagetest.Click(t, driver, "观察笔记")
+	driver.Type("，补一句尾盘拉升")
+	if !strings.Contains(p.noteText, "补一句尾盘拉升") {
+		t.Fatalf("typing after 写今日 landed nowhere: %q", p.noteText)
+	}
+	want := pickWatchDay(t, driver, "改日期", 2)
+	notes := repo.notes["600519"]
+	if len(notes) != 1 || notes[0].NoteDate != want {
+		t.Fatalf("notes after the move = %+v", notes)
+	}
+	if !strings.Contains(notes[0].Text, "补一句尾盘拉升") {
+		t.Fatalf("the typed sentence did not travel with the note: %q", notes[0].Text)
+	}
+}
+
 // TestWatchRedateRefusesADayThatIsWritten: one note per day, so a move onto a
-// written day is refused in the dialog instead of folding two entries into one.
+// written day is refused in the editor instead of folding two entries into one.
 func TestWatchRedateRefusesADayThatIsWritten(t *testing.T) {
 	repo := newWatchTestRepo()
 	repo.seed("600519", "贵州茅台", "", time.Now().Add(-4*24*time.Hour).Unix(), nil)
@@ -984,11 +1001,9 @@ func TestWatchRedateRefusesADayThatIsWritten(t *testing.T) {
 	driver := newWatchDriver(t, p)
 
 	pagetest.Click(t, driver, "写今日")
-	pagetest.Click(t, driver, "改日期")
-	pickWatchDay(t, driver, "选一天", 1)
-	pagetest.Click(t, driver, "改到这一天")
-	if !p.redate.open || p.redate.error == "" || !watchShows(driver, "那天已经有观察笔记了") {
-		t.Fatalf("moving onto a written day was accepted: open %v error %q", p.redate.open, p.redate.error)
+	pickWatchDay(t, driver, "改日期", 1)
+	if !p.note.open || p.note.error == "" || !watchShows(driver, "那天已经有观察笔记了") {
+		t.Fatalf("moving onto a written day was accepted: open %v error %q", p.note.open, p.note.error)
 	}
 	if len(repo.notes["600519"]) != 2 {
 		t.Fatalf("the notes changed anyway: %+v", repo.notes["600519"])

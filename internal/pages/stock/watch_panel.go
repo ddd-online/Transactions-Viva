@@ -116,15 +116,11 @@ type watchPanel struct {
 	noteDate string
 	noteText string
 	notePick datepicker.State
-
-	// redate is the 改日期 dialog a written note opens: the day it leaves and the
-	// day it should sit on. The text comes along, so an edit made in the editor
-	// just before the move is not thrown away with the closed dialog.
-	redate     dialog
-	redateFrom string
-	redateText string
-	redateTo   string
-	redatePick datepicker.State
+	// movePick is the 改日期 field in that dialog's footer: the day a written
+	// note moves to. A pick is the whole move — the field replaced the 420
+	// dialog that used to ask the same day a second time, so re-dating stays in
+	// the one window the note was already open in.
+	movePick datepicker.State
 
 	reason     dialog
 	reasonText string
@@ -153,6 +149,11 @@ const (
 	// borrows from it — a squeezed date clips its last digit, which reads as a
 	// stray mark beside the day.
 	watchNoteDateWidth float32 = 88
+	// watchMoveWidth is the 改日期 field's width: the calendar icon, the three
+	// characters of its label and the field's own padding, measured so the
+	// footer reads as one row of controls rather than a stretched field. It is
+	// not the picker's default width, which fits a whole date range.
+	watchMoveWidth float32 = 96
 	// watchDefaultGroupName names the group an empty group id points at: a fixed
 	// first section that is not a record and cannot be renamed or removed.
 	watchDefaultGroupName = "默认分组"
@@ -170,13 +171,13 @@ const (
 
 func newWatchPanel(accounts *accountStore, feed *quoteFeed) *watchPanel {
 	p := &watchPanel{
-		accounts: accounts, feed: feed, notePick: datepicker.NewState(),
-		redatePick: datepicker.NewState(),
-		collapsed:  map[string]bool{},
-		tagInput:   inputtag.New(),
+		accounts: accounts, feed: feed,
+		notePick: datepicker.NewState(), movePick: datepicker.NewState(),
+		collapsed: map[string]bool{},
+		tagInput:  inputtag.New(),
 	}
 	p.addPair = newNamePair(feed, "watch")
-	p.overlays.add(&p.add, &p.note, &p.redate, &p.reason, &p.remove, &p.groupRename, &p.groupRemove)
+	p.overlays.add(&p.add, &p.note, &p.reason, &p.remove, &p.groupRename, &p.groupRemove)
 	p.addQuote = ui.NewEffectKeyed(func(ctx context.Context, request watchQuoteRequest) (watchQuoteResult, error) {
 		result := watchQuoteResult{Code: request.Code}
 		if !p.feed.available() {
@@ -309,7 +310,6 @@ func (p *watchPanel) View(c ui.C) {
 	layout.Page(c, p.toolbar, p.body)
 	p.addDialog(c)
 	p.noteDialog(c)
-	p.redateDialog(c)
 	p.reasonDialog(c)
 	p.removeDialog(c)
 	p.groupNameDialog(c)
@@ -892,18 +892,7 @@ func (p *watchPanel) openNote(date string) {
 	}
 }
 
-// openRedate starts moving a written note to another day. The editor closes and
-// the text it holds comes along, so a note rewritten just before the move keeps
-// the rewrite instead of losing it with the closed dialog.
-func (p *watchPanel) openRedate(from, text string) {
-	if p.selected == "" || from == "" {
-		return
-	}
-	p.CloseOverlays()
-	p.redate.begin()
-	p.redateFrom, p.redateText, p.redateTo = from, text, ""
-}
-
+// openReason starts the sentence that says why the stock is watched.
 func (p *watchPanel) openReason() {
 	watch := p.selectedWatch()
 	if watch == nil {
@@ -936,28 +925,34 @@ func (p *watchPanel) saveNote() {
 		p.note.fail(err.Error())
 		return
 	}
-	p.note.close()
+	p.closeNote()
 	p.reloadAfterWrite()
 }
 
-// submitRedate moves the note and says the day it landed on: the list is by day,
-// so the row changes place, and the toast has to tell where it went.
-func (p *watchPanel) submitRedate() {
-	if p.repo == nil || p.selected == "" {
+// moveNote re-dates the day the editor shows: the text goes to to and the day it
+// left is emptied. It is the pick on the 改日期 field, not a second dialog asking
+// to confirm the day that pick already named. The editor closes because the day
+// it was showing no longer holds a note, and the toast names the new day because
+// the row changes place in a list ordered by day.
+func (p *watchPanel) moveNote(to string) {
+	if p.repo == nil || p.selected == "" || to == "" {
 		return
 	}
-	if p.redateTo == "" {
-		p.redate.fail("先选一天")
+	if err := p.repo.MoveStockWatchNote(context.Background(), p.active(), p.selected, p.noteDate, to, p.noteText); err != nil {
+		p.note.fail(err.Error())
 		return
 	}
-	to := p.redateTo
-	if err := p.repo.MoveStockWatchNote(context.Background(), p.active(), p.selected, p.redateFrom, to, p.redateText); err != nil {
-		p.redate.fail(err.Error())
-		return
-	}
-	p.redate.close()
+	p.closeNote()
 	p.reloadAfterWrite()
 	p.notify("观察笔记已改到 "+to, ui.ToastSuccess)
+}
+
+// closeNote shuts the day's editor and both of its panels, so the next open
+// never starts with a picker showing a day nobody asked for.
+func (p *watchPanel) closeNote() {
+	p.note.close()
+	p.notePick.Open = false
+	p.movePick.Open = false
 }
 
 // deleteNote removes the day the drawer shows.
@@ -969,7 +964,7 @@ func (p *watchPanel) deleteNote() {
 		p.note.fail(err.Error())
 		return
 	}
-	p.note.close()
+	p.closeNote()
 	p.reloadAfterWrite()
 }
 
@@ -1298,7 +1293,7 @@ func (p *watchPanel) CloseOverlays() {
 	p.overlays.closeAll()
 	p.addQuoteDone, p.addQuoteRef = "", nil
 	p.notePick.Open = false
-	p.redatePick.Open = false
+	p.movePick.Open = false
 }
 
 func (p *watchPanel) notify(message string, kind ui.ToastKind) {
@@ -1364,7 +1359,8 @@ func (p *watchPanel) addDialog(c ui.C) {
 
 // noteDialog is one day's note. It is the only input the screen needs often, so
 // it is the same dialog for writing, rewriting and clearing a day; a written one
-// moves to another day through 改日期, which sits behind this dialog.
+// moves to another day through the 改日期 field in its footer, and the move lands
+// on the day it picks, in this window.
 func (p *watchPanel) noteDialog(c ui.C) {
 	if !p.note.open {
 		return
@@ -1414,15 +1410,12 @@ func (p *watchPanel) noteDialog(c ui.C) {
 			if ui.Button(c, "删除").Destructive().Clicked() {
 				p.deleteNote()
 			}
-			// A written note can be re-dated; the button is beside 删除
+			// A written note can be re-dated. The field sits beside 删除
 			// because both act on the saved day, not on the text being typed.
-			if ui.Button(c, "改日期").Outline().Clicked() {
-				p.openRedate(p.noteDate, p.noteText)
-			}
+			p.moveField(c, watch)
 		}
 		if ui.Button(c, "取消").Outline().Clicked() {
-			p.note.close()
-			p.notePick.Open = false
+			p.closeNote()
 		}
 		if ui.Button(c, "保存").Clicked() {
 			p.saveNote()
@@ -1430,41 +1423,21 @@ func (p *watchPanel) noteDialog(c ui.C) {
 	})
 }
 
-// redateDialog is 改日期: one field for the day the note should sit on. The text
-// is not shown again — the editor just had it — so the dialog is the day it
-// moves to and nothing else.
-func (p *watchPanel) redateDialog(c ui.C) {
-	if !p.redate.open {
-		return
-	}
-	watch := p.selectedWatch()
-	if watch == nil {
-		p.redate.close()
-		return
-	}
-	ui.Modal(c, &p.redate.open, "改日期", ui.ModalSpec{
-		Width: 420,
-	}, func() {
-		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
-			positionsFormColumn(c, "日期", func() {
-				datepicker.Picker(c, &p.redatePick, datepicker.Spec{
-					Label: "日期", Start: p.redateTo, Grain: datepicker.ByDay,
-					Placeholder: "选一天",
-					Fill:        true, CloseOnPick: true, MaxDate: domain.Today(),
-					MinDate:  watchAddedDate(watch.AddedAt),
-					Viewport: c.Bounds(),
-					OnRange: func(start, _ string) {
-						p.redateTo = start
-					},
-				})
-			})
-			dialogError(c, p.redate.error)
-		})
-	}, func() {
-		dialogFooter(c, dialogAction{label: "改到这一天", run: p.submitRedate}, func() {
-			p.redate.close()
-			p.redatePick.Open = false
-		})
+// moveField is 改日期 as the date field it always was: one press opens the panel,
+// one press on a day moves the note there and the editor closes. The dialog's
+// own 日期 field chooses which day is being edited, so re-dating needs a control
+// of its own — but not a window of its own, and not a confirm button for a day
+// the pick already named.
+func (p *watchPanel) moveField(c ui.C, watch *domain.StockWatch) {
+	datepicker.Picker(c, &p.movePick, datepicker.Spec{
+		Label: "改日期", Start: "", Grain: datepicker.ByDay,
+		Placeholder: "改日期", Width: watchMoveWidth,
+		CloseOnPick: true, MaxDate: domain.Today(),
+		MinDate:  watchAddedDate(watch.AddedAt),
+		Viewport: c.Bounds(),
+		OnRange: func(start, _ string) {
+			p.moveNote(start)
+		},
 	})
 }
 
