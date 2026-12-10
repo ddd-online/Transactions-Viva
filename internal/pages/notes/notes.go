@@ -892,7 +892,7 @@ func (m *Model) rowContent(c ui.C, index int) {
 			Focus(ui.Look{}.Ring(2, theme.Ring)).
 			Tooltip("更多操作").Shrink(0)
 		button.Children(func() {
-			ui.Icon(c, icons.Ellipsis).Size(16, 16).Color(theme.MutedForeground)
+			ui.Icon(c, icons.Ellipsis).Size(15, 15).Color(theme.MutedForeground)
 		})
 		if button.Clicked() {
 			m.rowMenu = rowMenuState{open: true, node: node.ID}

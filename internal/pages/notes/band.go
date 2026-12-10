@@ -3,7 +3,6 @@ package notes
 import (
 	"time"
 
-	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 
 	"transactions/internal/components/layout"
@@ -38,12 +37,6 @@ const (
 	// keys beside it. At 14 its ink is 13px square: the picture key's frame, and
 	// one step over the text-shaped marks rather than a head above them.
 	linkMarkSize float32 = 14
-	// bandHeadingMarkSize is the mark of one level in the heading dropdown. Lucide's
-	// heading letters fill less of their 24-unit box than the other text marks do —
-	// 12 units against 16 — so at bandMarkSize the H1–H5 in the panel read a size
-	// below the key above them. At 21 their ink stands as tall as the band's keys
-	// (21 × 14/24 ≈ 12px), and bandHeadingIcon pulls the stroke back with them.
-	bandHeadingMarkSize float32 = 21
 	// bandRuleHeight is the hairline between the type keys and the insert commands.
 	bandRuleHeight float32 = 24
 )
@@ -134,15 +127,6 @@ func (m *Model) blockCommands(c ui.C) {
 	})
 }
 
-// bandHeadingIcon is a heading level's mark in the dropdown: its stroke scaled back
-// to the weight the band's keys paint at. The panel draws the letters larger
-// (bandHeadingMarkSize) because Lucide's heading glyphs fill less of their box, and a
-// stroke scaled up with them would read heavier than the keys above them.
-func bandHeadingIcon(icon gfx.Icon) gfx.Icon {
-	icon.Stroke *= bandMarkSize / bandHeadingMarkSize
-	return icon
-}
-
 // headingButton is the band's 标题 dropdown. One fixed H sits on the key — the level
 // it would set is the panel's business — and it wears the chosen kind's fill while
 // the caret is in a heading. The panel it opens is the five levels as icon keys, the
@@ -198,7 +182,7 @@ func (m *Model) headingChoice(c ui.C, command bodyCommand) {
 			Pressed(ui.Look{}.Background(theme.Accent.Over(state.Pressed(*theme))))
 	}
 	button.Children(func() {
-		ui.Icon(c, bandHeadingIcon(command.icon)).Size(bandHeadingMarkSize, bandHeadingMarkSize)
+		ui.Icon(c, command.icon).Size(bandMarkSize, bandMarkSize)
 	})
 	if button.Clicked() {
 		m.setBlockType(command.kind, command.level)
