@@ -134,10 +134,9 @@ func (m *Model) blockCommands(c ui.C) {
 func (m *Model) headingButton(c ui.C, disabled bool) {
 	theme := c.Theme()
 	level := m.caretHeadingLevel()
-	mark := icons.Heading1
-	if level > 0 {
-		mark = headingIcon(level)
-	}
+	// The key wears one fixed H: the level it would set is the dropdown's business,
+	// so the band says "heading" rather than which one the caret happens to be in.
+	mark := icons.LetterH
 	button := ui.ButtonBase(c, "标题").Size(bandControlHeight, bandControlHeight).
 		Radius(theme.Metrics.RadiusControl).
 		Hover(ui.Look{}.Background(state.Hover(*theme))).

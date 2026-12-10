@@ -753,6 +753,22 @@ var Image = gfx.Icon{
 	},
 }
 
+// letter-h is a compiled vector icon.
+var LetterH = gfx.Icon{
+	ViewBox: 24.0,
+	Stroke:  2.0,
+	Cap:     gfx.CapRound,
+	Join:    gfx.JoinRound,
+	Commands: []gfx.PathCommand{
+		gfx.MoveTo(1.333, 12.0),
+		gfx.LineTo(22.666, 12.0),
+		gfx.MoveTo(1.333, 20.0),
+		gfx.LineTo(1.333, 4.0),
+		gfx.MoveTo(22.667, 20.0),
+		gfx.LineTo(22.667, 4.0),
+	},
+}
+
 // link is a compiled vector icon.
 var Link = gfx.Icon{
 	ViewBox: 24.0,
