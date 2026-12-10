@@ -109,6 +109,9 @@ type Spec struct {
 	Periods bool
 	// Fill stretches the trigger to its container, for a form's field row.
 	Fill bool
+	// NoIcon drops the calendar mark, for a trigger that has to read as one of a
+	// row of plain buttons rather than as a date field.
+	NoIcon bool
 	// Width fixes the trigger's width. Zero uses the widest range of any grain,
 	// so a range field keeps one width as its value grows. A caller that shows
 	// only one small value (a page's year) sets a narrower width.
@@ -157,7 +160,10 @@ func Picker(c ui.C, state *State, spec Spec) {
 				state.shift(spec, -1)
 			}
 		}
-		field := ui.Button(c, triggerText(spec)).Outline().Icon(icons.Calendar)
+		field := ui.Button(c, triggerText(spec)).Outline()
+		if !spec.NoIcon {
+			field = field.Icon(icons.Calendar)
+		}
 		if spec.Fill {
 			field = field.FillWidth()
 		} else if spec.Width > 0 {

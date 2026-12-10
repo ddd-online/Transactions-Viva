@@ -149,11 +149,11 @@ const (
 	// borrows from it — a squeezed date clips its last digit, which reads as a
 	// stray mark beside the day.
 	watchNoteDateWidth float32 = 88
-	// watchMoveWidth is the 改日期 field's width: the calendar icon, the three
-	// characters of its label and the field's own padding, measured so the
-	// footer reads as one row of controls rather than a stretched field. It is
-	// not the picker's default width, which fits a whole date range.
-	watchMoveWidth float32 = 96
+	// watchMoveWidth is the 改日期 field's width: the three characters of its
+	// label and the padding a button of that size carries, measured so the footer
+	// reads as one row of controls rather than a stretched field. It is not the
+	// picker's default width, which fits a whole date range.
+	watchMoveWidth float32 = 72
 	// watchDefaultGroupName names the group an empty group id points at: a fixed
 	// first section that is not a record and cannot be renamed or removed.
 	watchDefaultGroupName = "默认分组"
@@ -1390,20 +1390,18 @@ func (p *watchPanel) noteDialog(c ui.C) {
 			// reachable even when today is already written: moving to a day that
 			// has a note loads that note instead of overwriting it.
 			if watch != nil {
-				positionsFormColumn(c, "日期", func() {
-					datepicker.Picker(c, &p.notePick, datepicker.Spec{
-						Label: "日期", Start: p.noteDate, Grain: datepicker.ByDay,
-						Fill: true, CloseOnPick: true, MaxDate: domain.Today(),
-						MinDate:  watchAddedDate(watch.AddedAt),
-						Viewport: c.Bounds(),
-						OnRange: func(start, _ string) {
-							p.noteDate = start
-							p.noteText = ""
-							if note := p.noteOn(start); note != nil {
-								p.noteText = note.Text
-							}
-						},
-					})
+				datepicker.Picker(c, &p.notePick, datepicker.Spec{
+					Label: "日期", Start: p.noteDate, Grain: datepicker.ByDay,
+					Fill: true, CloseOnPick: true, MaxDate: domain.Today(),
+					MinDate:  watchAddedDate(watch.AddedAt),
+					Viewport: c.Bounds(),
+					OnRange: func(start, _ string) {
+						p.noteDate = start
+						p.noteText = ""
+						if note := p.noteOn(start); note != nil {
+							p.noteText = note.Text
+						}
+					},
 				})
 			}
 			ui.TextArea(c, &p.noteText, "观察笔记", "今天看到了什么，在等什么",
@@ -1436,7 +1434,7 @@ func (p *watchPanel) noteDialog(c ui.C) {
 func (p *watchPanel) moveField(c ui.C, watch *domain.StockWatch) {
 	datepicker.Picker(c, &p.movePick, datepicker.Spec{
 		Label: "改日期", Start: "", Grain: datepicker.ByDay,
-		Placeholder: "改日期", Width: watchMoveWidth,
+		Placeholder: "改日期", Width: watchMoveWidth, NoIcon: true,
 		CloseOnPick: true, MaxDate: domain.Today(),
 		MinDate:  watchAddedDate(watch.AddedAt),
 		Viewport: c.Bounds(),
