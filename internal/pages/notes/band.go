@@ -3,6 +3,7 @@ package notes
 import (
 	"time"
 
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 
 	"transactions/internal/components/layout"
@@ -132,6 +133,15 @@ func (m *Model) blockCommands(c ui.C) {
 	})
 }
 
+// bandHeadingIcon is the heading key's mark: the level's glyph with its stroke scaled
+// back to the weight the other keys paint at. The key draws the heading letters larger
+// (bandHeadingMarkSize) because Lucide's heading glyphs fill less of their box, and a
+// stroke scaled up with them would read heavier than the T, B and S beside it.
+func bandHeadingIcon(icon gfx.Icon) gfx.Icon {
+	icon.Stroke *= bandMarkSize / bandHeadingMarkSize
+	return icon
+}
+
 // headingButton is the band's 标题 dropdown. Its mark is the level the caret's
 // block already is — H1 outside a heading — and it wears the chosen kind's fill
 // while there is a level to wear. The panel it opens is the five levels as icon
@@ -155,7 +165,7 @@ func (m *Model) headingButton(c ui.C, disabled bool) {
 			Pressed(ui.Look{}.Background(theme.Accent.Over(state.Pressed(*theme))))
 	}
 	button.Children(func() {
-		ui.Icon(c, mark).Size(bandHeadingMarkSize, bandHeadingMarkSize)
+		ui.Icon(c, bandHeadingIcon(mark)).Size(bandHeadingMarkSize, bandHeadingMarkSize)
 	})
 	if button.Clicked() {
 		m.headingMenu = !m.headingMenu
@@ -188,7 +198,7 @@ func (m *Model) headingChoice(c ui.C, command bodyCommand) {
 			Pressed(ui.Look{}.Background(theme.Accent.Over(state.Pressed(*theme))))
 	}
 	button.Children(func() {
-		ui.Icon(c, command.icon).Size(bandHeadingMarkSize, bandHeadingMarkSize)
+		ui.Icon(c, bandHeadingIcon(command.icon)).Size(bandHeadingMarkSize, bandHeadingMarkSize)
 	})
 	if button.Clicked() {
 		m.setBlockType(command.kind, command.level)
