@@ -1,6 +1,4 @@
 <!-- @license lucide-static v0.469.0 - ISC -->
-<!-- Drawn to fill the 24 grid: Lucide's heading glyphs occupy 12 units, which reads
-     a size small beside Type, Bold and Strikethrough at the same 16px. -->
 <svg
   class="lucide lucide-heading-1"
   xmlns="http://www.w3.org/2000/svg"
@@ -13,8 +11,8 @@
   stroke-linecap="round"
   stroke-linejoin="round"
 >
-  <path d="M 0.667 12 h 10.667" />
-  <path d="M 0.667 20 V 4" />
-  <path d="M 11.333 20 V 4" />
-  <path d="m 18 12 4 -2.667 v 10.667" />
+  <path d="M4 12h8" />
+  <path d="M4 18V6" />
+  <path d="M12 18V6" />
+  <path d="m17 12 3-2v8" />
 </svg>
