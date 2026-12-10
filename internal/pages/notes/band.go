@@ -37,6 +37,11 @@ const (
 	// keys beside it. At 14 its ink is 13px square: the picture key's frame, and
 	// one step over the text-shaped marks rather than a head above them.
 	linkMarkSize float32 = 14
+	// bandHeadingMarkSize is the heading key's mark. Lucide's heading letters fill
+	// less of their 24-unit box than the other text marks do — 12 units against 16 —
+	// so at bandMarkSize the H reads a size below the T, B and S beside it. At 21
+	// its ink stands as tall as theirs (21 × 14/24 ≈ 12px).
+	bandHeadingMarkSize float32 = 21
 	// bandRuleHeight is the hairline between the type keys and the insert commands.
 	bandRuleHeight float32 = 24
 )
@@ -150,7 +155,7 @@ func (m *Model) headingButton(c ui.C, disabled bool) {
 			Pressed(ui.Look{}.Background(theme.Accent.Over(state.Pressed(*theme))))
 	}
 	button.Children(func() {
-		ui.Icon(c, mark).Size(bandMarkSize, bandMarkSize)
+		ui.Icon(c, mark).Size(bandHeadingMarkSize, bandHeadingMarkSize)
 	})
 	if button.Clicked() {
 		m.headingMenu = !m.headingMenu
@@ -183,7 +188,7 @@ func (m *Model) headingChoice(c ui.C, command bodyCommand) {
 			Pressed(ui.Look{}.Background(theme.Accent.Over(state.Pressed(*theme))))
 	}
 	button.Children(func() {
-		ui.Icon(c, command.icon).Size(bandMarkSize, bandMarkSize)
+		ui.Icon(c, command.icon).Size(bandHeadingMarkSize, bandHeadingMarkSize)
 	})
 	if button.Clicked() {
 		m.setBlockType(command.kind, command.level)
