@@ -110,6 +110,9 @@ type NoteBlock struct {
 const (
 	// MarkBold 是加粗：一种开关标记，同一段文字上可以叠别的开关标记。
 	MarkBold = "bold"
+	// MarkStrike 是删除线：另一种开关标记，和加粗一样能叠、能取消，画成穿过文字
+	// 的一条线，不改字宽。
+	MarkStrike = "strike"
 	// MarkLink 是文本链接：一种地址标记，带一个地址。
 	MarkLink = "link"
 )
@@ -124,8 +127,9 @@ type markKind struct {
 // markKinds is every kind the program knows. A kind that is not here is dropped by
 // NoteMarks rather than painted as something it is not.
 var markKinds = map[string]markKind{
-	MarkBold: {},
-	MarkLink: {address: true},
+	MarkBold:   {},
+	MarkStrike: {},
+	MarkLink:   {address: true},
 }
 
 // NoteMark 是块文字上的一个行内格式：种类加上字节区间 [Start, End)（End 不含）。

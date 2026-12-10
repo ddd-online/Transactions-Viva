@@ -778,6 +778,10 @@ func boldMark(start, end int) domain.NoteMark {
 	return domain.NoteMark{Kind: domain.MarkBold, Start: start, End: end}
 }
 
+func strikeMark(start, end int) domain.NoteMark {
+	return domain.NoteMark{Kind: domain.MarkStrike, Start: start, End: end}
+}
+
 // linkMarks is a block's link marks in order: the tests that only care about links
 // read them through this, whatever else the block carries.
 func linkMarks(block domain.NoteBlock) []domain.NoteMark {
@@ -795,6 +799,17 @@ func boldMarks(block domain.NoteBlock) []domain.NoteMark {
 	kept := make([]domain.NoteMark, 0, len(block.Marks))
 	for _, mark := range block.Marks {
 		if mark.Kind == domain.MarkBold {
+			kept = append(kept, mark)
+		}
+	}
+	return kept
+}
+
+// strikeMarks is a block's 删除线 runs in order.
+func strikeMarks(block domain.NoteBlock) []domain.NoteMark {
+	kept := make([]domain.NoteMark, 0, len(block.Marks))
+	for _, mark := range block.Marks {
+		if mark.Kind == domain.MarkStrike {
 			kept = append(kept, mark)
 		}
 	}

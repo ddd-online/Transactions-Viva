@@ -1160,6 +1160,26 @@ var SquarePen = gfx.Icon{
 	},
 }
 
+// strikethrough is a compiled vector icon.
+var Strikethrough = gfx.Icon{
+	ViewBox: 24.0,
+	Stroke:  2.0,
+	Cap:     gfx.CapRound,
+	Join:    gfx.JoinRound,
+	Commands: []gfx.PathCommand{
+		gfx.MoveTo(16.0, 4.0),
+		gfx.LineTo(9.0, 4.0),
+		gfx.CubicTo(8.02582, 3.99949, 7.11204, 4.47204, 6.54939, 5.26731),
+		gfx.CubicTo(5.98674, 6.06258, 5.84527, 7.08153, 6.17, 8.0),
+		gfx.MoveTo(14.0, 12.0),
+		gfx.CubicTo(16.2091, 12.0, 18.0, 13.7909, 18.0, 16.0),
+		gfx.CubicTo(18.0, 18.2091, 16.2091, 20.0, 14.0, 20.0),
+		gfx.LineTo(6.0, 20.0),
+		gfx.MoveTo(4.0, 12.0),
+		gfx.LineTo(20.0, 12.0),
+	},
+}
+
 // sun is a compiled vector icon.
 var Sun = gfx.Icon{
 	ViewBox: 24.0,

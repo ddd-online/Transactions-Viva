@@ -250,3 +250,30 @@ func TestRemoveNoteMark(t *testing.T) {
 		t.Fatalf("an out-of-range index changed something: %+v", got)
 	}
 }
+
+// TestNoteStrikeMarks: 删除线 is a switch kind like 加粗 — touching runs join, it sits
+// beside another switch kind on the same words, and it toggles off whole while the
+// other kind stays.
+func TestNoteStrikeMarks(t *testing.T) {
+	const text = "看这一段文字"
+	runs := NoteMarks(text, []NoteMark{
+		{Kind: MarkStrike, Start: 0, End: 6},
+		{Kind: MarkStrike, Start: 6, End: 9},
+	})
+	if !sameMarks(runs, []NoteMark{{Kind: MarkStrike, Start: 0, End: 9}}) {
+		t.Fatalf("touching strike runs = %+v, want one run", runs)
+	}
+
+	both := ToggleNoteMark(text, runs, MarkBold, 3, 9)
+	if !sameMarks(both, []NoteMark{
+		{Kind: MarkStrike, Start: 0, End: 9},
+		{Kind: MarkBold, Start: 3, End: 9},
+	}) {
+		t.Fatalf("bold over a strike = %+v", both)
+	}
+
+	off := ToggleNoteMark(text, both, MarkStrike, 0, 9)
+	if !sameMarks(off, []NoteMark{{Kind: MarkBold, Start: 3, End: 9}}) {
+		t.Fatalf("strike off = %+v, want the bold run alone", off)
+	}
+}

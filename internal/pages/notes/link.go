@@ -316,11 +316,12 @@ func (m *Model) openLinkAt(block, link int) {
 
 // markBar is the floating bar over a selection: the marks the words under it can
 // carry. 链接 leads, because making a link is what a selection usually asks for, and
-// 加粗 follows it — the selection is words of one block; 链接 is there only when the
-// selection is not a link already, because editing a link is a right-click on its
-// words, and then the bar is 加粗 alone. The bar itself is the shared floating
-// toolbar; the page only says where the selection is and which keys it has. While
-// the link's popup is open the bar's surface stays declared and empty.
+// the two text marks follow it — 加粗 then 删除线, the order they sit in on the band.
+// The selection is words of one block; 链接 is there only when the selection is not a
+// link already, because editing a link is a right-click on its words, and then the bar
+// is the text marks alone. The bar itself is the shared floating toolbar; the page
+// only says where the selection is and which keys it has. While the link's popup is
+// open the bar's surface stays declared and empty.
 func (m *Model) markBar(c ui.C) {
 	bold := m.canMark()
 	link := m.canMakeLink()
@@ -332,13 +333,15 @@ func (m *Model) markBar(c ui.C) {
 	if !ok {
 		return
 	}
-	keys := make([]floatingbar.Item, 0, 2)
+	keys := make([]floatingbar.Item, 0, 3)
 	if link {
 		keys = append(keys, floatingbar.Item{Label: "链接", Icon: icons.Link, Size: linkMarkSize, Action: m.linkCommand})
 	}
 	if bold {
 		keys = append(keys, floatingbar.Item{Label: "加粗", Icon: icons.Bold,
 			Action: func() { m.toggleMark(domain.MarkBold) }})
+		keys = append(keys, floatingbar.Item{Label: "删除线", Icon: icons.Strikethrough,
+			Action: func() { m.toggleMark(domain.MarkStrike) }})
 	}
 	floatingbar.Show(c, floatingbar.Spec{Anchor: anchor, Viewport: m.bodyPane, Visible: show && !m.linkEditor.open}, keys)
 }

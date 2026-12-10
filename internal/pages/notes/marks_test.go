@@ -275,12 +275,11 @@ func bandKey(driver *app.Driver, label string, row gfx.Rect) (gfx.Rect, bool) {
 	return gfx.Rect{}, false
 }
 
-// TestNotesBoldKeySitsAfterTheHeadingKey: the band's type group ends with 加粗 —
+// TestNotesTextMarkKeysSitTogether: the band's type group ends with 加粗 then 删除线 —
 // right of the heading dropdown and left of the hairline before the insert keys. A
-// narrow band drops the kind keys and keeps 加粗 beside 链接, because it acts on the
-// selection the way 链接 does.
-func TestNotesBoldKeySitsAfterTheHeadingKey(t *testing.T) {
-	driver, model, _ := boldNote(t)
+// narrow band drops the kind keys and keeps both beside 链接, in the same order.
+func TestNotesTextMarkKeysSitTogether(t *testing.T) {
+	driver, _, _ := boldNote(t)
 	if err := driver.Paint(); err != nil {
 		t.Fatal(err)
 	}
@@ -288,13 +287,18 @@ func TestNotesBoldKeySitsAfterTheHeadingKey(t *testing.T) {
 	code := noteControlBounds(t, driver, "插入代码块")
 	bold, ok := bandKey(driver, "加粗", heading)
 	if !ok {
-		t.Fatal("the band's type group should end with 加粗")
+		t.Fatal("the band's type group should carry 加粗")
 	}
-	if bold.X <= heading.X || bold.X+bold.Width >= code.X {
-		t.Fatalf("加粗 at %v should sit between the heading key %v and the insert keys %v", bold, heading, code)
+	strike, ok := bandKey(driver, "删除线", heading)
+	if !ok {
+		t.Fatal("the band's type group should carry 删除线")
+	}
+	if bold.X <= heading.X || strike.X <= bold.X || strike.X+strike.Width >= code.X {
+		t.Fatalf("加粗 %v and 删除线 %v should sit between the heading key %v and the insert keys %v",
+			bold, strike, heading, code)
 	}
 
-	// Narrow: the kind keys go, and 加粗 keeps its place next to 链接.
+	// Narrow: the kind keys go, and the two text marks keep their order beside 链接.
 	if err := driver.Resize(689, 720); err != nil {
 		t.Fatal(err)
 	}
@@ -303,17 +307,142 @@ func TestNotesBoldKeySitsAfterTheHeadingKey(t *testing.T) {
 	}
 	link := noteControlBounds(t, driver, "链接")
 	insert := noteControlBounds(t, driver, "插入代码块")
-	narrow, ok := bandKey(driver, "加粗", link)
+	narrowBold, ok := bandKey(driver, "加粗", link)
 	if !ok {
 		t.Fatal("the narrow band should keep 加粗 beside 链接")
 	}
-	if narrow.X <= link.X || narrow.X+narrow.Width >= insert.X {
-		t.Fatalf("the narrow band's 加粗 at %v should sit between 链接 %v and the insert keys %v", narrow, link, insert)
+	narrowStrike, ok := bandKey(driver, "删除线", link)
+	if !ok {
+		t.Fatal("the narrow band should keep 删除线 beside 加粗")
+	}
+	if narrowBold.X <= link.X || narrowStrike.X <= narrowBold.X || narrowStrike.X+narrowStrike.Width >= insert.X {
+		t.Fatalf("the narrow band's 加粗 %v and 删除线 %v should sit between 链接 %v and the insert keys %v",
+			narrowBold, narrowStrike, link, insert)
 	}
 	if _, still := bandKey(driver, "正文", link); still {
 		t.Fatal("the narrow band should have dropped the kind keys")
 	}
-	_ = model
+}
+
+// TestNotesTextMarkBarOrder: the bar over a selection lists 链接, 加粗 and 删除线 in
+// that order — the order the band keeps them in.
+func TestNotesTextMarkBarOrder(t *testing.T) {
+	driver, model, _ := boldNote(t)
+	selectAndPaint(t, driver, model, 3, 12)
+	band := noteControlBounds(t, driver, "标题")
+	keys := map[string]gfx.Rect{}
+	for _, hit := range driver.Snapshot().Hits {
+		if hit.IsLabel || math.Abs(float64(hit.Bounds.Y-band.Y)) < 0.5 {
+			continue
+		}
+		switch hit.Label {
+		case "链接", "加粗", "删除线":
+			keys[hit.Label] = hit.Bounds
+		}
+	}
+	if len(keys) != 3 {
+		t.Fatalf("the bar's keys = %v, want 链接, 加粗 and 删除线", keys)
+	}
+	if keys["链接"].X >= keys["加粗"].X || keys["加粗"].X >= keys["删除线"].X {
+		t.Fatalf("the bar's keys should read 链接, 加粗, 删除线: %v", keys)
+	}
+}
+
+// TestNotesStrikesASelection: 删除线 draws a line through the selected words — the run
+// is saved on the block, the words keep their weight, and the same press takes the
+// line away again.
+func TestNotesStrikesASelection(t *testing.T) {
+	driver, model, fake := boldNote(t)
+	// "这一段" is bytes 3..12 of 看这一段文字里的加粗.
+	selectAndPaint(t, driver, model, 3, 12)
+
+	click(t, driver, "删除线")
+	block := model.draft.document.blocks[0]
+	if got := strikeMarks(block); !sameMarks(got, []domain.NoteMark{strikeMark(3, 12)}) {
+		t.Fatalf("strike runs = %+v, want one run over the selection", got)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	run := noteTextBounds(t, driver, "这一段")
+	if _, ok := strikeLine(driver, run); !ok {
+		t.Fatal("the struck words should paint a line through them")
+	}
+	if weight, _ := paintedWeight(driver, "这一段"); weight != gfx.WeightRegular {
+		t.Fatalf("a strike should not change the weight: %v", weight)
+	}
+
+	// The same press again: the line goes, and the paragraph paints whole again.
+	click(t, driver, "删除线")
+	if got := strikeMarks(model.draft.document.blocks[0]); len(got) != 0 {
+		t.Fatalf("strike runs after the second press = %+v, want none", got)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := strikeLine(driver, noteTextBounds(t, driver, "看这一段文字里的加粗")); ok {
+		t.Fatal("the line should be gone once the run is plain")
+	}
+
+	// The run goes to the workspace with the note.
+	click(t, driver, "删除线")
+	advance(t, driver)
+	note := noteByTitle(t, fake, "加粗")
+	found := false
+	var saved domain.NoteMark
+	for _, one := range note.Blocks {
+		if marks := strikeMarks(one); len(marks) > 0 {
+			saved, found = marks[0], true
+		}
+	}
+	if !found || saved != strikeMark(3, 12) {
+		t.Fatalf("saved blocks carry %+v, want the strike 3..12", note.Blocks)
+	}
+}
+
+// TestNotesStrikeStacksWithBold: the two text marks are independent switch kinds — the
+// same words carry both, each keeping its own look.
+func TestNotesStrikeStacksWithBold(t *testing.T) {
+	driver, model, _ := boldNote(t)
+	selectAndPaint(t, driver, model, 3, 12)
+	click(t, driver, "加粗")
+	click(t, driver, "删除线")
+	block := model.draft.document.blocks[0]
+	if got := boldMarks(block); !sameMarks(got, []domain.NoteMark{boldMark(3, 12)}) {
+		t.Fatalf("bold runs = %+v", got)
+	}
+	if got := strikeMarks(block); !sameMarks(got, []domain.NoteMark{strikeMark(3, 12)}) {
+		t.Fatalf("strike runs = %+v", got)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	run := noteTextBounds(t, driver, "这一段")
+	if weight, _ := paintedWeight(driver, "这一段"); weight != gfx.WeightBold {
+		t.Fatalf("the struck run should still be bold: %v", weight)
+	}
+	if _, ok := strikeLine(driver, run); !ok {
+		t.Fatal("the bold run should still paint its line")
+	}
+}
+
+// strikeLine finds the hairline a struck run paints: one logical pixel tall, inside the
+// run's own box and above its lower edge — a line through the letters, not under them.
+func strikeLine(driver *app.Driver, run gfx.Rect) (gfx.Rect, bool) {
+	for _, primitive := range driver.Snapshot().Primitives {
+		bounds := primitive.Bounds
+		if primitive.Kind != app.RectanglePrimitive || bounds.Height > 1.5 {
+			continue
+		}
+		if bounds.X > run.X+1 || bounds.X+bounds.Width < run.X+run.Width-1 {
+			continue
+		}
+		if bounds.Y < run.Y || bounds.Y > run.Y+run.Height*0.75 {
+			continue
+		}
+		return bounds, true
+	}
+	return gfx.Rect{}, false
 }
 
 // TestNotesMarksLeaveABlockThatCannotHoldThem: a block turned into code, a picture

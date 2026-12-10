@@ -1472,12 +1472,21 @@ func (m *Model) paintTextRow(canvas *gfx.Canvas, theme *ui.Theme, block domain.N
 		piece := rowText[run.start:run.end]
 		rect := gfx.Rect{X: x + run.x, Y: y, Width: run.width, Height: row.height}
 		canvas.Label(piece, rect, run.style)
+		// The decorations ride the words' own ink, so a mark that is not a link gets
+		// one too: an underline just under the baseline, a strike through the middle
+		// of the letters.
+		if run.underline || run.strike {
+			baseline := canvas.LabelBaseline(rect, run.style)
+			if run.underline {
+				canvas.Fill(gfx.Rect{X: rect.X, Y: baseline + 1, Width: rect.Width, Height: 1}, theme.Primary)
+			}
+			if run.strike {
+				canvas.Fill(gfx.Rect{X: rect.X, Y: baseline - strikeRise(run.style.Size), Width: rect.Width, Height: 1},
+					run.style.Color)
+			}
+		}
 		if run.mark < 0 {
 			continue
-		}
-		if run.underline {
-			baseline := canvas.LabelBaseline(rect, run.style)
-			canvas.Fill(gfx.Rect{X: rect.X, Y: baseline + 1, Width: rect.Width, Height: 1}, theme.Primary)
 		}
 		target := ""
 		if run.mark < len(block.Marks) {

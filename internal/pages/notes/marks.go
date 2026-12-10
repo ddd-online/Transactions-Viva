@@ -1,6 +1,7 @@
 package notes
 
 import (
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,8 +24,8 @@ import (
 // pointer it answers to, and the keys that toggle it.
 
 // markFormat is what one kind of mark paints: the weight it lays on the words, the
-// accent colour, the underline, and whether its words are a press target of their
-// own.
+// accent colour, the underline or the strike, and whether its words are a press
+// target of their own.
 type markFormat struct {
 	// weight replaces the words' weight while the mark covers them.
 	weight float32
@@ -32,6 +33,8 @@ type markFormat struct {
 	accent bool
 	// underline draws the hairline under them.
 	underline bool
+	// strike draws a line through them, above the baseline.
+	strike bool
 	// open makes the words a press target of their own, as a link's are.
 	open bool
 }
@@ -39,18 +42,20 @@ type markFormat struct {
 // markFormats is every kind the page paints. A kind the domain knows and the page
 // does not is painted plain rather than hidden: the words are still the words.
 var markFormats = map[string]markFormat{
-	domain.MarkBold: {weight: gfx.WeightBold},
-	domain.MarkLink: {accent: true, underline: true, open: true},
+	domain.MarkBold:   {weight: gfx.WeightBold},
+	domain.MarkStrike: {strike: true},
+	domain.MarkLink:   {accent: true, underline: true, open: true},
 }
 
 // rowRun is one stretch of a painted row: where it starts in the row's bytes, the
 // style it paints in, the open mark covering it (its index in the block's marks, -1
-// when none), and its box from the row's own left edge.
+// when none), its decorations, and its box from the row's own left edge.
 type rowRun struct {
 	start, end int
 	style      gfx.TextStyle
 	mark       int // index in block.Marks of the link covering the stretch, -1 otherwise
 	underline  bool
+	strike     bool
 	x, width   float32
 }
 
@@ -84,7 +89,7 @@ func rowRuns(canvas *gfx.Canvas, theme *ui.Theme, block domain.NoteBlock, row bo
 		if to <= from {
 			continue
 		}
-		style, mark, underline := base, -1, false
+		style, mark, underline, strike := base, -1, false, false
 		for markIndex, one := range block.Marks {
 			if one.Start > row.start+from || row.start+to > one.End {
 				continue
@@ -99,12 +104,16 @@ func rowRuns(canvas *gfx.Canvas, theme *ui.Theme, block domain.NoteBlock, row bo
 			if format.underline {
 				underline = true
 			}
+			if format.strike {
+				strike = true
+			}
 			if format.open {
 				mark = markIndex
 			}
 		}
 		width := canvas.TextWidthStyle(rowText[from:to], style)
-		runs = append(runs, rowRun{start: from, end: to, style: style, mark: mark, underline: underline, x: x, width: width})
+		runs = append(runs, rowRun{start: from, end: to, style: style, mark: mark,
+			underline: underline, strike: strike, x: x, width: width})
 		x += width
 	}
 	return runs
@@ -304,4 +313,19 @@ func (m *Model) keyButton(c ui.C, label string, icon gfx.Icon, size float32, on,
 func (m *Model) boldKey(c ui.C) {
 	m.keyButton(c, "加粗", icons.Bold, bandMarkSize,
 		m.selectionMarked(domain.MarkBold), m.canMark(), func() { m.toggleMark(domain.MarkBold) })
+}
+
+// strikeKey is the 删除线 key: 加粗's neighbour on both surfaces, the same action on
+// the kind that draws a line through the words.
+func (m *Model) strikeKey(c ui.C) {
+	m.keyButton(c, "删除线", icons.Strikethrough, bandMarkSize,
+		m.selectionMarked(domain.MarkStrike), m.canMark(), func() { m.toggleMark(domain.MarkStrike) })
+}
+
+// strikeRise is how far above the baseline the strike line crosses the letters: about
+// a third of the font size, the middle of a line's body — a little higher than the
+// Latin x-height's centre, where CJK words carry their own centre. A whole pixel keeps
+// the hairline crisp at every size the body paints.
+func strikeRise(size float32) float32 {
+	return float32(math.Round(float64(size) * 0.35))
 }
