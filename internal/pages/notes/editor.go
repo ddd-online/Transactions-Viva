@@ -953,18 +953,20 @@ func (m *Model) pastePicture() {
 		return
 	}
 	m.insertPicture(domain.NoteBlock{
-		Kind: domain.NoteBlockImage, ImagePath: path, ImageWidth: width,
-		ImageHeight: height, ImageScale: domain.NoteImageDefaultScale,
+		Kind: domain.NoteBlockImage, ImagePath: path, ImageWidth: width, ImageHeight: height,
 	})
 }
 
-// insertPicture puts a picture block at the caret. The effect that decodes the
-// note's pictures reads the key the page builds from its blocks, so the new one is
-// decoded on the next paint — before its save has to land.
+// insertPicture puts a picture block at the caret, at the size it arrives in at: its
+// own pixels, or the whole column for a picture wider than the page. The block keeps
+// that as a fraction of the column, so the picture follows the window afterwards. The
+// effect that decodes the note's pictures reads the key the page builds from its
+// blocks, so the new one is decoded on the next paint — before its save has to land.
 func (m *Model) insertPicture(block domain.NoteBlock) {
 	if m.selected == "" {
 		return
 	}
+	block.ImageScale = domain.NoteImageNaturalFraction(block.ImageWidth, float64(m.bodyLayout.width))
 	m.metaEdit(func() {
 		m.insertColdBlock(block, true)
 	})

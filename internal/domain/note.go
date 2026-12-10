@@ -60,12 +60,12 @@ const (
 	NoteTitleMaxRunes = 200
 	// NoteDefaultTitle 是空标题在树与正文顶部的显示文字。
 	NoteDefaultTitle = "未命名笔记"
-	// NoteImageDefaultScale 是图片刚插入时的显示比例：原始像素大小。
+	// NoteImageDefaultScale 是图片显示比例的基准：正文栏宽。1 = 铺满正文栏。
 	NoteImageDefaultScale = 1
 	// NoteImageMinScale 防止一次拖拽把图片缩成看不见的一条。
 	NoteImageMinScale = 0.05
-	// NoteImageMaxScale 是拖拽能放大到的上限；再宽也会被正文宽度截住。
-	NoteImageMaxScale = 4
+	// NoteImageMaxScale 是显示比例的上限：正文栏宽，图片不会比栏更宽。
+	NoteImageMaxScale = 1
 )
 
 // NoteNode 是笔记树的一个节点。ParentID 为空表示根级，根级只允许文件夹。
@@ -82,7 +82,7 @@ type NoteNode struct {
 
 // NoteBlock 是一篇笔记里的一个块。标题块的 Level 是 1..5，文本块为 0；
 // 列表块的 Depth 是 0..2，其它块为 0；图片块用 ImagePath（相对工作空间的
-// data/assets）、原图宽高和缩放比例。
+// data/assets）、原图宽高和占正文栏宽的比例。
 type NoteBlock struct {
 	ID     string
 	NoteID string
@@ -97,7 +97,7 @@ type NoteBlock struct {
 	ImagePath   string
 	ImageWidth  int     // 原图像素宽
 	ImageHeight int     // 原图像素高
-	ImageScale  float64 // 显示比例，1 = 原始大小
+	ImageScale  float64 // 显示宽度占正文栏宽的比例，1 = 满栏
 	// Language 是代码块的语言；其它块的 Language 始终为空。
 	Language  string
 	SortOrder int
@@ -441,7 +441,7 @@ func noteCJK(r rune) bool {
 	return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul, unicode.Bopomofo)
 }
 
-// NoteImageScale 把拖拽比例收进可显示的范围；0 或负数当作默认比例。
+// NoteImageScale 把显示比例收进可显示的范围；0 或负数当作默认比例（满栏）。
 func NoteImageScale(scale float64) float64 {
 	if scale <= 0 {
 		return NoteImageDefaultScale
@@ -455,51 +455,33 @@ func NoteImageScale(scale float64) float64 {
 	return scale
 }
 
-// NoteImageSize 是图片在正文里的显示尺寸：原图乘缩放比例，宽度超过正文宽度
-// （maxWidth）时按比例缩到正文宽。原图宽高未知（0）时返回 0，调用方先解码。
+// NoteImageSize 是图片在正文里的显示尺寸：宽是正文栏宽（maxWidth）乘比例，高按
+// 原图比例。比例是栏宽的一份，所以窗口变宽变窄时图片跟着一起缩放。原图宽高未知
+// （0）时返回 0，调用方先解码。
 func NoteImageSize(width, height int, scale, maxWidth float64) (float64, float64) {
 	if width <= 0 || height <= 0 || maxWidth <= 0 {
 		return 0, 0
 	}
-	scale = NoteImageScale(scale)
-	w := float64(width) * scale
-	h := float64(height) * scale
-	if w > maxWidth {
-		h *= maxWidth / w
-		w = maxWidth
-	}
-	return w, h
+	drawnWidth := maxWidth * NoteImageScale(scale)
+	return drawnWidth, drawnWidth * float64(height) / float64(width)
 }
 
-// NoteImageBaseWidth is 1 in the picture scale the editor talks about: the widest the
-// picture draws in a column of maxWidth, which is its own pixel width no wider than
-// the column.
-func NoteImageBaseWidth(width int, maxWidth float64) float64 {
+// NoteImageNaturalFraction 是图片插入时落在的比例：自己的像素宽占正文栏的多少。
+// 比栏窄的图片按它自己的大小进来，比栏宽的图片铺满一栏。
+func NoteImageNaturalFraction(width int, maxWidth float64) float64 {
 	if width <= 0 || maxWidth <= 0 {
-		return 0
-	}
-	return min(float64(width), maxWidth)
-}
-
-// NoteImageScaleForFraction is the stored scale that draws a picture at fraction of
-// that base width: 1 is the picture at its own width (the column for a picture wider
-// than the page), 0.5 half of it.
-func NoteImageScaleForFraction(width int, fraction, maxWidth float64) float64 {
-	base := NoteImageBaseWidth(width, maxWidth)
-	if base <= 0 || fraction <= 0 {
 		return NoteImageDefaultScale
 	}
-	return NoteImageScale(fraction * base / float64(width))
+	return NoteImageScale(float64(width) / maxWidth)
 }
 
-// NoteImageFraction is where a stored scale draws: the inverse of
-// NoteImageScaleForFraction, so a picture at its base width reads 1.
-func NoteImageFraction(width int, scale, maxWidth float64) float64 {
-	base := NoteImageBaseWidth(width, maxWidth)
-	if base <= 0 {
-		return 0
+// NoteImageScaleForHeight 是「画成这个高度」对应的比例：拖手拖的是高度，存的是
+// 占栏宽的比例，这条式子是 NoteImageSize 的反向。
+func NoteImageScaleForHeight(width, height int, drawnHeight, maxWidth float64) float64 {
+	if width <= 0 || height <= 0 || maxWidth <= 0 {
+		return NoteImageDefaultScale
 	}
-	return min(1, NoteImageScale(scale)*float64(width)/base)
+	return NoteImageScale(drawnHeight * float64(width) / float64(height) / maxWidth)
 }
 
 // NoteLinkOpenable reports whether a link's address is one the program hands to

@@ -96,7 +96,8 @@ func TestNotesOrderedNumbers(t *testing.T) {
 	model.draft.document.load([]domain.NoteBlock{
 		{Kind: domain.NoteBlockOrdered, Text: "甲"},
 		{Kind: domain.NoteBlockCode, Text: "x = 1"},
-		{Kind: domain.NoteBlockImage, ImagePath: "notes/x/a.png", ImageWidth: 40, ImageHeight: 40},
+		{Kind: domain.NoteBlockImage, ImagePath: "notes/x/a.png", ImageWidth: 40, ImageHeight: 40,
+			ImageScale: domain.NoteImageMinScale},
 		{Kind: domain.NoteBlockOrdered, Text: "乙"},
 	})
 	model.bodyLayout = bodyLayout{}

@@ -33,9 +33,9 @@ type imageMenuState struct {
 	at    gfx.Point
 }
 
-// imageScaleChoices are the sizes a picture's menu offers, as fractions of its base
-// width — its own pixel width, the column for a picture wider than the page. One is
-// the size it arrives at; 缩放大小 is the pointer-free version of the grip under it.
+// imageScaleChoices are the sizes a picture's menu offers, as fractions of the text
+// column: 1 is the whole column, 0.5 half of it. The picture keeps its fraction when
+// the window widens, so it grows and shrinks with the column it sits in.
 var imageScaleChoices = []float64{0.25, 0.3, 0.5, 0.75, 1}
 
 // imageContextMenu declares the picture's menu as a Viva context menu at the point
@@ -69,8 +69,8 @@ func (m *Model) imageContextMenu(c ui.C, body ui.Box) {
 	})
 }
 
-// imageFraction is the fraction of its base width the picture draws at now, for the
-// menu's chosen mark. A block the page cannot size reads as the default.
+// imageFraction is the fraction of the text column the picture draws at now: the scale
+// the block stores. A block the page cannot size reads as the default.
 func (m *Model) imageFraction(block int) float64 {
 	if block < 0 || block >= len(m.draft.blocks()) {
 		return 1
@@ -79,10 +79,10 @@ func (m *Model) imageFraction(block int) float64 {
 	if one.Kind != domain.NoteBlockImage {
 		return 1
 	}
-	return domain.NoteImageFraction(one.ImageWidth, one.ImageScale, float64(m.bodyLayout.width))
+	return domain.NoteImageScale(one.ImageScale)
 }
 
-// scaleImage sets one picture's width to a fraction of its base width. It is one
+// scaleImage sets one picture's width to a fraction of the text column. It is one
 // undo step, like dragging the grip that far.
 func (m *Model) scaleImage(block int, fraction float64) {
 	if block < 0 || block >= len(m.draft.blocks()) {
@@ -92,7 +92,7 @@ func (m *Model) scaleImage(block int, fraction float64) {
 	if one.Kind != domain.NoteBlockImage {
 		return
 	}
-	scale := domain.NoteImageScaleForFraction(one.ImageWidth, fraction, float64(m.bodyLayout.width))
+	scale := domain.NoteImageScale(fraction)
 	if scale == one.ImageScale {
 		return
 	}
@@ -284,8 +284,7 @@ func (m *Model) pickAndInsert() {
 		return
 	}
 	m.insertPicture(domain.NoteBlock{
-		Kind: domain.NoteBlockImage, ImagePath: path, ImageWidth: width,
-		ImageHeight: height, ImageScale: domain.NoteImageDefaultScale,
+		Kind: domain.NoteBlockImage, ImagePath: path, ImageWidth: width, ImageHeight: height,
 	})
 }
 

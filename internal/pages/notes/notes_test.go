@@ -841,15 +841,81 @@ func TestNotesImageScaleMenu(t *testing.T) {
 		t.Fatalf("the chosen size reads %v, want 0.5", fraction)
 	}
 
-	// One undo puts the picture back at its natural size; the undo drops the
-	// measured layout, so a paint lays it out again first.
+	// One undo puts the picture back at the size it was inserted at — its own pixels,
+	// or the whole column for a picture wider than the page.
+	natural := domain.NoteImageNaturalFraction(1400, float64(model.bodyLayout.width))
 	model.undo()
 	if err := driver.Paint(); err != nil {
 		t.Fatal(err)
 	}
-	if fraction := model.imageFraction(0); fraction != 1 {
-		t.Fatalf("after undo the picture reads %v, want 1", fraction)
+	if fraction := model.imageFraction(0); fraction != natural {
+		t.Fatalf("after undo the picture reads %v, want %v", fraction, natural)
 	}
+}
+
+// TestNotesImageFollowsTheWindow: a picture's width is a fraction of the text column, so
+// a wider window draws it wider and the saved fraction does not move.
+func TestNotesImageFollowsTheWindow(t *testing.T) {
+	driver, model, fake := newNotesPage(t)
+	createNote(t, driver)
+	if err := driver.Type("窗口"); err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(t.TempDir(), "wide.png")
+	file, err := os.Create(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	canvas := image.NewRGBA(image.Rect(0, 0, 1400, 700))
+	for y := 0; y < 700; y++ {
+		for x := 0; x < 1400; x++ {
+			canvas.Set(x, y, color.RGBA{R: 30, G: 120, B: 200, A: 255})
+		}
+	}
+	if err := png.Encode(file, canvas); err != nil {
+		t.Fatal(err)
+	}
+	file.Close()
+	fake.images.pick = source
+	insertPicture(t, driver)
+	advance(t, driver)
+
+	body := noteControlBounds(t, driver, "笔记正文")
+	if err := driver.ClickButton(body.X+body.Width/2, body.Y+60, gfx.PointerButtonSecondary); err != nil {
+		t.Fatal(err)
+	}
+	click(t, driver, "缩放大小")
+	click(t, driver, "50%")
+
+	narrow := float64(model.bodyLayout.width)
+	block := model.draft.blocks()[0]
+	saved := block.ImageScale
+	if width, _ := domain.NoteImageSize(block.ImageWidth, block.ImageHeight, saved, narrow); !nearPixel(width, narrow/2) {
+		t.Fatalf("the picture is %v wide in a %v column, want half of it", width, narrow)
+	}
+
+	if err := driver.Resize(1600, 800); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	wide := float64(model.bodyLayout.width)
+	if wide <= narrow {
+		t.Fatalf("the column did not grow with the window: %v -> %v", narrow, wide)
+	}
+	block = model.draft.blocks()[0]
+	if block.ImageScale != saved {
+		t.Fatalf("the window changed the saved fraction: %v -> %v", saved, block.ImageScale)
+	}
+	if width, _ := domain.NoteImageSize(block.ImageWidth, block.ImageHeight, block.ImageScale, wide); !nearPixel(width, wide/2) {
+		t.Fatalf("after the resize the picture is %v wide in a %v column, want half of it", width, wide)
+	}
+}
+
+// nearPixel compares two layout measurements to within a pixel.
+func nearPixel(got, want float64) bool {
+	return got > want-1 && got < want+1
 }
 
 // TestNotesImageContextMenu: a secondary press on a picture opens its menu; 复制图片到

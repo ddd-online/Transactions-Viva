@@ -109,79 +109,79 @@ func TestNoteWordCount(t *testing.T) {
 	}
 }
 
+// near compares two pixel measurements, which are products of a float scale.
+func near(got, want float64) bool {
+	return got > want-0.001 && got < want+0.001
+}
+
 func TestNoteImageSize(t *testing.T) {
-	// A small image keeps its pixel size at scale 1.
-	if width, height := NoteImageSize(400, 300, 1, 720); width != 400 || height != 300 {
-		t.Fatalf("natural size = %vx%v", width, height)
-	}
-	// Scaling up stops at the content width.
-	if width, height := NoteImageSize(400, 300, 2, 720); width != 720 || height != 540 {
-		t.Fatalf("capped size = %vx%v", width, height)
-	}
-	// A wide image shrinks to the content width at scale 1.
+	// The scale is a share of the column, so the picture takes that share of it.
 	if width, height := NoteImageSize(2000, 1000, 1, 720); width != 720 || height != 360 {
-		t.Fatalf("shrunk size = %vx%v", width, height)
+		t.Fatalf("full column = %vx%v", width, height)
 	}
-	// A tall image narrower than the content keeps its width.
-	if width, height := NoteImageSize(400, 2000, 1, 720); width != 400 || height != 2000 {
-		t.Fatalf("tall size = %vx%v", width, height)
+	if width, height := NoteImageSize(400, 300, 0.5, 720); width != 360 || height != 270 {
+		t.Fatalf("half column = %vx%v", width, height)
+	}
+	// The same block in a wider column draws wider: pictures follow the window.
+	if width, height := NoteImageSize(400, 300, 0.5, 1440); width != 720 || height != 540 {
+		t.Fatalf("half column at twice the width = %vx%v", width, height)
+	}
+	// The shape comes from the original pixels, whatever the scale.
+	if width, height := NoteImageSize(400, 2000, 0.25, 720); width != 180 || height != 900 {
+		t.Fatalf("tall picture = %vx%v", width, height)
 	}
 	if width, height := NoteImageSize(0, 300, 1, 720); width != 0 || height != 0 {
 		t.Fatalf("unknown size = %vx%v", width, height)
 	}
 }
 
-// TestNoteImageFractions: the menu's sizes are fractions of the width the picture
-// draws at by itself — its own pixels, the text column for a picture wider than the
-// page — and a stored scale reads back as the fraction it draws at.
-func TestNoteImageFractions(t *testing.T) {
+// TestNoteImageNaturalFraction: a picture arrives at its own pixels when it is narrower
+// than the column and at the whole column when it is wider.
+func TestNoteImageNaturalFraction(t *testing.T) {
 	const column = 720
-	// A picture narrower than the column is measured against its own width.
-	if base := NoteImageBaseWidth(400, column); base != 400 {
-		t.Fatalf("base of a narrow picture = %v, want 400", base)
+	if width, _ := NoteImageSize(400, 300, NoteImageNaturalFraction(400, column), column); !near(width, 400) {
+		t.Fatalf("a narrow picture arrives %v wide, want its own 400", width)
 	}
-	if scale := NoteImageScaleForFraction(400, 0.5, column); scale != 0.5 {
-		t.Fatalf("half of a narrow picture = scale %v, want 0.5", scale)
+	if fraction := NoteImageNaturalFraction(2000, column); fraction != 1 {
+		t.Fatalf("a wide picture arrives at %v, want the whole column", fraction)
 	}
-	if fraction := NoteImageFraction(400, 0.5, column); fraction != 0.5 {
-		t.Fatalf("a narrow picture at 0.5 reads %v", fraction)
+	if width, _ := NoteImageSize(2000, 1000, NoteImageNaturalFraction(2000, column), column); width != column {
+		t.Fatalf("a wide picture arrives %v wide, want the column %v", width, column)
 	}
-	// A picture wider than the column is measured against the column: 0.75 of it is
-	// three quarters of the page, not three quarters of the original pixels.
-	if base := NoteImageBaseWidth(2000, column); base != column {
-		t.Fatalf("base of a wide picture = %v, want the column %v", base, column)
+	if fraction := NoteImageNaturalFraction(0, column); fraction != NoteImageDefaultScale {
+		t.Fatalf("an unknown picture arrives at %v, want the default", fraction)
 	}
-	wide := NoteImageScaleForFraction(2000, 0.75, column)
-	if width, _ := NoteImageSize(2000, 1000, wide, column); width != 540 {
-		t.Fatalf("three quarters of the column = %v, want 540", width)
+}
+
+// TestNoteImageScaleForHeight: the grip drags a height, and the block stores the share
+// of the column that draws it.
+func TestNoteImageScaleForHeight(t *testing.T) {
+	const column = 720
+	fraction := NoteImageScaleForHeight(400, 300, 270, column)
+	if _, height := NoteImageSize(400, 300, fraction, column); !near(height, 270) {
+		t.Fatalf("a drag to 270px high stores %v, which draws %v high", fraction, height)
 	}
-	if fraction := NoteImageFraction(2000, wide, column); fraction < 0.7499 || fraction > 0.7501 {
-		t.Fatalf("the stored scale reads %v, want 0.75", fraction)
+	// The stored fraction follows the column, so the picture keeps the same share of a
+	// wider page instead of staying the height it was dragged to.
+	if _, height := NoteImageSize(400, 300, fraction, 1440); !near(height, 540) {
+		t.Fatalf("the same fraction at twice the width draws %v high, want 540", height)
 	}
-	// A wide picture at its default scale fills the column, so it reads as one.
-	if fraction := NoteImageFraction(2000, NoteImageDefaultScale, column); fraction != 1 {
-		t.Fatalf("a wide picture at its natural size reads %v, want 1", fraction)
-	}
-	// Nothing to measure against falls back to the default scale.
-	if scale := NoteImageScaleForFraction(0, 0.5, column); scale != NoteImageDefaultScale {
-		t.Fatalf("unknown size = %v, want the default", scale)
-	}
-	if fraction := NoteImageFraction(0, 1, column); fraction != 0 {
-		t.Fatalf("an unknown picture reads %v, want 0", fraction)
+	if fraction := NoteImageScaleForHeight(0, 300, 270, column); fraction != NoteImageDefaultScale {
+		t.Fatalf("an unknown picture = %v, want the default", fraction)
 	}
 }
 
 func TestNoteImageScale(t *testing.T) {
 	if NoteImageScale(0) != NoteImageDefaultScale {
-		t.Fatal("zero scale should mean natural size")
+		t.Fatal("zero scale should mean the whole column")
 	}
 	if NoteImageScale(NoteImageMinScale/2) != NoteImageMinScale {
 		t.Fatal("tiny scale should be raised to the minimum")
 	}
-	if NoteImageScale(99) != NoteImageMaxScale {
-		t.Fatal("huge scale should be lowered to the maximum")
+	if NoteImageScale(1.5) != NoteImageMaxScale || NoteImageScale(99) != NoteImageMaxScale {
+		t.Fatal("a scale past the column should be lowered to it")
 	}
-	if NoteImageScale(1.5) != 1.5 {
+	if NoteImageScale(0.5) != 0.5 {
 		t.Fatal("a normal scale should be kept")
 	}
 }

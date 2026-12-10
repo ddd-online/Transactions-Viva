@@ -617,7 +617,8 @@ func (m *Model) blockMouse(event gfx.PointerEvent) gfx.EventResult {
 				if next < 40 {
 					next = 40
 				}
-				block.ImageScale = domain.NoteImageScale(float64(next) / float64(block.ImageHeight))
+				block.ImageScale = domain.NoteImageScaleForHeight(block.ImageWidth, block.ImageHeight,
+					float64(next), float64(width))
 				m.draft.document.replace(m.resize.block, block)
 				m.bodyLayout = bodyLayout{}
 			}

@@ -132,6 +132,11 @@ func TestNotesSaveBlocksDiff(t *testing.T) {
 	if saved.Blocks[1].SortOrder != 1 || saved.Blocks[2].SortOrder != 2 || saved.Blocks[3].SortOrder != 3 {
 		t.Fatalf("sort orders = %+v", saved.Blocks)
 	}
+	// The picture's share of the text column is a real column of its own: it comes back
+	// from the database as it went in.
+	if saved.Blocks[2].ImageScale != 0.5 {
+		t.Fatalf("image scale = %v, want 0.5 back from the database", saved.Blocks[2].ImageScale)
+	}
 	if saved.Blocks[3].Language != domain.NoteLanguageGo || saved.Blocks[3].Text != "package main\n" {
 		t.Fatalf("code block = %+v", saved.Blocks[3])
 	}
