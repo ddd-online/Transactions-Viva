@@ -758,12 +758,12 @@ var LetterH = gfx.Icon{
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
-		gfx.MoveTo(1.333, 12.0),
-		gfx.LineTo(22.666, 12.0),
-		gfx.MoveTo(1.333, 20.0),
-		gfx.LineTo(1.333, 4.0),
-		gfx.MoveTo(22.667, 20.0),
-		gfx.LineTo(22.667, 4.0),
+		gfx.MoveTo(4.0, 12.0),
+		gfx.LineTo(20.0, 12.0),
+		gfx.MoveTo(4.0, 20.0),
+		gfx.LineTo(4.0, 4.0),
+		gfx.MoveTo(20.0, 20.0),
+		gfx.LineTo(20.0, 4.0),
 	},
 }
 
