@@ -346,6 +346,40 @@ func TestNotesCodeLanguageRowCarriesItsIcon(t *testing.T) {
 	}
 }
 
+// TestNotesCodeLanguageChipPadsItsLabel: the language chip is a button, so its
+// label sits the same distance from either edge and the chevron takes the rest of
+// the right side — a label flush against one edge reads as text, not as a control.
+func TestNotesCodeLanguageChipPadsItsLabel(t *testing.T) {
+	driver, model, _ := newNotesPage(t)
+	createNote(t, driver)
+	model.draft.document.load([]domain.NoteBlock{{Kind: domain.NoteBlockCode, Text: "x"}})
+	model.bodyLayout = bodyLayout{}
+	model.draft.document.moveTo(0, false)
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	chip, text := gfx.Rect{}, gfx.Rect{}
+	for _, hit := range driver.Snapshot().Hits {
+		if hit.Label == "代码语言 纯文本" {
+			chip = hit.Bounds
+		}
+	}
+	for _, label := range driver.Snapshot().Labels {
+		if label.Value == "纯文本" {
+			text = label.Bounds
+		}
+	}
+	if chip.Width == 0 || text.Width == 0 {
+		t.Fatalf("the language chip = %v, its label = %v", chip, text)
+	}
+	left := text.X - chip.X
+	right := (chip.X + chip.Width) - (text.X + text.Width) - codeChevronGap - codeChevronSize
+	if !nearPixel(float64(left), float64(codeChipPadX)) || !nearPixel(float64(right), float64(codeChipPadX)) {
+		t.Fatalf("the chip %v around the label %v leaves %v on the left and %v on the right, want %v each",
+			chip, text, left, right, codeChipPadX)
+	}
+}
+
 // TestNotesCodeConvertsFromTextButNotBack: a text line can become a code block,
 // while the code block's menu offers no way back to prose.
 func TestNotesCodeConvertsFromTextButNotBack(t *testing.T) {

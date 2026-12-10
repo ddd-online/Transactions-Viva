@@ -60,6 +60,15 @@ const (
 	codeHeaderHeight float32 = 32
 	codePadX         float32 = 12
 	codePadY         float32 = 10
+	// codeChipPadX is the air inside a code head control — the language chip and
+	// the format and copy rows: the words sit the same distance from either edge.
+	codeChipPadX float32 = 6
+	// codeChipHeight is that control's box in the head.
+	codeChipHeight float32 = 22
+	// codeChevronSize is the language chip's dropdown mark, and codeChevronGap the
+	// space between the label and it.
+	codeChevronSize float32 = 12
+	codeChevronGap  float32 = 4
 )
 
 // bodyRow is one painted row of one block.

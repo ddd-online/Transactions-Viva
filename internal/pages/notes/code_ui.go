@@ -101,8 +101,8 @@ func (m *Model) paintCodeHead(canvas *gfx.Canvas, theme *ui.Theme, block int,
 	label := codeLanguageLabel(language)
 	labelWidth := canvas.TextWidth(label, typography.SizeCaption)
 	langRect := gfx.Rect{
-		X: surface.X + codePadX, Y: surface.Y + (codeHeaderHeight-22)/2,
-		Width: labelWidth + 22, Height: 22,
+		X: surface.X + codePadX, Y: surface.Y + (codeHeaderHeight-codeChipHeight)/2,
+		Width: labelWidth + 2*codeChipPadX + codeChevronGap + codeChevronSize, Height: codeChipHeight,
 	}
 	langID := m.bodyInput.Parts().At(codeLanguageActionID(block, codeActionLanguage))
 	canvas.HitWithOptions(langID, langRect, "代码语言 "+label, gfx.HitOptions{
@@ -112,10 +112,13 @@ func (m *Model) paintCodeHead(canvas *gfx.Canvas, theme *ui.Theme, block int,
 		canvas.Rounded(langRect, theme.Metrics.RadiusItem(), theme.Hover)
 	}
 	style := gfx.TextStyle{Size: typography.SizeCaption, Color: theme.MutedForeground}
-	canvas.Label(label, gfx.Rect{X: langRect.X, Y: langRect.Y, Width: labelWidth, Height: langRect.Height}, style)
+	canvas.Label(label, gfx.Rect{
+		X: langRect.X + codeChipPadX, Y: langRect.Y, Width: labelWidth, Height: langRect.Height,
+	}, style)
 	canvas.DrawIcon(icons.ChevronDown, gfx.Rect{
-		X: langRect.X + labelWidth + 4, Y: langRect.Y + (langRect.Height-12)/2,
-		Width: 12, Height: 12,
+		X:     langRect.X + codeChipPadX + labelWidth + codeChevronGap,
+		Y:     langRect.Y + (langRect.Height-codeChevronSize)/2,
+		Width: codeChevronSize, Height: codeChevronSize,
 	}, theme.MutedForeground)
 	m.codeActions = append(m.codeActions, codeAction{
 		block: block, kind: codeActionLanguage, part: codeLanguageActionID(block, codeActionLanguage), rect: langRect,
@@ -138,8 +141,8 @@ func (m *Model) paintCodeHead(canvas *gfx.Canvas, theme *ui.Theme, block int,
 // next one starts from.
 func (m *Model) codeHeadAction(canvas *gfx.Canvas, theme *ui.Theme, block int,
 	kind codeActionKind, label string, right, surfaceY float32) float32 {
-	width := canvas.TextWidth(label, typography.SizeCaption) + 12
-	rect := gfx.Rect{X: right - width, Y: surfaceY + (codeHeaderHeight-22)/2, Width: width, Height: 22}
+	width := canvas.TextWidth(label, typography.SizeCaption) + 2*codeChipPadX
+	rect := gfx.Rect{X: right - width, Y: surfaceY + (codeHeaderHeight-codeChipHeight)/2, Width: width, Height: codeChipHeight}
 	part := codeLanguageActionID(block, kind)
 	id := m.bodyInput.Parts().At(part)
 	canvas.HitWithOptions(id, rect, label+"代码", gfx.HitOptions{
