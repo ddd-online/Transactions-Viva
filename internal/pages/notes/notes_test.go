@@ -887,6 +887,14 @@ func TestNotesImageFollowsTheWindow(t *testing.T) {
 	click(t, driver, "缩放大小")
 	click(t, driver, "50%")
 
+	// The column only follows the window while it is below the reading measure's
+	// cap, so the test narrows the window first and then widens it inside the cap.
+	if err := driver.Resize(900, 800); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
 	narrow := float64(model.bodyLayout.width)
 	block := model.draft.blocks()[0]
 	saved := block.ImageScale
@@ -894,7 +902,7 @@ func TestNotesImageFollowsTheWindow(t *testing.T) {
 		t.Fatalf("the picture is %v wide in a %v column, want half of it", width, narrow)
 	}
 
-	if err := driver.Resize(1600, 800); err != nil {
+	if err := driver.Resize(1080, 800); err != nil {
 		t.Fatal(err)
 	}
 	if err := driver.Paint(); err != nil {
@@ -910,6 +918,32 @@ func TestNotesImageFollowsTheWindow(t *testing.T) {
 	}
 	if width, _ := domain.NoteImageSize(block.ImageWidth, block.ImageHeight, block.ImageScale, wide); !nearPixel(width, wide/2) {
 		t.Fatalf("after the resize the picture is %v wide in a %v column, want half of it", width, wide)
+	}
+}
+
+// TestNotesColumnStopsAtTheReadingMeasure: the text column takes 80% of the pane
+// until it reaches the reading measure, then stops, so a wide window cannot stretch
+// a line past the length that is comfortable to read.
+func TestNotesColumnStopsAtTheReadingMeasure(t *testing.T) {
+	driver, model, _ := newNotesPage(t)
+	createNote(t, driver)
+	if err := driver.Resize(2400, 900); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if wide := model.bodyLayout.width; wide != maxBodyWidth {
+		t.Fatalf("a very wide window wraps at %v, want the %v measure cap", wide, maxBodyWidth)
+	}
+	if err := driver.Resize(900, 800); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if narrow := model.bodyLayout.width; narrow >= maxBodyWidth {
+		t.Fatalf("a narrow window wraps at %v, want less than the %v cap", narrow, maxBodyWidth)
 	}
 }
 

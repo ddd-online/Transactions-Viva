@@ -26,9 +26,14 @@ import (
 
 const (
 	// bodyWidthShare is how much of the pane's width the body's text column
-	// takes: 80% of the pane at every width, centred in it, so the text keeps its
-	// margins instead of running edge to edge.
+	// takes: 80% of the pane, centred in it, so the text keeps its margins
+	// instead of running edge to edge.
 	bodyWidthShare float32 = 0.8
+	// maxBodyWidth caps that share on a wide window: the column stops at 48
+	// characters of the reading size, so a line never runs past the measure that
+	// is comfortable to read just because the window grew. Below the cap the
+	// share still rules.
+	maxBodyWidth = 48 * typography.SizeBody
 	// bodyTopInset is the gap between the band and the first block.
 	bodyTopInset float32 = 14
 	// bodyBottomSpace is the empty strip under the last block that a click
@@ -401,9 +406,9 @@ func (m *Model) blockTrailingGap(index int) float32 {
 
 // bodyColumn is the width the body's text wraps at, and the offset of the text
 // column inside a pane of the given width: the column keeps bodyWidthShare of the
-// pane, centred in it.
+// pane up to maxBodyWidth, centred in it.
 func bodyColumn(paneWidth float32) (width, offset float32) {
-	width = paneWidth * bodyWidthShare
+	width = min(paneWidth*bodyWidthShare, maxBodyWidth)
 	return width, (paneWidth - width) / 2
 }
 
