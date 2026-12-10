@@ -751,6 +751,30 @@ var Image = gfx.Icon{
 	},
 }
 
+// languages is a compiled vector icon.
+var Languages = gfx.Icon{
+	ViewBox: 24.0,
+	Stroke:  2.0,
+	Cap:     gfx.CapRound,
+	Join:    gfx.JoinRound,
+	Commands: []gfx.PathCommand{
+		gfx.MoveTo(5.0, 8.0),
+		gfx.LineTo(11.0, 14.0),
+		gfx.MoveTo(4.0, 14.0),
+		gfx.LineTo(10.0, 8.0),
+		gfx.LineTo(12.0, 5.0),
+		gfx.MoveTo(2.0, 5.0),
+		gfx.LineTo(14.0, 5.0),
+		gfx.MoveTo(7.0, 2.0),
+		gfx.LineTo(8.0, 2.0),
+		gfx.MoveTo(22.0, 22.0),
+		gfx.LineTo(17.0, 12.0),
+		gfx.LineTo(12.0, 22.0),
+		gfx.MoveTo(14.0, 18.0),
+		gfx.LineTo(20.0, 18.0),
+	},
+}
+
 // letter-h is a compiled vector icon.
 var LetterH = gfx.Icon{
 	ViewBox: 24.0,

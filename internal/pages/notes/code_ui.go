@@ -456,7 +456,7 @@ func (m *Model) codeBlockMenu(items *ui.MenuItems, block int) {
 				return
 			}
 		}
-	})
+	}).Icon(icons.Languages)
 	text := m.draft.blockText(block)
 	if domain.NoteLanguageFormattable(code.Language) && strings.TrimSpace(text) != "" {
 		if items.Item("格式化代码").Icon(icons.Code).Clicked() {

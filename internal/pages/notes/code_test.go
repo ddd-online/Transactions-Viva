@@ -309,6 +309,43 @@ func TestNotesCodeUnsupportedFormatIsHidden(t *testing.T) {
 	}
 }
 
+// TestNotesCodeLanguageRowCarriesItsIcon: the code block's menu names its language
+// with the languages icon, so that row lines its label up with the action rows that
+// carry icons of their own.
+func TestNotesCodeLanguageRowCarriesItsIcon(t *testing.T) {
+	driver, _, _ := newNotesPage(t)
+	createNote(t, driver)
+	if err := driver.Type("代码菜单"); err != nil {
+		t.Fatal(err)
+	}
+	click(t, driver, "笔记正文")
+	if err := driver.Type("package main"); err != nil {
+		t.Fatal(err)
+	}
+	advance(t, driver)
+	hoverBlock(t, driver, "package main")
+	click(t, driver, "块操作")
+	click(t, driver, "转为代码块")
+	advance(t, driver)
+	hoverBlock(t, driver, "package main")
+	click(t, driver, "块操作")
+
+	left := map[string]float32{}
+	for _, label := range driver.Snapshot().Labels {
+		switch label.Value {
+		case "代码语言", "复制代码":
+			left[label.Value] = label.Bounds.X
+		}
+	}
+	if len(left) != 2 {
+		t.Fatalf("the code menu's labels = %v, want the language row and the copy row", left)
+	}
+	if left["代码语言"] != left["复制代码"] {
+		t.Fatalf("代码语言 starts at %v and 复制代码 at %v: the language row has no icon to indent it",
+			left["代码语言"], left["复制代码"])
+	}
+}
+
 // TestNotesCodeConvertsFromTextButNotBack: a text line can become a code block,
 // while the code block's menu offers no way back to prose.
 func TestNotesCodeConvertsFromTextButNotBack(t *testing.T) {
