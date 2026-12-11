@@ -1031,7 +1031,7 @@ func (m *Model) notesSettings(c ui.C, spec Spec) {
 // has no width row — its width is the sheet's, not a number to choose.
 func (m *Model) notesPageRows(c ui.C, spec Spec) {
 	page := spec.Notes.Page
-	controls.Row(c, "页面大小", "A4 是一张纸的宽度（约 56 字一行）；按比例让页面占编辑器的 50% 到 100%。", func() {
+	controls.Row(c, "页面大小", "调整笔记页面的大小。", func() {
 		value := page.Mode
 		if ui.Choice(c, &value, notePageModes[:], notePageModeLabel).Changed() {
 			next := page
