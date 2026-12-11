@@ -389,18 +389,25 @@ func (p *ladderPanel) rung(c ui.C, rung domain.StockLimitRung) {
 	column := ui.Column(c).Grow(1).Basis(0).FillHeight().MinHeight(rungMinHeight).
 		Background(theme.Card).Border(1, theme.Border).Radius(8).Pad(8).Gap(4)
 	column.Children(func() {
-		ui.Row(c).Height(rungHeaderHeight).FillWidth().Items(ui.Baseline).Gap(4).
+		ui.Row(c).Height(rungHeaderHeight).FillWidth().Items(ui.Baseline).Gap(12).
 			Children(func() {
-				// The level is the ladder's height: the top rung is the page's one
-				// large figure, every other rung reads at the grid's figure size.
-				if isTop {
-					typography.Metric(c, strconv.Itoa(info.Level))
-				} else {
-					typography.Figure(c, strconv.Itoa(info.Level))
-				}
-				ui.Text(c, "板").FontSize(typography.SizeCaption).Muted()
+				// The level and its unit are one word: the unit keeps the number's
+				// own gap, so the card reads "1 板" rather than three items of equal
+				// weight. The count that follows is the other kind of fact — how many
+				// stocks the rung holds — so it gets a wider gap and its measure word,
+				// the way every rail on the page counts what it lists.
+				ui.Row(c).Gap(4).Items(ui.Baseline).Children(func() {
+					// The level is the ladder's height: the top rung is the page's one
+					// large figure, every other rung reads at the grid's figure size.
+					if isTop {
+						typography.Metric(c, strconv.Itoa(info.Level))
+					} else {
+						typography.Figure(c, strconv.Itoa(info.Level))
+					}
+					ui.Text(c, "板").FontSize(typography.SizeCaption).Muted()
+				})
 				if info.Count > 0 {
-					ui.Text(c, strconv.Itoa(info.Count)).
+					ui.Text(c, strconv.Itoa(info.Count)+" 只").
 						FontSize(typography.SizeCaption).Muted().Mono()
 				}
 			})

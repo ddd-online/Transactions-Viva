@@ -38,6 +38,12 @@ import (
 // write, short enough that 已保存 is honest by the time the user looks at it.
 const saveDelay = 600 * time.Millisecond
 
+// diaryMeasure is how wide the day's text may run: 75 characters at the body
+// step, the far end of the band prose is comfortable in. The notes' body stops
+// at 48 because a document is read in paragraphs; a diary is read line by line,
+// and its page is already narrowed by the rail and the writing surface's inset.
+const diaryMeasure = 75 * typography.SizeBody
+
 // savePhase is what the toolbar says about the draft.
 type savePhase uint8
 
@@ -485,8 +491,15 @@ func (m *Model) editor(c ui.C) {
 			if m.selected != domain.Today() {
 				placeholder = "写下这天的日记……"
 			}
+			// The day's text is written on the pane itself, not inside a field: no
+			// fill, no rim and no rounded corners, so the page reads as paper and its
+			// first line shares a left edge with the date above it. Paper carries its
+			// focus in the caret, the way the note editor's body does; the band keeps
+			// the rings for the controls in it.
 			ui.TextArea(c, &m.body, "日记正文", placeholder).
-				FillWidth().Grow(1)
+				FillWidth().MaxWidth(diaryMeasure).Grow(1).
+				Border(0, gfx.Color{}).Radius(0).Background(gfx.Color{}).
+				PadSides(8, 0, 0, 0)
 		})
 	})
 }

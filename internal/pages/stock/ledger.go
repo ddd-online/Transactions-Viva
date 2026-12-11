@@ -269,11 +269,13 @@ func ledgerValue(c ui.C, label, value string, mono bool, tone gfx.Color, note st
 			}
 			return
 		}
-		// A delta sits on the value's line: number on the left, percentage
-		// against the right edge, so the field keeps one line of height.
-		ui.Row(c).FillWidth().Gap(4).Items(ui.Center).Children(func() {
+		// A delta sits beside the number it qualifies: the percentage is an
+		// annotation on the value, so it keeps a small gap from it. Pushed to the
+		// cell's far edge it would land next to the following field's label and
+		// read as belonging to that field instead.
+		ui.Row(c).Gap(6).Items(ui.Center).Children(func() {
 			cell := ui.Text(c, value).FontSize(typography.SizeBody).
-				Grow(1).MinWidth(0).Ellipsis().Color(tone)
+				Shrink(1).MinWidth(0).Ellipsis().Color(tone)
 			if mono {
 				cell.Mono()
 			}
