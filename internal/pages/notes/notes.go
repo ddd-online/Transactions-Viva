@@ -1085,21 +1085,12 @@ func (m *Model) railButton(c ui.C) {
 // titleField is the note's title, one field the band always shows. It keeps the
 // band's own step, as every page's band does: the document's hierarchy starts in
 // the body, where its first heading is larger than the band naming it.
-//
-// The field carries no chrome of its own — no fill, no rim, no rounded corners,
-// and no text inset — so the note's name starts on the same left edge as the
-// first line of its body and reads as the document's title rather than as a form
-// control. What is left of the field's look is its focus line, which turns into
-// the ring colour while the name is being typed.
 func (m *Model) titleField(c ui.C) {
 	c.Key("note-title")
 	m.titleID = ui.ID(c)
 	field := ui.TextField(c, &m.title, "笔记标题", "未命名笔记", ui.WithID(m.titleID)).
 		FontSize(typography.SizeSection).Weight(gfx.WeightBold).
-		WidthPercent(bodyWidthShare*100).MaxWidth(maxBodyWidth).Grow(0).Shrink(1).MinWidth(0).
-		Border(0, gfx.Color{}).Radius(0).Background(gfx.Color{}).
-		PadX(0).PadY(0).
-		Focused(ui.Look{}.Ring(2, c.Theme().Ring))
+		WidthPercent(bodyWidthShare * 100).MaxWidth(maxBodyWidth).Grow(0).Shrink(1).MinWidth(0)
 	if m.focusTitle {
 		c.Canvas().RequestFocus(m.titleID)
 		m.focusTitle = false
