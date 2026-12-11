@@ -91,11 +91,10 @@ func TestNotesHeadingMarkNamesTheLevel(t *testing.T) {
 		t.Fatalf("a paragraph should carry no mark, got %v", mark)
 	}
 
-	// At the narrowest window the gutter cannot hold the mark beside the grip, so the
-	// mark steps aside instead of sitting on the handle: the band's lit key still
-	// names the level.
+	// A narrow window narrows the page, not the gutter: the mark stays beside the
+	// grip because the page gives up its width first (pageMargin).
 	// The page-level driver is the shell's content column, 204px narrower than
-	// the window it drove before: 756 leaves the gutter as narrow as 960 did.
+	// the window it drove before.
 	if err := driver.Resize(749, 580); err != nil {
 		t.Fatal(err)
 	}
@@ -104,8 +103,8 @@ func TestNotesHeadingMarkNamesTheLevel(t *testing.T) {
 	}
 	hoverBlock(t, driver, "小节")
 	grip = noteControlBounds(t, driver, "块操作")
-	if mark, ok := markLeftOfGrip(driver, grip); ok {
-		t.Fatalf("a narrow gutter should carry no mark, got %v", mark)
+	if _, ok := markLeftOfGrip(driver, grip); !ok {
+		t.Fatal("a narrow window should keep the heading's mark by narrowing the page")
 	}
 }
 
@@ -540,7 +539,7 @@ func TestNotesBandKeepsInsertCommandsAtNarrowWidth(t *testing.T) {
 // puts the caret at the start of the text line under it, and the next word goes
 // there rather than into the rule's own line.
 func TestNotesDividerTakesTheCaretBelowIt(t *testing.T) {
-	driver, _, fake := newNotesPage(t)
+	driver, model, fake := newNotesPage(t)
 	createNote(t, driver)
 	if err := driver.Type("点击"); err != nil {
 		t.Fatal(err)
@@ -561,7 +560,7 @@ func TestNotesDividerTakesTheCaretBelowIt(t *testing.T) {
 	// The rule is as wide as the body's text column, which is the body pane's
 	// share of the width — read from the body itself, not from a painted word.
 	pane := noteControlBounds(t, driver, "笔记正文")
-	column, _ := bodyColumn(pane.Width)
+	column, _ := model.bodyColumn(pane.Width)
 	line, ok := dividerRule(driver, column)
 	if !ok {
 		t.Fatal("a divider should paint one hairline across the text column")

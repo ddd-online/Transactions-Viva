@@ -132,7 +132,7 @@ func (b *blockColumn) MeasureWidth(*ui.LayoutContext) float32 { return 0 }
 func (b *blockColumn) MeasureHeight(*ui.LayoutContext) float32 { return b.m.bodyHeight() }
 
 func (b *blockColumn) PlaceWidth(ctx *ui.LayoutContext, bounds gfx.Rect) {
-	width, offset := bodyColumn(bounds.Width)
+	width, offset := b.m.bodyColumn(bounds.Width)
 	// The text is wrapped here, before the page paints: the grip's row is one of
 	// its rows, and the body paints the layout this computes.
 	b.m.layoutBody(ctx.Frame.Canvas(), width, &ctx.Frame.Palette)
@@ -243,7 +243,7 @@ func (m *Model) headingMark(c ui.C, block int) {
 	// The gutter has to hold the mark, the air beside the grip and the grip itself.
 	// In a narrow editor it does not, and a mark pushed against the pane's edge would
 	// sit on the grip instead of beside it, so it steps aside.
-	if _, offset := bodyColumn(m.bodyPane.Width); offset < gripGap+gripSize+headingMarkGap+headingMarkSize {
+	if _, offset := m.bodyColumn(m.bodyPane.Width); offset < gripGap+gripSize+headingMarkGap+headingMarkSize {
 		return
 	}
 	ui.Icon(c, headingIcon(heading.Level)).Size(headingMarkSize, headingMarkSize).

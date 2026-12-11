@@ -62,6 +62,9 @@ func (m *Model) settingsSpecFor(section string) settings.Spec {
 		spec.Diary.Delete = m.deleteDiaryBook
 		spec.Diary.Import = m.importDiary
 		spec.Diary.Export = m.exportDiary
+	case settings.SectionNotes:
+		spec.Notes.Page = m.config.NotesPage
+		spec.Notes.SetPageSize = m.setNotesPageSize
 	case settings.SectionData:
 		spec.Data.Workspace = m.settingsWorkspace()
 		spec.Data.PickWorkspace = m.pickWorkspaceDir

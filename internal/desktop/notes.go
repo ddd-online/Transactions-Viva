@@ -12,9 +12,38 @@ import (
 	"github.com/vivaui/viva/gfx"
 
 	"transactions/internal/assets"
+	"transactions/internal/config"
 	notespage "transactions/internal/pages/notes"
 	"transactions/internal/repository"
 )
+
+// setNotesPageSize stores the note page's width and hands it to the 笔记 page.
+// The page is a measure, not content: the next paint wraps at it, and no note is
+// reloaded.
+func (m *Model) setNotesPageSize(page config.NotePage) error {
+	if page.Mode != config.NotePageA4 && page.Mode != config.NotePageRatio {
+		page.Mode = config.NotePageA4
+	}
+	page.Scale = config.ClampScale(page.Scale)
+	if err := m.updateConfig(func(c *config.AppConfig) error {
+		c.NotesPage = page
+		return nil
+	}); err != nil {
+		return err
+	}
+	m.notes.SetPageSize(notesPageSize(page))
+	return nil
+}
+
+// notesPageSize maps the configuration onto the page's own measure. The config
+// keeps whole percent because it is what the slider and the file hold; the page
+// wants the share.
+func notesPageSize(page config.NotePage) notespage.PageSize {
+	if page.Mode == config.NotePageRatio {
+		return notespage.PageSize{Scale: float32(page.Scale) / 100}
+	}
+	return notespage.PageSize{A4: true}
+}
 
 // notesCommands is the platform work the 笔记 page asks for: the picture dialog,
 // the workspace's picture files and the clipboard.

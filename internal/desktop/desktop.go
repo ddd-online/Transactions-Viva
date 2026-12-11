@@ -156,6 +156,9 @@ func NewWithConfig(cfg config.AppConfig, store *config.Store) *Model {
 	if store != nil {
 		m.configStore = store
 	}
+	// The note page's width is a configuration value, so the page starts with it
+	// rather than waiting for the first visit to 笔记设置.
+	m.notes.SetPageSize(notesPageSize(cfg.NotesPage))
 	m.stock.SetLadderExporter(openLadderDocument)
 	// pickDirectory is the platform's directory chooser. Tests replace it, so a
 	// run never opens a real dialog; the diary import and export use it too.

@@ -25,15 +25,15 @@ import (
 // Undo is a stack of whole-document snapshots, so it restores both together.
 
 const (
-	// bodyWidthShare is how much of the pane's width the body's text column
-	// takes: 80% of the pane, centred in it, so the text keeps its margins
-	// instead of running edge to edge.
-	bodyWidthShare float32 = 0.8
-	// maxBodyWidth caps that share on a wide window: the column stops at 48
-	// characters of the reading size, so a line never runs past the measure that
-	// is comfortable to read just because the window grew. Below the cap the
-	// share still rules.
-	maxBodyWidth = 48 * typography.SizeBody
+	// pageA4Width is A4's width at 96 dpi — 210 mm — the page 笔记设置's A4 mode
+	// writes on. The page is centred and never wider than the pane, so a narrow
+	// window shrinks it instead of scrolling it.
+	pageA4Width float32 = 794
+	// pageMargin is the least room the page leaves on each side of the pane: the
+	// block's grip and a heading's level mark live there, so a page that filled
+	// the pane would put the block's own handle outside it. The title band keeps
+	// the same margin with its two spacers.
+	pageMargin = gripGap + gripSize + headingMarkGap + headingMarkSize
 	// bodyTopInset is the gap between the band and the first block.
 	bodyTopInset float32 = 14
 	// bodyBottomSpace is the empty strip under the last block that a click
@@ -209,7 +209,7 @@ func (m *Model) bodyView(c ui.C) {
 			m.scroll = area.Offset
 		}
 		if m.canvas != nil && m.bodyPane.Width > 0 {
-			width, _ := bodyColumn(m.bodyPane.Width)
+			width, _ := m.bodyColumn(m.bodyPane.Width)
 			m.layoutBody(m.canvas, width, m.theme)
 			m.followCaret(area)
 		}
@@ -414,11 +414,23 @@ func (m *Model) blockTrailingGap(index int) float32 {
 }
 
 // bodyColumn is the width the body's text wraps at, and the offset of the text
-// column inside a pane of the given width: the column keeps bodyWidthShare of the
-// pane up to maxBodyWidth, centred in it.
-func bodyColumn(paneWidth float32) (width, offset float32) {
-	width = min(paneWidth*bodyWidthShare, maxBodyWidth)
+// column inside a pane of the given width: the page keeps the width 笔记设置
+// chose — A4's sheet, or its share of the pane — centred in the pane, never
+// wider than the pane, and never so wide that the writing gutter goes with it.
+func (m *Model) bodyColumn(paneWidth float32) (width, offset float32) {
+	width = min(m.pageWidth(paneWidth), max(paneWidth-2*pageMargin, 0))
 	return width, (paneWidth - width) / 2
+}
+
+// pageWidth is the page's own width in a pane: A4's fixed sheet, or the share of
+// the pane the scaled mode names. It is not the pane's limit — bodyColumn is
+// what keeps the gutter, and the title band keeps the same gutter with its two
+// spacers.
+func (m *Model) pageWidth(paneWidth float32) float32 {
+	if m.pageSize.A4 {
+		return pageA4Width
+	}
+	return paneWidth * m.pageSize.Scale
 }
 
 // bodyOffset is the y of the body's painted content in its rectangle: the strip
@@ -453,7 +465,7 @@ func (m *Model) drawBody(d *ui.DrawContext) {
 	canvas, theme, rect := d.Canvas, d.Theme, d.Rect
 	// The body's column is the page's column: the right column already carries
 	// the page inset, so the text starts on the title's left edge.
-	width, offset := bodyColumn(rect.Width)
+	width, offset := m.bodyColumn(rect.Width)
 	m.layoutBody(canvas, width, theme)
 	column := rect.X + offset
 	m.bodyLayout.column = column

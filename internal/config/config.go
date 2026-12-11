@@ -65,6 +65,36 @@ const (
 	AppearanceDark   Appearance = "dark"
 )
 
+// NotePageMode is how the 笔记 page's writing column is sized: A4's fixed
+// sheet, or a share of the editor pane the setting slides.
+type NotePageMode string
+
+const (
+	NotePageA4    NotePageMode = "a4"
+	NotePageRatio NotePageMode = "ratio"
+)
+
+// The scaled page's bounds, in percent of the editor pane. They are the
+// slider's ends as well as the values a hand-edited file may hold.
+const (
+	NotesScaleMin     = 50
+	NotesScaleMax     = 100
+	NotesScaleDefault = 80
+)
+
+// NotePage is 笔记设置: how wide the note's page is. Scale only applies to the
+// scaled mode; A4 keeps its own width.
+type NotePage struct {
+	Mode  NotePageMode `json:"mode"`
+	Scale int          `json:"scale"`
+}
+
+// ClampScale keeps a page scale inside the range the setting offers, so a
+// hand-edited file or a slider cannot leave the page off its own bounds.
+func ClampScale(scale int) int {
+	return min(max(scale, NotesScaleMin), NotesScaleMax)
+}
+
 // FeatureKey names one of the optional features. Settings always exists.
 type FeatureKey string
 
@@ -170,6 +200,7 @@ type AppConfig struct {
 	BackupDir          string        `json:"backupDir"` // 空串 = 「文档」下的默认目录
 	AutoBackup         bool          `json:"autoBackup"`
 	RecentWorkspaces   []string      `json:"recentWorkspaces"` // 最新的在前，最多 RecentWorkspaceLimit 条
+	NotesPage          NotePage      `json:"notesPage"`
 }
 
 // Clone returns a copy whose slices and pointers the caller may change without
@@ -203,6 +234,7 @@ func Default() AppConfig {
 		KeyEventLinkedOpen: true,
 		AutoBackup:         true,
 		RecentWorkspaces:   []string{},
+		NotesPage:          NotePage{Mode: NotePageA4, Scale: NotesScaleDefault},
 	}
 }
 
@@ -368,7 +400,27 @@ func normalize(raw map[string]json.RawMessage) AppConfig {
 	if list, ok := listValue(raw["recentWorkspaces"]); ok {
 		cfg.RecentWorkspaces = normalizeRecent(list, cfg.RecentWorkspaces)
 	}
+	if page, ok := objectValue(raw["notesPage"]); ok {
+		cfg.NotesPage = normalizeNotePage(page)
+	}
 	return cfg
+}
+
+// normalizeNotePage reads the note page's size: an unknown mode falls back to
+// A4, and a scale outside the slider's ends is brought back to them instead of
+// discarding the whole object.
+func normalizeNotePage(raw map[string]json.RawMessage) NotePage {
+	page := NotePage{Mode: NotePageA4, Scale: NotesScaleDefault}
+	if value, ok := stringValue(raw["mode"]); ok {
+		switch NotePageMode(value) {
+		case NotePageA4, NotePageRatio:
+			page.Mode = NotePageMode(value)
+		}
+	}
+	if value, ok := numberValue(raw["scale"]); ok {
+		page.Scale = ClampScale(int(value))
+	}
+	return page
 }
 
 func normalizeProxy(raw map[string]json.RawMessage) ProxySetting {

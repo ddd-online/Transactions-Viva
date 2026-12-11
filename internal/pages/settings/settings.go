@@ -38,6 +38,7 @@ const (
 	tabLedgers
 	tabStockSettings
 	tabDiary
+	tabNotes
 	tabData
 	tabAbout
 )
@@ -62,6 +63,7 @@ const (
 	SectionLedgers = "ledgers"
 	SectionStock   = "stock"
 	SectionDiary   = "diary"
+	SectionNotes   = "notes"
 	SectionData    = "data"
 	SectionAbout   = "about"
 )
@@ -86,6 +88,11 @@ var sections = [...]section{
 		tab:   tabDiary,
 		key:   SectionDiary,
 		title: "日记配置",
+	},
+	{
+		tab:   tabNotes,
+		key:   SectionNotes,
+		title: "笔记设置",
 	},
 	{
 		tab:   tabData,
@@ -122,6 +129,7 @@ type Spec struct {
 	Ledgers LedgerSection
 	Stock   StockSection
 	Diary   DiarySection
+	Notes   NotesSection
 	Data    DataSection
 	About   AboutSection
 }
@@ -190,6 +198,15 @@ type DiarySection struct {
 	// buttons are disabled.
 	Import func() (DiaryImport, error)
 	Export func(scope domain.DiaryExportScope, period string) (DiaryExport, error)
+}
+
+// NotesSection is 笔记设置: how wide the note's page is, and the command that
+// writes it. The page owns the measure; the shell keeps the configuration and
+// hands the same size to the 笔记 page, so both read one value.
+type NotesSection struct {
+	Page config.NotePage
+
+	SetPageSize func(config.NotePage) error
 }
 
 // DataSection is 数据备份: the backup directory, the recent workspaces and the
@@ -271,6 +288,17 @@ func appearanceLabel(value config.Appearance) string {
 	return "跟随系统"
 }
 
+// notePageModes is the segmented 页面大小 control, in the page's order.
+var notePageModes = [...]config.NotePageMode{config.NotePageA4, config.NotePageRatio}
+
+// notePageModeLabel is what a mode is called in the segmented control.
+func notePageModeLabel(mode config.NotePageMode) string {
+	if mode == config.NotePageRatio {
+		return "按比例"
+	}
+	return "A4"
+}
+
 // closeBehaviorOptions is the segmented 关闭行为 control.
 var closeBehaviorOptions = [...]config.CloseBehavior{
 	config.CloseQuit, config.CloseTray, config.CloseAsk,
@@ -332,8 +360,24 @@ type Model struct {
 	stock stockState
 
 	diarySection
+	notesSection
 	dataSection
 	aboutSection
+}
+
+// notesSection is 笔记设置's own scroll, the slider's value and the width it
+// still has to write. The slider is dragged frame by frame; the value is saved
+// once the pointer lets go, so a drag is one write instead of sixty.
+type notesSection struct {
+	scroll layout.PageScroll
+
+	// scale is the slider's value in percent.
+	scale ui.SliderState
+	// configured is the width the last snapshot named, so a new one is read
+	// into the slider and the same one is not written back over a drag.
+	configured int
+	// pending is a width the user has changed and the page has not written yet.
+	pending bool
 }
 
 // diarySection is 日记配置's own scroll, draft, dialog and confirmation.
@@ -554,6 +598,8 @@ func (m *Model) Key(event gfx.KeyEvent) gfx.EventResult {
 		return m.stock.scroll.Key(event)
 	case tabDiary:
 		return m.diarySection.scroll.Key(event)
+	case tabNotes:
+		return m.notesSection.scroll.Key(event)
 	case tabData:
 		return m.dataSection.scroll.Key(event)
 	case tabAbout:
@@ -573,6 +619,14 @@ func (m *Model) Section() string { return sectionOf(m.tab).key }
 func (m *Model) View(c ui.C) {
 	m.drainUpdateResults()
 	spec := m.spec
+	// The slider shows the configured width whenever a snapshot arrives; a drag
+	// in progress or a width not yet written is never overwritten under the
+	// pointer.
+	if !m.notesSection.scale.Dragging() && !m.notesSection.pending &&
+		m.notesSection.configured != spec.Notes.Page.Scale {
+		m.notesSection.configured = spec.Notes.Page.Scale
+		m.notesSection.scale.Value = float32(spec.Notes.Page.Scale)
+	}
 	if m.backupTab != m.tab {
 		m.backupTab = m.tab
 		m.backupLoaded = false
@@ -659,6 +713,8 @@ func (m *Model) page(c ui.C, entry section, spec Spec) {
 		m.stockSettingsSection(c, spec)
 	case tabDiary:
 		m.diaryConfig(c, spec)
+	case tabNotes:
+		m.notesSettings(c, spec)
 	case tabData:
 		m.dataBackup(c, spec)
 	case tabAbout:
@@ -960,6 +1016,53 @@ func workspaceNote(workspace string) string {
 		return "还没有选择工作空间"
 	}
 	return workspace
+}
+
+// notesSettings is 笔记设置: how wide the note's page is. The measure belongs to
+// the 笔记 page; this section only chooses it, and the row says what the choice
+// does rather than naming a number the reader cannot see.
+func (m *Model) notesSettings(c ui.C, spec Spec) {
+	controls.Page(c, &m.notesSection.scroll, "笔记设置",
+		controls.GroupSpec{Title: "页面", Body: func() { m.notesPageRows(c, spec) }},
+	)
+}
+
+// notesPageRows is 页面: the mode, and the width slider the scaled mode owns. A4
+// has no width row — its width is the sheet's, not a number to choose.
+func (m *Model) notesPageRows(c ui.C, spec Spec) {
+	page := spec.Notes.Page
+	controls.Row(c, "页面大小", "A4 是一张纸的宽度（约 56 字一行）；按比例让页面占编辑器的 50% 到 100%。", func() {
+		value := page.Mode
+		if ui.Choice(c, &value, notePageModes[:], notePageModeLabel).Changed() {
+			next := page
+			next.Mode = value
+			m.report("保存笔记页面大小失败", func() error { return spec.Notes.SetPageSize(next) })
+		}
+	})
+	if page.Mode != config.NotePageRatio {
+		return
+	}
+	ui.Divider(c)
+	controls.Row(c, "页面宽度", "页面居中，两边留出写作边距。", func() {
+		ui.Row(c).Gap(layout.Gap).Items(ui.Center).Children(func() {
+			if ui.Slider(c, &m.notesSection.scale).
+				Range(config.NotesScaleMin, config.NotesScaleMax).Step(5).Width(160).
+				Label("页面宽度").Changed() {
+				m.notesSection.pending = true
+			}
+			typography.Caption(c, fmt.Sprintf("%d%%", int(m.notesSection.scale.Value))).
+				Mono().Width(36).TextEnd()
+		})
+	})
+	// The drag reports every frame it moves; the width is written once the
+	// pointer lets go, so one drag is one write.
+	if !m.notesSection.pending || m.notesSection.scale.Dragging() {
+		return
+	}
+	m.notesSection.pending = false
+	next := page
+	next.Scale = int(m.notesSection.scale.Value)
+	m.report("保存笔记页面宽度失败", func() error { return spec.Notes.SetPageSize(next) })
 }
 
 // diaryConfig is 日记配置: the batch import and the scoped export. Both ask the

@@ -921,29 +921,43 @@ func TestNotesImageFollowsTheWindow(t *testing.T) {
 	}
 }
 
-// TestNotesColumnStopsAtTheReadingMeasure: the text column takes 80% of the pane
-// until it reaches the reading measure, then stops, so a wide window cannot stretch
-// a line past the length that is comfortable to read.
-func TestNotesColumnStopsAtTheReadingMeasure(t *testing.T) {
+// TestNotesColumnFollowsThePageSize: 笔记设置 sizes the note's page. A4 keeps
+// its 794 px sheet and a narrow window shrinks it to the pane instead of
+// scrolling it; the scaled mode takes its share of the pane instead.
+func TestNotesColumnFollowsThePageSize(t *testing.T) {
 	driver, model, _ := newNotesPage(t)
 	createNote(t, driver)
+
 	if err := driver.Resize(2400, 900); err != nil {
 		t.Fatal(err)
 	}
 	if err := driver.Paint(); err != nil {
 		t.Fatal(err)
 	}
-	if wide := model.bodyLayout.width; wide != maxBodyWidth {
-		t.Fatalf("a very wide window wraps at %v, want the %v measure cap", wide, maxBodyWidth)
+	if wide := model.bodyLayout.width; wide != pageA4Width {
+		t.Fatalf("the A4 page in a wide window is %v wide, want %v", wide, pageA4Width)
 	}
+
 	if err := driver.Resize(900, 800); err != nil {
 		t.Fatal(err)
 	}
 	if err := driver.Paint(); err != nil {
 		t.Fatal(err)
 	}
-	if narrow := model.bodyLayout.width; narrow >= maxBodyWidth {
-		t.Fatalf("a narrow window wraps at %v, want less than the %v cap", narrow, maxBodyWidth)
+	if narrow, pane := model.bodyLayout.width, model.bodyPane.Width; !nearPixel(float64(narrow), float64(pane-2*pageMargin)) {
+		t.Fatalf("the A4 page in a narrow window is %v wide, want the %v pane less its two margins", narrow, pane)
+	}
+
+	model.SetPageSize(PageSize{Scale: 0.6})
+	if err := driver.Resize(1600, 900); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	want := model.bodyPane.Width * 0.6
+	if got := model.bodyLayout.width; !nearPixel(float64(got), float64(want)) {
+		t.Fatalf("the 60%% page is %v wide, want %v", got, want)
 	}
 }
 

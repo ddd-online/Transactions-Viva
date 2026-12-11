@@ -123,6 +123,41 @@ func TestLoadNormalizesEveryFieldIndependently(t *testing.T) {
 	}
 }
 
+// TestNotePageFallsBackInsideItsRange: the note page's mode and scale are read
+// on their own, so one bad value cannot reset the other, and a scale outside the
+// slider's ends is brought back to them instead of being discarded.
+func TestNotePageFallsBackInsideItsRange(t *testing.T) {
+	cases := []struct {
+		name string
+		json string
+		want NotePage
+	}{
+		{"unset", `{}`, NotePage{Mode: NotePageA4, Scale: NotesScaleDefault}},
+		{"scaled", `{"notesPage": {"mode": "ratio", "scale": 65}}`, NotePage{Mode: NotePageRatio, Scale: 65}},
+		{"unknown mode", `{"notesPage": {"mode": "letter", "scale": 70}}`, NotePage{Mode: NotePageA4, Scale: 70}},
+		{"over the top", `{"notesPage": {"mode": "ratio", "scale": 400}}`, NotePage{Mode: NotePageRatio, Scale: NotesScaleMax}},
+		{"under the floor", `{"notesPage": {"mode": "ratio", "scale": 4}}`, NotePage{Mode: NotePageRatio, Scale: NotesScaleMin}},
+		{"wrong type", `{"notesPage": {"mode": 3, "scale": "wide"}}`, NotePage{Mode: NotePageA4, Scale: NotesScaleDefault}},
+		{"not an object", `{"notesPage": 7}`, NotePage{Mode: NotePageA4, Scale: NotesScaleDefault}},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			if got := Load(writeConfig(t, test.json)).Config().NotesPage; got != test.want {
+				t.Fatalf("notes page = %+v, want %+v", got, test.want)
+			}
+		})
+	}
+}
+
+// TestDefaultNotePageIsA4: a fresh configuration opens the note on an A4 page,
+// with the scaled mode's own default kept ready behind it.
+func TestDefaultNotePageIsA4(t *testing.T) {
+	page := Default().NotesPage
+	if page.Mode != NotePageA4 || page.Scale != NotesScaleDefault {
+		t.Fatalf("default notes page = %+v", page)
+	}
+}
+
 func TestLoadCorruptFileReturnsDefaults(t *testing.T) {
 	path := writeConfig(t, `{not json`)
 	if got := Load(path).Config(); !sameConfig(got, Default()) {

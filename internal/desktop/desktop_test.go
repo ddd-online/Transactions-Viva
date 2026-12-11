@@ -901,13 +901,13 @@ func TestSettingsCategoriesSwitchThePage(t *testing.T) {
 	driver, _ := open(t)
 	click(t, driver, "设置")
 
-	for _, name := range []string{"通用设置", "数据备份", "日记配置", "关于软件"} {
+	for _, name := range []string{"通用设置", "数据备份", "日记配置", "笔记设置", "关于软件"} {
 		if !pagetest.HasControl(driver, name) {
 			t.Fatalf("settings list has no %q entry", name)
 		}
 	}
 	last := float32(-1)
-	for _, name := range []string{"通用设置", "账本管理", "股票设置", "日记配置", "数据备份", "关于软件"} {
+	for _, name := range []string{"通用设置", "账本管理", "股票设置", "日记配置", "笔记设置", "数据备份", "关于软件"} {
 		top := controlTop(driver, name)
 		if top <= last {
 			t.Fatalf("settings section %q is out of order", name)

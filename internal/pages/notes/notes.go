@@ -301,6 +301,9 @@ type Model struct {
 	canvas   *gfx.Canvas
 	theme    *ui.Theme
 	bodyPane gfx.Rect
+	// pageSize is how wide the body's page is; 笔记设置 owns it and the shell
+	// keeps it current through SetPageSize.
+	pageSize PageSize
 	slash    slashState
 	// imageMenu is the picture block's right-click menu: the block it commands and
 	// the point under the pointer it hangs from.
@@ -329,6 +332,24 @@ type noteImageKey struct {
 	paths string
 }
 
+// PageSize is how wide the note's page is: A4's fixed sheet, or a share of the
+// editor pane. 笔记设置 chooses it and the shell hands it in with SetPageSize.
+type PageSize struct {
+	A4    bool
+	Scale float32 // the pane's share, 0.5 to 1, when A4 is false
+}
+
+// SetPageSize changes the width of the note's page. The page repaints from it
+// on the next frame; no note has to be reopened, because the page is a measure
+// and not part of the document.
+func (m *Model) SetPageSize(size PageSize) {
+	if size.Scale <= 0 {
+		size.Scale = 0.8
+	}
+	size.Scale = min(max(size.Scale, 0.5), 1)
+	m.pageSize = size
+}
+
 // New returns the page with nothing loaded; desktop calls SetDataSource once a
 // workspace is open.
 func New() *Model {
@@ -351,6 +372,7 @@ func New() *Model {
 		draft:         newDraft(),
 		viewer:        imageviewer.New(),
 		split:         ui.SplitterState{Pos: layout.RailWidth},
+		pageSize:      PageSize{A4: true, Scale: 0.8},
 	}
 	m.bindTree()
 	m.bodyDraw = m.drawBody
@@ -1067,9 +1089,9 @@ func (m *Model) titleBar(c ui.C) {
 	// note's name starts where the note's text starts, instead of staying behind
 	// at the band's edge. The two gaps keep that column centred, as the body's is.
 	// The directory toggle lives in the band below, against the path it opens.
-	ui.Spacer(c).Grow(1).Shrink(1).Basis(0).MinWidth(0)
+	ui.Spacer(c).Grow(1).Shrink(1).Basis(0).MinWidth(pageMargin)
 	m.titleField(c)
-	ui.Spacer(c).Grow(1).Shrink(1).Basis(0).MinWidth(0)
+	ui.Spacer(c).Grow(1).Shrink(1).Basis(0).MinWidth(pageMargin)
 }
 
 // railButton shows or hides the tree column. It lives in the band rather than
@@ -1085,12 +1107,22 @@ func (m *Model) railButton(c ui.C) {
 // titleField is the note's title, one field the band always shows. It keeps the
 // band's own step, as every page's band does: the document's hierarchy starts in
 // the body, where its first heading is larger than the band naming it.
+//
+// The field is as wide as the page and centred with it, so the note's name
+// starts on the same left edge as the first line of its text. A4 gives it the
+// sheet's width and lets a narrow window shrink it; the scaled mode gives it the
+// same share of the band the body takes of its pane.
 func (m *Model) titleField(c ui.C) {
 	c.Key("note-title")
 	m.titleID = ui.ID(c)
 	field := ui.TextField(c, &m.title, "笔记标题", "未命名笔记", ui.WithID(m.titleID)).
 		FontSize(typography.SizeSection).Weight(gfx.WeightBold).
-		WidthPercent(bodyWidthShare * 100).MaxWidth(maxBodyWidth).Grow(0).Shrink(1).MinWidth(0)
+		Grow(0).Shrink(1).MinWidth(0)
+	if m.pageSize.A4 {
+		field = field.Width(pageA4Width)
+	} else {
+		field = field.WidthPercent(m.pageSize.Scale * 100)
+	}
 	if m.focusTitle {
 		c.Canvas().RequestFocus(m.titleID)
 		m.focusTitle = false
