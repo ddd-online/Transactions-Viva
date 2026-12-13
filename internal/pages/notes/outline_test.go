@@ -113,17 +113,35 @@ func railShows(driver *app.Driver, value string) bool {
 	return false
 }
 
-// railTextX is the left edge of a text painted in the rail: the words also
+// railTextBounds is the box of a text painted in the rail: the words also
 // appear in the body, and the rail's copy is the one to the left of the split.
-func railTextX(t *testing.T, driver *app.Driver, value string) float32 {
+func railTextBounds(t *testing.T, driver *app.Driver, value string) gfx.Rect {
 	t.Helper()
 	for _, text := range driver.Snapshot().Texts {
 		if text.Value == value && text.Bounds.X < 240 {
-			return text.Bounds.X
+			return text.Bounds
 		}
 	}
 	t.Fatalf("the rail painted no %q", value)
-	return 0
+	return gfx.Rect{}
+}
+
+// railTextX is the left edge of a text painted in the rail.
+func railTextX(t *testing.T, driver *app.Driver, value string) float32 {
+	t.Helper()
+	return railTextBounds(t, driver, value).X
+}
+
+// railHit is the bounds of a control in the rail, named by its accessible label.
+func railHit(t *testing.T, driver *app.Driver, label string) gfx.Rect {
+	t.Helper()
+	for _, hit := range driver.Snapshot().Hits {
+		if hit.Label == label && hit.Bounds.X < 240 {
+			return hit.Bounds
+		}
+	}
+	t.Fatalf("the rail has no %q control", label)
+	return gfx.Rect{}
 }
 
 // TestNotesRailModes: the left rail starts as the directory, its header cycles
@@ -136,6 +154,10 @@ func TestNotesRailModes(t *testing.T) {
 	}
 	if !railShows(driver, "目录") {
 		t.Fatal("the directory mode did not name the header 目录")
+	}
+	mode := railHit(t, driver, "切换侧栏视图")
+	if inset := railTextX(t, driver, "目录") - mode.X; inset < 4 {
+		t.Fatalf("the mode label sits %.1f inside its button background, want padding", inset)
 	}
 	if !pagetest.HasControl(driver, "搜索笔记") || !pagetest.HasControl(driver, "新建笔记") ||
 		!pagetest.HasControl(driver, "新建文件夹") {
@@ -216,6 +238,15 @@ func TestNotesOutlineListsHeadingsAtTheirLevels(t *testing.T) {
 	}
 	if last := railTextX(t, driver, "第二章"); last != first {
 		t.Fatalf("a second H1 starts at %.1f, want the first H1's %.1f", last, first)
+	}
+	// The words sit on the row's vertical center, not at its top edge.
+	for _, value := range []string{"第一章", "第一节", "小小节", "四级", "五级"} {
+		row := railHit(t, driver, value)
+		word := railTextBounds(t, driver, value)
+		off := (word.Y + word.Height/2) - (row.Y + row.Height/2)
+		if off > 1 || off < -1 {
+			t.Fatalf("%q sits %.1f off the row's center", value, off)
+		}
 	}
 }
 

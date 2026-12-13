@@ -668,7 +668,7 @@ func (m *Model) railModeButton(c ui.C) {
 	if m.railView == railOutline {
 		label = "大纲"
 	}
-	row := ui.Row(c).Height(bandControlHeight).Gap(4).Items(ui.Center).
+	row := ui.Row(c).Height(bandControlHeight).Gap(4).Items(ui.Center).PadX(6).
 		HitWith(ui.ID(c), "切换侧栏视图", gfx.HitOptions{
 			Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand,
 		}).Hover(ui.Look{}.Background(state.Hover(*theme))).
@@ -813,7 +813,7 @@ func (m *Model) outlineRow(row ui.ListRow) {
 	theme := row.C.Theme()
 	active := m.outlineActive == row.Index
 	element := row.Element.Height(layout.TreeRowHeight).FillWidth().PadX(8).
-		Radius(theme.Metrics.RadiusItem())
+		Items(ui.Center).Radius(theme.Metrics.RadiusItem())
 	if active {
 		element = element.Background(theme.Accent).
 			Hover(ui.Look{}.Background(theme.Accent.Over(theme.Hover)))
