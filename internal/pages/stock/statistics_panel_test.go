@@ -14,6 +14,7 @@ import (
 
 	"transactions/internal/components/semantic"
 	"transactions/internal/domain"
+	"transactions/internal/pages/pagetest"
 )
 
 // statisticsTestRepo answers only what the statistics screen reads: its own
@@ -84,6 +85,20 @@ func statisticsTestPoints(count int) []domain.StockStatisticsPoint {
 		})
 	}
 	return points
+}
+
+// statisticsTestWeeks builds a weekly activity series with quiet weeks in it.
+func statisticsTestWeeks(count int) []domain.StockTradeWeek {
+	monday := time.Date(2026, 3, 2, 0, 0, 0, 0, time.Local)
+	pattern := []int{3, 1, 0, 4, 2, 5, 0, 3}
+	weeks := make([]domain.StockTradeWeek, 0, count)
+	for index := 0; index < count; index++ {
+		weeks = append(weeks, domain.StockTradeWeek{
+			Start: monday.AddDate(0, 0, 7*index).Format("2006-01-02"),
+			Count: pattern[index%len(pattern)],
+		})
+	}
+	return weeks
 }
 
 // The 960 × 620 window leaves a stock page 749 × 580 after the shell's 204 px
@@ -218,6 +233,7 @@ func TestStatisticsSummaryCardsAndCurve(t *testing.T) {
 	for _, want := range []string{
 		"结算统计", "已实现盈亏", "凯利值", "平均盈利", "平均亏损",
 		"胜率", "盈亏比", "期望值", "最大回撤", "统计曲线", "累计盈亏",
+		"成交笔数",
 	} {
 		if !hasSnapshotText(driver, want) {
 			t.Fatalf("summary is missing %q", want)
@@ -274,6 +290,83 @@ func TestStatisticsPointerHoversTheCurve(t *testing.T) {
 	}
 	if _, active := p.chartState.Index(); active {
 		t.Fatal("the hover survived the pointer leaving the chart")
+	}
+}
+
+// TestStatisticsWeeklyTradeCurve: 成交笔数 is the switch's eighth reading. It
+// paints one point per calendar week from the same filtered data, labels the X
+// axis with each week's Monday, keeps the count axis in whole trades, and names
+// the week's date range and count on hover.
+func TestStatisticsWeeklyTradeCurve(t *testing.T) {
+	weeks := statisticsTestWeeks(8)
+	repo := &statisticsTestRepo{stats: domain.StockStatistics{
+		Points: statisticsTestPoints(5),
+		Weeks:  weeks,
+	}}
+	p := newStatisticsTestPanel(t, repo)
+	driver := newStatisticsDriver(t, p)
+	if !hasSnapshotText(driver, "成交笔数") {
+		t.Fatal("the metric switch has no 成交笔数")
+	}
+	if !pagetest.TryClick(t, driver, "成交笔数") {
+		t.Fatal("the switch did not take 成交笔数")
+	}
+	if err := driver.Advance(500 * time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if p.metric != metricTradeCount {
+		t.Fatalf("metric = %q, want the weekly trade count", p.metric)
+	}
+	if p.chartPlot.Count() != len(weeks) {
+		t.Fatalf("weekly curve = %d points, want %d", p.chartPlot.Count(), len(weeks))
+	}
+	if !hasSnapshotText(driver, "03-02") || !hasSnapshotText(driver, "03-09") {
+		t.Fatal("the X axis did not label the weeks with their Monday")
+	}
+	for _, label := range statisticsAxisLabels(driver, p) {
+		if _, err := strconv.Atoi(label); err != nil {
+			t.Fatalf("count axis label %q is not a whole number of trades", label)
+		}
+	}
+
+	// Hover the third week: the pattern's first quiet one.
+	x := p.chartPlot.PointX(2)
+	y := p.chartPlot.Plot.Y + p.chartPlot.Plot.Height/2
+	if result := p.Pointer(gfx.PointerEvent{Kind: gfx.PointerMove, Target: p.chartHit, X: x, Y: y}); !result.Repaint {
+		t.Fatalf("hover on the weekly curve = %+v", result)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if !hasSnapshotText(driver, "0 笔") {
+		t.Fatal("the tooltip did not say the quiet week had no trades")
+	}
+	if !hasSnapshotText(driver, "2026-03-16–03-22") {
+		t.Fatal("the tooltip did not name the week's date range")
+	}
+}
+
+// TestStatisticsCountAxisKeepsWholeTrades: a weekly count is a number of
+// trades, so the count axis never ticks a fraction. The top keeps one trade of
+// headroom above the tallest week, then rounds out to whole trades.
+func TestStatisticsCountAxisKeepsWholeTrades(t *testing.T) {
+	cases := []struct {
+		values []float32
+		top    float32
+		step   float32
+	}{
+		{values: []float32{0, 1}, top: 2, step: 1},
+		{values: []float32{4}, top: 5, step: 1},
+		{values: []float32{5}, top: 6, step: 2},
+		{values: []float32{7}, top: 8, step: 2},
+		{values: []float32{12}, top: 15, step: 5},
+	}
+	for _, tc := range cases {
+		top, ticks := tradeCountAxis(tc.values)
+		if top != tc.top || ticks < 2 || top/float32(ticks) != tc.step {
+			t.Fatalf("axis for %v = %g over %d ticks (%g each), want %g over %g steps",
+				tc.values, top, ticks, top/float32(ticks), tc.top, tc.step)
+		}
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"transactions/internal/domain"
 	"transactions/internal/repository"
@@ -90,6 +91,88 @@ func TestStockStatisticsCumulativeAndGrouped(t *testing.T) {
 	}
 	if len(grouped.Groups) != 1 || grouped.Groups[0].Span != 2 || grouped.Groups[0].TotalPnl != -2_050 {
 		t.Fatalf("groups = %+v", grouped.Groups)
+	}
+}
+
+// TestStockStatisticsWeeklyTradeCounts: the weekly curve counts the trades of
+// the settlements in view, 0-lot markers aside, and keeps the weeks between the
+// first and last trade even when nothing happened. A tag filter narrows the
+// weeks to that tag's rounds, not just the settlement points.
+func TestStockStatisticsWeeklyTradeCounts(t *testing.T) {
+	workspace := testWorkspace(t)
+	ctx := context.Background()
+	account := stockTestAccount(t, workspace)
+	seedStockCash(t, workspace, account.ID, 500_000)
+	at := func(month time.Month, date int) time.Time {
+		return time.Date(2026, month, date, 10, 0, 0, 0, time.Local)
+	}
+	round := func(code, name, tag string, openAt, closeAt time.Time) {
+		t.Helper()
+		if _, err := workspace.CreateStockOrder(ctx, repository.StockOrderRequest{
+			AccountID: account.ID, StockCode: code, StockName: name, TradeType: domain.TradeOpen,
+			TradeTime: openAt.Unix(), Tag: tag,
+			Fills: []repository.StockFill{{PriceMilli: 5_000, Lots: 1}},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := workspace.CreateStockOrder(ctx, repository.StockOrderRequest{
+			AccountID: account.ID, StockCode: code, StockName: name, TradeType: domain.TradeClose,
+			TradeTime: closeAt.Unix(), Tag: tag,
+			Fills: []repository.StockFill{{PriceMilli: 6_000, Lots: 1}},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	round("000001", "平安银行", "打板", at(time.March, 2), at(time.March, 6))
+	round("000002", "万科A", "尾盘", at(time.March, 16), at(time.March, 20))
+	// Opened in February, closed in March: the all-time curve starts in
+	// February, while a March filter keeps only its March trade.
+	round("000003", "招商银行", "蓄力", at(time.February, 23), at(time.March, 6))
+
+	weeksFor := func(query domain.StockStatisticsQuery) []domain.StockTradeWeek {
+		query.AccountID = account.ID
+		query.Strategy = domain.StockStatisticsCumulative
+		query.GroupSize = 5
+		stats, err := workspace.StockStatistics(ctx, query)
+		if err != nil {
+			t.Fatalf("StockStatistics: %v", err)
+		}
+		return stats.Weeks
+	}
+	weeks := weeksFor(domain.StockStatisticsQuery{})
+	want := []domain.StockTradeWeek{
+		{Start: "2026-02-23", Count: 1},
+		{Start: "2026-03-02", Count: 3},
+		{Start: "2026-03-09", Count: 0},
+		{Start: "2026-03-16", Count: 2},
+	}
+	if len(weeks) != len(want) {
+		t.Fatalf("weeks = %+v, want %+v", weeks, want)
+	}
+	for index := range want {
+		if weeks[index] != want[index] {
+			t.Fatalf("week %d = %+v, want %+v", index, weeks[index], want[index])
+		}
+	}
+
+	weeks = weeksFor(domain.StockStatisticsQuery{Tag: "打板"})
+	if len(weeks) != 1 || weeks[0] != (domain.StockTradeWeek{Start: "2026-03-02", Count: 2}) {
+		t.Fatalf("tagged weeks = %+v, want the first round's week only", weeks)
+	}
+
+	weeks = weeksFor(domain.StockStatisticsQuery{StartMonth: "2026-03", EndMonth: "2026-03"})
+	want = []domain.StockTradeWeek{
+		{Start: "2026-03-02", Count: 3},
+		{Start: "2026-03-09", Count: 0},
+		{Start: "2026-03-16", Count: 2},
+	}
+	if len(weeks) != len(want) {
+		t.Fatalf("March weeks = %+v, want %+v", weeks, want)
+	}
+	for index := range want {
+		if weeks[index] != want[index] {
+			t.Fatalf("March week %d = %+v, want %+v", index, weeks[index], want[index])
+		}
 	}
 }
 

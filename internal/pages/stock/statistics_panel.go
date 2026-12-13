@@ -50,6 +50,20 @@ var (
 	}
 )
 
+// metricTradeCount is the curve's eighth reading: 成交笔数 per calendar week. It
+// stays in the page instead of joining domain.StockMetrics because it reads the
+// weekly buckets, not a settlement point; domain.MetricValue has no point to
+// take it from.
+const metricTradeCount domain.StockMetric = "trade_count"
+
+// statisticsMetricValues is the switch's order: the seven settlement metrics,
+// then the weekly trade count.
+var statisticsMetricValues = [...]domain.StockMetric{
+	domain.MetricTotalPnl, domain.MetricWinRate, domain.MetricAvgWin,
+	domain.MetricAvgLoss, domain.MetricPnlRatio, domain.MetricExpectancy,
+	domain.MetricMaxDrawdown, metricTradeCount,
+}
+
 const (
 	// statisticsGroupSize is the app's group size: every five settlements.
 	statisticsGroupSize = 5
@@ -512,8 +526,8 @@ func (p *statisticsPanel) chartSection(c ui.C, fill bool) {
 		ui.Row(c).FillWidth().Gap(layout.Gap).Items(ui.Center).Children(func() {
 			typography.Section(c, "统计曲线")
 			ui.Spacer(c)
-			if ui.Choice(c, &p.metric, domain.StockMetrics[:], func(metric domain.StockMetric) string {
-				return domain.MetricLabelIn(metric, p.strategy)
+			if ui.Choice(c, &p.metric, statisticsMetricValues[:], func(metric domain.StockMetric) string {
+				return statisticsMetricLabel(metric, p.strategy)
 			}).Changed() {
 				p.chartState.Clear()
 				p.chartAt = gfx.Point{}
@@ -538,11 +552,11 @@ func (p *statisticsPanel) chartSection(c ui.C, fill bool) {
 	})
 }
 
-// drawChart paints the selected metric through Viva's area chart and then the
-// hover mark and tooltip that carry the stock name.
+// drawChart paints the selected reading through Viva's area chart and then the
+// hover mark and tooltip that name the point.
 func (p *statisticsPanel) drawChart(d *ui.DrawContext) {
-	points := p.chartPoints()
-	if len(points) == 0 {
+	samples := p.chartSamples()
+	if len(samples) == 0 {
 		d.Canvas.LabelCenter("暂无数据", statInset(d.Rect, 18),
 			gfx.TextStyle{Size: typography.SizeBody, Color: d.Theme.MutedForeground})
 		return
@@ -551,7 +565,7 @@ func (p *statisticsPanel) drawChart(d *ui.DrawContext) {
 	progress := p.chartAnim.Progress(d.Canvas,
 		"stats:"+strconv.FormatUint(uint64(p.chartVersion), 10), chartanim.Duration)
 	p.chartPlot = viva.PaintAreaChart(d.Canvas, *d.Theme, area,
-		p.chartHit, p.areaChart(*d.Theme), &p.chartState)
+		p.chartHit, p.areaChart(*d.Theme, samples), &p.chartState)
 	if progress < 1 {
 		// Cover the un-revealed part of the plot instead of clipping the whole
 		// chart: the axis labels and the grid's frame stay whole while the
@@ -562,22 +576,66 @@ func (p *statisticsPanel) drawChart(d *ui.DrawContext) {
 			Width: plot.Width * (1 - progress), Height: plot.Height,
 		}, d.Theme.Card)
 	}
-	p.drawHover(d)
+	p.drawHover(d, samples)
 }
 
-// areaChart is the selected metric as one series, one dot per settlement, and
-// the axis formatting the metric's unit asks for.
-func (p *statisticsPanel) areaChart(theme gfx.Theme) viva.AreaChart {
-	points := p.chartPoints()
-	values := make([]float32, len(points))
-	for index := range points {
-		values[index] = float32(statChartValue(p.metric, points[index]))
+// chartSample is one point of the 统计曲线: the X axis label, the value in the
+// curve's unit, and the words the hover tip shows. The seven settlement metrics
+// take these from a settlement; 成交笔数 takes them from one calendar week.
+type chartSample struct {
+	axis  string
+	value float32
+	title string
+	tip   string
+}
+
+// chartSamples are the points the selected reading paints. The weekly count
+// follows the toolbar's filters: its buckets come from the trades behind the
+// filtered settlements, and quiet weeks stay in the series as zero.
+func (p *statisticsPanel) chartSamples() []chartSample {
+	if p.metric == metricTradeCount {
+		weeks := p.stats.Weeks
+		samples := make([]chartSample, len(weeks))
+		for index, week := range weeks {
+			samples[index] = chartSample{
+				axis:  statWeekAxisLabel(week.Start),
+				value: float32(week.Count),
+				title: statWeekRange(week.Start),
+				tip:   strconv.Itoa(week.Count) + " 笔",
+			}
+		}
+		return samples
 	}
-	label := domain.MetricLabelIn(p.metric, p.strategy)
+	points := p.chartPoints()
+	samples := make([]chartSample, len(points))
+	for index, point := range points {
+		samples[index] = chartSample{
+			axis:  domain.PointSpanLabel(p.strategy, point.Sequence, point.Span),
+			value: float32(statChartValue(p.metric, point)),
+			title: statTooltipTitle(p.strategy, point),
+			tip:   statPointValue(p.metric, point),
+		}
+	}
+	return samples
+}
+
+// areaChart is the selected reading as one series, one dot per point, and the
+// axis formatting the reading's unit asks for.
+func (p *statisticsPanel) areaChart(theme gfx.Theme, samples []chartSample) viva.AreaChart {
+	values := make([]float32, len(samples))
+	for index := range samples {
+		values[index] = samples[index].value
+	}
+	label := statisticsMetricLabel(p.metric, p.strategy)
 	axis := viva.ChartAxis{Format: func(dst []byte, value float32) []byte {
 		return statAppendYAxis(dst, p.metric, value)
 	}}
-	if bounds := metricYBounds(p.metric, points); bounds != nil {
+	if p.metric == metricTradeCount {
+		top, ticks := tradeCountAxis(values)
+		axis.Fixed = true
+		axis.Min, axis.Max = 0, top
+		axis.Ticks = ticks
+	} else if bounds := metricYBounds(p.metric, p.chartPoints()); bounds != nil {
 		axis.Fixed = true
 		axis.Min, axis.Max = float32(bounds[0]), float32(bounds[1])
 	}
@@ -588,9 +646,13 @@ func (p *statisticsPanel) areaChart(theme gfx.Theme) viva.AreaChart {
 		Values: [][]float32{values},
 		Curve:  viva.ChartCurveLinear,
 		Fill:   viva.ChartFillGradient,
-		Dots:   len(points) <= 80,
+		Dots:   len(samples) <= 80,
 		XAxis: viva.ChartAxis{Format: func(dst []byte, value float32) []byte {
-			return p.appendXAxis(dst, value)
+			index := int(math.Round(float64(value)))
+			if index < 0 || index >= len(samples) {
+				return dst
+			}
+			return append(dst, samples[index].axis...)
 		}},
 		YAxis:       axis,
 		Grid:        viva.ChartGridHorizontal,
@@ -601,23 +663,15 @@ func (p *statisticsPanel) areaChart(theme gfx.Theme) viva.AreaChart {
 	}
 }
 
-func (p *statisticsPanel) appendXAxis(dst []byte, value float32) []byte {
-	points := p.chartPoints()
-	index := int(math.Round(float64(value)))
-	if index < 0 || index >= len(points) {
-		return dst
-	}
-	return append(dst, domain.PointSpanLabel(p.strategy,
-		points[index].Sequence, points[index].Span)...)
-}
-
 // chartColor uses the primary accent for readings that have no red/green
-// meaning: cumulative PnL can be negative without becoming an "error", and a
-// win rate, PnL ratio or expectancy is just a number. The three genuinely
-// directional curves keep A-share semantics.
+// meaning: cumulative PnL can be negative without becoming an "error", a win
+// rate, PnL ratio or expectancy is just a number, and a weekly trade count is
+// activity rather than profit. The three genuinely directional curves keep
+// A-share semantics.
 func (p *statisticsPanel) chartColor(theme gfx.Theme) gfx.Color {
 	switch p.metric {
-	case domain.MetricTotalPnl, domain.MetricWinRate, domain.MetricPnlRatio, domain.MetricExpectancy:
+	case domain.MetricTotalPnl, domain.MetricWinRate, domain.MetricPnlRatio,
+		domain.MetricExpectancy, metricTradeCount:
 		return theme.Primary
 	case domain.MetricAvgWin:
 		return semantic.Expense(theme)
@@ -628,12 +682,11 @@ func (p *statisticsPanel) chartColor(theme gfx.Theme) gfx.Color {
 }
 
 // drawHover paints the crosshair, the point and the tooltip of the hovered
-// settlement. The component's own tooltip is off because the tip also named
-// the stock, which the axis label has no room for.
-func (p *statisticsPanel) drawHover(d *ui.DrawContext) {
-	points := p.chartPoints()
+// sample. The component's own tooltip is off because the tip also names the
+// settlement or the week, which the axis label has no room for.
+func (p *statisticsPanel) drawHover(d *ui.DrawContext, samples []chartSample) {
 	index, active := p.chartState.Index()
-	if !active || index < 0 || index >= len(points) || p.chartPlot.Count() == 0 {
+	if !active || index < 0 || index >= len(samples) || p.chartPlot.Count() == 0 {
 		return
 	}
 	theme := *d.Theme
@@ -643,28 +696,27 @@ func (p *statisticsPanel) drawHover(d *ui.DrawContext) {
 		return
 	}
 	d.Canvas.Fill(gfx.Rect{X: x - 0.5, Y: plot.Y, Width: 1, Height: plot.Height}, theme.Border)
-	value := float32(statChartValue(p.metric, points[index]))
-	if y := p.chartPlot.ValueY(value); y >= plot.Y && y <= plot.Y+plot.Height {
+	if y := p.chartPlot.ValueY(samples[index].value); y >= plot.Y && y <= plot.Y+plot.Height {
 		d.Canvas.Rounded(gfx.Rect{X: x - 6, Y: y - 6, Width: 12, Height: 12}, 6, theme.Background)
 		d.Canvas.Rounded(gfx.Rect{X: x - 4, Y: y - 4, Width: 8, Height: 8}, 4, p.chartColor(theme))
 	}
-	p.drawTooltip(d, points[index], x)
+	p.drawTooltip(d, samples[index], x)
 }
 
 // drawTooltip places the component's tooltip shell beside the pointer, flipped
 // to the other side where the card runs out.
-func (p *statisticsPanel) drawTooltip(d *ui.DrawContext, point domain.StockStatisticsPoint, pointX float32) {
+func (p *statisticsPanel) drawTooltip(d *ui.DrawContext, sample chartSample, pointX float32) {
 	theme := *d.Theme
-	label := domain.MetricLabelIn(p.metric, p.strategy)
+	label := statisticsMetricLabel(p.metric, p.strategy)
 	series := []viva.ChartSeries{{Key: label, Label: label, Color: p.chartColor(theme)}}
 	rows := []viva.ChartTooltipRow{{
 		Series: 0,
-		Value:  statPointValue(p.metric, point),
+		Value:  sample.tip,
 	}}
 	options := viva.ChartTooltipOptions{
 		Indicator: viva.ChartTooltipDot,
 		Layer:     4,
-		Label:     statTooltipTitle(p.strategy, point),
+		Label:     sample.title,
 	}
 	size := viva.ChartTooltipSize(d.Canvas, theme, series, rows, options)
 	anchorX, anchorY := p.chartAt.X, p.chartAt.Y
@@ -924,12 +976,40 @@ func statDate(at int64) string {
 	return time.Unix(at, 0).Format("2006-01-02")
 }
 
+// statisticsMetricLabel is the switch's word for a reading: the domain's label
+// for the seven settlement metrics, and 成交笔数 for the weekly count.
+func statisticsMetricLabel(metric domain.StockMetric, strategy domain.StockStatisticsStrategy) string {
+	if metric == metricTradeCount {
+		return "成交笔数"
+	}
+	return domain.MetricLabelIn(metric, strategy)
+}
+
 // statShortDate is the tooltip's month and day.
 func statShortDate(at int64) string {
 	if at <= 0 {
 		return ""
 	}
 	return time.Unix(at, 0).Format("01-02")
+}
+
+// statWeekAxisLabel is a week's X axis label: the Monday's month and day, the
+// same short date the settlement points use.
+func statWeekAxisLabel(start string) string {
+	if len(start) < 10 {
+		return start
+	}
+	return start[5:10]
+}
+
+// statWeekRange names a week for the hover tip: the Monday-to-Sunday range, with
+// the year so a series crossing New Year stays readable.
+func statWeekRange(start string) string {
+	monday, err := time.ParseInLocation("2006-01-02", start, time.Local)
+	if err != nil {
+		return start
+	}
+	return monday.Format("2006-01-02") + "–" + monday.AddDate(0, 0, 6).Format("01-02")
 }
 
 func statTooltipTitle(strategy domain.StockStatisticsStrategy, point domain.StockStatisticsPoint) string {
@@ -1030,6 +1110,33 @@ func metricYBounds(metric domain.StockMetric, points []domain.StockStatisticsPoi
 	return domain.MetricYBounds(metric, values)
 }
 
+// tradeCountAxis pins a count axis to whole trades: the chart's automatic
+// domain would tick a weekly count in halves. One trade of headroom keeps the
+// tallest week off the plot's top edge, where a clipped dot loses half its
+// face; the top then rounds out to whole trades at 1, 2, 5 or 10 a line.
+func tradeCountAxis(values []float32) (top float32, ticks int) {
+	peak := 0
+	for _, value := range values {
+		if whole := int(math.Ceil(float64(value))); whole > peak {
+			peak = whole
+		}
+	}
+	want := max(peak+1, 2)
+	step := 1
+	for (want+step-1)/step > 5 {
+		switch step {
+		case 1:
+			step = 2
+		case 2:
+			step = 5
+		default:
+			step *= 2
+		}
+	}
+	trades := (want + step - 1) / step * step
+	return float32(trades), trades / step
+}
+
 // statPointValue is the tooltip's value line, in the metric's own format. Money
 // keeps the chart tip's sign in front of the symbol (-¥1.00).
 func statPointValue(metric domain.StockMetric, point domain.StockStatisticsPoint) string {
@@ -1054,6 +1161,9 @@ func statPointValue(metric domain.StockMetric, point domain.StockStatisticsPoint
 // as two. Two decimals then trimmed give "0.2" on that axis, "20%" on a win
 // rate axis of 20-point ticks and "500" on a money axis of round numbers.
 func statAppendYAxis(dst []byte, metric domain.StockMetric, value float32) []byte {
+	if metric == metricTradeCount {
+		return strconv.AppendInt(dst, int64(math.Round(float64(value))), 10)
+	}
 	text := strconv.FormatFloat(float64(value), 'f', 2, 64)
 	text = strings.TrimRight(strings.TrimRight(text, "0"), ".")
 	if text == "-0" {

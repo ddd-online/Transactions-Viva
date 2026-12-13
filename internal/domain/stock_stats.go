@@ -1,6 +1,9 @@
 package domain
 
-import "sort"
+import (
+	"sort"
+	"time"
+)
 
 // 股票统计：一个「结算」= 一个已清仓轮次；时间轴取清仓时间。
 // 统计点里的金额是分，百分比是百分数（66.67 表示 66.67%），比率是倍数。
@@ -72,6 +75,16 @@ type StockStatistics struct {
 	RoundCount int
 	Points     []StockStatisticsPoint
 	Groups     []StockStatisticsPoint
+	// Weeks 是这批结算涉及的成交按自然周分出的桶：从第一笔成交所在的周排到
+	// 最后一笔所在的周，没有成交的周也保留（Count 为 0）。
+	Weeks []StockTradeWeek
+}
+
+// StockTradeWeek 是一周的成交：Start 是周一的本地日期，Count 是这一周真正
+// 成交的笔数（0 手标记不算）。
+type StockTradeWeek struct {
+	Start string
+	Count int
 }
 
 // StockMetric 是统计曲线的七档指标。
@@ -203,6 +216,45 @@ func MetricYBounds(metric StockMetric, values []float64) *[2]float64 {
 // MetricHasReference 报告是否画 y=0 参考线。
 func MetricHasReference(metric StockMetric) bool {
 	return metric == MetricTotalPnl || metric == MetricExpectancy
+}
+
+// WeeklyTradeCounts 把一批成交按本地日历周分桶（周一到周日），从第一笔所在
+// 的周排到最后一笔所在的周。中间没有成交的周保留为 0：曲线因此保持日历的
+// 连续，而不是把停手的一周悄悄接到下一周。0 手标记不算成交。
+func WeeklyTradeCounts(trades []StockTrade) []StockTradeWeek {
+	counts := make(map[string]int, len(trades))
+	var first, last time.Time
+	for _, trade := range trades {
+		if trade.Shares <= 0 || trade.TradeTime <= 0 {
+			continue
+		}
+		start := localWeekStart(trade.TradeTime)
+		key := start.Format("2006-01-02")
+		counts[key]++
+		if first.IsZero() || start.Before(first) {
+			first = start
+		}
+		if last.IsZero() || start.After(last) {
+			last = start
+		}
+	}
+	if first.IsZero() {
+		return nil
+	}
+	weeks := make([]StockTradeWeek, 0, int(last.Sub(first)/(7*24*time.Hour))+1)
+	for start := first; !start.After(last); start = start.AddDate(0, 0, 7) {
+		key := start.Format("2006-01-02")
+		weeks = append(weeks, StockTradeWeek{Start: key, Count: counts[key]})
+	}
+	return weeks
+}
+
+// localWeekStart 是 at 所在周的周一零点（本地时区）。周从周一开始：周日属于
+// 上一个自然周，而不是下一周。
+func localWeekStart(at int64) time.Time {
+	day := time.Unix(at, 0).In(time.Local)
+	day = time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, time.Local)
+	return day.AddDate(0, 0, -((int(day.Weekday()) + 6) % 7))
 }
 
 // PointSpanLabel 是统计点在横轴上的覆盖范围文案。

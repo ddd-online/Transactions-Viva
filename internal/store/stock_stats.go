@@ -68,8 +68,29 @@ func (w *Workspace) StockStatistics(ctx context.Context, query domain.StockStati
 		return settlements[i].RoundID < settlements[j].RoundID
 	})
 	filtered := filterStockSettlements(settlements, query)
+	// The weekly activity curve reads the trades behind the settlements in
+	// view. A tag or recent-N filter narrows which rounds contribute; a month
+	// range narrows each trade by its own month, so the curve covers the months
+	// the toolbar names rather than the months those rounds happened to close
+	// in.
+	windowTrades := make([]domain.StockTrade, 0, len(trades))
+	for _, settlement := range filtered {
+		for _, trade := range byRound[settlement.RoundID] {
+			if query.StartMonth != "" {
+				month := time.Unix(trade.TradeTime, 0).Format("2006-01")
+				if month < query.StartMonth || month > query.EndMonth {
+					continue
+				}
+			}
+			windowTrades = append(windowTrades, trade)
+		}
+	}
 	principal, addRecords := stockPrincipalTimeline(ctx, db, query.AccountID)
-	result := domain.StockStatistics{Principal: account.PrincipalCents, RoundCount: len(filtered)}
+	result := domain.StockStatistics{
+		Principal:  account.PrincipalCents,
+		RoundCount: len(filtered),
+		Weeks:      domain.WeeklyTradeCounts(windowTrades),
+	}
 	if len(filtered) == 0 {
 		return result, nil
 	}
