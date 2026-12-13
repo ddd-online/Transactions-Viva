@@ -14,12 +14,11 @@ import (
 // outlineTestPage opens the notes page at a size and opens one note with the
 // given blocks. The page's first paint makes the default folder, so createNote
 // has somewhere to put the note.
-func outlineTestPage(t *testing.T, width, height int, blocks []domain.NoteBlock) (*app.Driver, *Model, *fakeWindow, *fakeRepository) {
+func outlineTestPage(t *testing.T, width, height int, blocks []domain.NoteBlock) (*app.Driver, *Model, *fakeRepository) {
 	t.Helper()
 	repo := newFakeRepository()
-	window := &fakeWindow{}
 	model := New()
-	model.SetDataSource(Sources{Tree: repo, Window: window})
+	model.SetDataSource(Sources{Tree: repo, Window: &fakeWindow{}})
 	model.SetCommands(repo.commands())
 	driver := pagetest.RunWith(t, model.View, pagetest.Options{
 		Width: width, Height: height, OnScroll: model.Scroll,
@@ -31,7 +30,7 @@ func outlineTestPage(t *testing.T, width, height int, blocks []domain.NoteBlock)
 	if err := driver.Paint(); err != nil {
 		t.Fatal(err)
 	}
-	return driver, model, window, repo
+	return driver, model, repo
 }
 
 // outlineFixture is a note with every heading level, one blank heading and text
@@ -76,42 +75,121 @@ func manyHeadingsFixture(count int) []domain.NoteBlock {
 	return blocks
 }
 
-// openOutline presses the band's outline key and waits for the paint it asks
-// for.
-func openOutline(t *testing.T, driver *app.Driver, model *Model) {
+// switchRail opens the header's mode menu and takes one of its two rows.
+func switchRail(t *testing.T, driver *app.Driver, model *Model, item string) {
 	t.Helper()
-	if !pagetest.TryClick(t, driver, "显示大纲") {
-		t.Fatal("the band has no outline toggle")
+	if !pagetest.TryClick(t, driver, "切换侧栏视图") {
+		t.Fatal("the rail header has no mode button")
 	}
 	if err := driver.Paint(); err != nil {
 		t.Fatal(err)
 	}
-	if !model.outlineShown {
-		t.Fatal("pressing 显示大纲 did not show the outline")
+	if !pagetest.TryClick(t, driver, item) {
+		t.Fatalf("the mode menu has no %q row", item)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
 	}
 }
 
-// outlineTextX is the left edge of a text painted in the outline rail, whose
-// words also appear in the body: only the rail's copy is to the right of the
-// body.
-func outlineTextX(t *testing.T, driver *app.Driver, pageWidth int, value string) float32 {
+// openOutlineRail switches the left rail from the directory to the note's
+// outline.
+func openOutlineRail(t *testing.T, driver *app.Driver, model *Model) {
 	t.Helper()
-	left := float32(pageWidth) - outlineWidth
+	switchRail(t, driver, model, "笔记大纲")
+	if model.railView != railOutline {
+		t.Fatal("the rail did not switch to the outline")
+	}
+}
+
+// railShows reports whether the rail painted value: the same words may also be
+// in the note's body, which is to the right of the split.
+func railShows(driver *app.Driver, value string) bool {
 	for _, text := range driver.Snapshot().Texts {
-		if text.Value == value && text.Bounds.X > left {
+		if text.Value == value && text.Bounds.X < 240 {
+			return true
+		}
+	}
+	return false
+}
+
+// railTextX is the left edge of a text painted in the rail: the words also
+// appear in the body, and the rail's copy is the one to the left of the split.
+func railTextX(t *testing.T, driver *app.Driver, value string) float32 {
+	t.Helper()
+	for _, text := range driver.Snapshot().Texts {
+		if text.Value == value && text.Bounds.X < 240 {
 			return text.Bounds.X
 		}
 	}
-	t.Fatalf("the outline painted no %q", value)
+	t.Fatalf("the rail painted no %q", value)
 	return 0
 }
 
-// TestNotesOutlineListsHeadingsAtTheirLevels: the outline is the note's heading
-// blocks in document order, H1 through H5 indented by level, with blank headings
-// left out and the count saying how many rows there are.
+// TestNotesRailModes: the left rail starts as the directory, its header cycles
+// to the outline and back through one menu, and the outline brings none of the
+// directory's four commands with it. The note's width is the same either way.
+func TestNotesRailModes(t *testing.T) {
+	driver, model, _ := outlineTestPage(t, 749, 580, outlineFixture())
+	if model.railView != railDirectory {
+		t.Fatal("the page did not start in the directory")
+	}
+	if !railShows(driver, "目录") {
+		t.Fatal("the directory mode did not name the header 目录")
+	}
+	if !pagetest.HasControl(driver, "搜索笔记") || !pagetest.HasControl(driver, "新建笔记") ||
+		!pagetest.HasControl(driver, "新建文件夹") {
+		t.Fatal("the directory rail is missing one of its keys")
+	}
+	if !pagetest.HasControl(driver, "展开全部") && !pagetest.HasControl(driver, "收起全部") {
+		t.Fatal("the directory rail has no expand key")
+	}
+	pane := model.bodyPane.Width
+
+	// The title search belongs to the tree; switching away closes it.
+	if !pagetest.TryClick(t, driver, "搜索笔记") {
+		t.Fatal("the directory has no 搜索笔记 key")
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	openOutlineRail(t, driver, model)
+	if model.searchOpen {
+		t.Fatal("the outline kept the directory's title search open")
+	}
+	if !railShows(driver, "大纲") {
+		t.Fatal("the outline mode did not name the header 大纲")
+	}
+	for _, tool := range []string{"搜索笔记", "新建笔记", "新建文件夹", "展开全部", "收起全部"} {
+		if pagetest.HasControl(driver, tool) {
+			t.Fatalf("the outline rail still shows its %q key", tool)
+		}
+	}
+	if !railShows(driver, "第一节") {
+		t.Fatal("the outline rail painted no headings")
+	}
+	if model.bodyPane.Width != pane {
+		t.Fatalf("switching the rail changed the note's width from %.1f to %.1f", pane, model.bodyPane.Width)
+	}
+
+	switchRail(t, driver, model, "笔记目录")
+	if model.railView != railDirectory {
+		t.Fatal("the rail did not switch back to the directory")
+	}
+	if !railShows(driver, "目录") || !pagetest.HasControl(driver, "搜索笔记") {
+		t.Fatal("the directory did not come back")
+	}
+	if railShows(driver, "第一节") {
+		t.Fatal("the outline's rows stayed after switching back")
+	}
+}
+
+// TestNotesOutlineListsHeadingsAtTheirLevels: the rail's outline is the note's
+// heading blocks in document order, H1 through H5 indented by level, with blank
+// headings left out and no count in the header.
 func TestNotesOutlineListsHeadingsAtTheirLevels(t *testing.T) {
-	driver, model, _, _ := outlineTestPage(t, 1200, 800, outlineFixture())
-	openOutline(t, driver, model)
+	driver, model, _ := outlineTestPage(t, 1200, 800, outlineFixture())
+	openOutlineRail(t, driver, model)
 
 	want := []struct {
 		level int
@@ -128,32 +206,27 @@ func TestNotesOutlineListsHeadingsAtTheirLevels(t *testing.T) {
 			t.Fatalf("outline[%d] = %+v, want level %d %q", index, model.outline[index], item.level, item.text)
 		}
 	}
-	if !pagetest.Shows(driver, "大纲") || !pagetest.Shows(driver, "6") {
-		t.Fatal("the header did not name the rail and count its rows")
-	}
-
-	first := outlineTextX(t, driver, 1200, "第一章")
+	first := railTextX(t, driver, "第一章")
 	for index, text := range []string{"第一节", "小小节", "四级", "五级"} {
-		x := outlineTextX(t, driver, 1200, text)
+		x := railTextX(t, driver, text)
 		wantX := first + float32(index+1)*outlineIndent
 		if x != wantX {
 			t.Fatalf("%q starts at %.1f, want %.1f", text, x, wantX)
 		}
 	}
-	last := outlineTextX(t, driver, 1200, "第二章")
-	if last != first {
+	if last := railTextX(t, driver, "第二章"); last != first {
 		t.Fatalf("a second H1 starts at %.1f, want the first H1's %.1f", last, first)
 	}
 }
 
 // TestNotesOutlineWithoutHeadings: a note whose headings are all blank has an
-// empty rail with its own sentence, not an empty white column.
+// empty outline with its own sentence, not a blank rail.
 func TestNotesOutlineWithoutHeadings(t *testing.T) {
-	driver, model, _, _ := outlineTestPage(t, 1200, 800, []domain.NoteBlock{
+	driver, model, _ := outlineTestPage(t, 1200, 800, []domain.NoteBlock{
 		{ID: "p", Kind: domain.NoteBlockText, Text: "只有正文的笔记。"},
 	})
-	openOutline(t, driver, model)
-	if !pagetest.Shows(driver, "暂无标题") {
+	openOutlineRail(t, driver, model)
+	if !railShows(driver, "暂无标题") {
 		t.Fatal("an empty outline painted no 暂无标题")
 	}
 	if len(model.outline) != 0 {
@@ -161,104 +234,12 @@ func TestNotesOutlineWithoutHeadings(t *testing.T) {
 	}
 }
 
-// TestNotesOutlineTradesPlacesWithTheTree: at the minimum window the tree, the
-// note and the outline do not fit together. Opening the outline lends it the
-// tree's room, showing the tree takes the room back, and both states are what
-// the workspace remembers.
-func TestNotesOutlineTradesPlacesWithTheTree(t *testing.T) {
-	driver, model, window, _ := outlineTestPage(t, 749, 580, outlineFixture())
-	if model.outlineShown || model.railHidden {
-		t.Fatal("the page did not start with the tree and no outline")
-	}
-	if !pagetest.TryClick(t, driver, "显示大纲") {
-		t.Fatal("the outline toggle is not reachable at the minimum width")
-	}
-	if err := driver.Paint(); err != nil {
-		t.Fatal(err)
-	}
-	if !model.outlineShown || !model.railHidden {
-		t.Fatalf("outline shown=%v tree hidden=%v, want both, both open", model.outlineShown, model.railHidden)
-	}
-	if !window.outlineOpen || !window.railHidden {
-		t.Fatalf("remembered outline=%v tree hidden=%v, want both true", window.outlineOpen, window.railHidden)
-	}
-	if !pagetest.Shows(driver, "第一节") {
-		t.Fatal("the open outline painted no headings")
-	}
-
-	// The tree's key takes the room back; the outline yields.
-	if !pagetest.TryClick(t, driver, "显示目录") {
-		t.Fatal("the hidden tree has no key to bring it back")
-	}
-	if err := driver.Paint(); err != nil {
-		t.Fatal(err)
-	}
-	if model.railHidden || model.outlineShown || model.outlineOpen || window.outlineOpen {
-		t.Fatalf("after showing the tree: hidden=%v shown=%v open=%v remembered=%v",
-			model.railHidden, model.outlineShown, model.outlineOpen, window.outlineOpen)
-	}
-
-	// Opening it again lends it the tree's room again.
-	openOutline(t, driver, model)
-	if !model.railHidden {
-		t.Fatal("the second opening did not lend the tree's room")
-	}
-	// Closing the outline leaves the tree as the user left it.
-	if !pagetest.TryClick(t, driver, "隐藏大纲") {
-		t.Fatal("the open outline has no key to close it")
-	}
-	if err := driver.Paint(); err != nil {
-		t.Fatal(err)
-	}
-	if model.outlineShown || window.outlineOpen {
-		t.Fatal("closing the outline was not remembered")
-	}
-	if !model.railHidden {
-		t.Fatal("closing the outline also restored the tree, which the user did not ask for")
-	}
-}
-
-// TestNotesOutlineYieldsToANarrowWindowWithoutForgetting: the layout closes the
-// outline when the window cannot hold three columns, but the remembered choice
-// stays open; widening the window brings it back.
-func TestNotesOutlineYieldsToANarrowWindowWithoutForgetting(t *testing.T) {
-	driver, model, window, _ := outlineTestPage(t, 1200, 800, outlineFixture())
-	openOutline(t, driver, model)
-	if model.railHidden {
-		t.Fatal("the tree hid at 1200, where all three columns fit")
-	}
-	if err := driver.Resize(749, 580); err != nil {
-		t.Fatal(err)
-	}
-	if err := driver.Paint(); err != nil {
-		t.Fatal(err)
-	}
-	if model.outlineShown {
-		t.Fatal("the outline stayed at a width where three columns cannot fit")
-	}
-	if !model.outlineOpen || !window.outlineOpen {
-		t.Fatal("a resize forgot the open outline")
-	}
-	if model.railHidden {
-		t.Fatal("a resize hid the tree instead of the outline")
-	}
-	if err := driver.Resize(1200, 800); err != nil {
-		t.Fatal(err)
-	}
-	if err := driver.Paint(); err != nil {
-		t.Fatal(err)
-	}
-	if !model.outlineShown {
-		t.Fatal("the outline did not come back when the room did")
-	}
-}
-
 // TestNotesOutlineJumpsWithoutMovingTheCaret: clicking a heading scrolls it to
 // the top of the body, makes it the active row and leaves the writing caret
 // where it was.
 func TestNotesOutlineJumpsWithoutMovingTheCaret(t *testing.T) {
-	driver, model, _, _ := outlineTestPage(t, 1200, 800, scrollableOutlineFixture())
-	openOutline(t, driver, model)
+	driver, model, _ := outlineTestPage(t, 1200, 800, scrollableOutlineFixture())
+	openOutlineRail(t, driver, model)
 	caret := model.draft.editor().Caret()
 
 	if !pagetest.TryClick(t, driver, "第二章") {
@@ -286,8 +267,8 @@ func TestNotesOutlineJumpsWithoutMovingTheCaret(t *testing.T) {
 // TestNotesOutlineKeyboardMovesThenJumps: the arrows only move the rail's
 // keyboard row; Enter is what takes the note there.
 func TestNotesOutlineKeyboardMovesThenJumps(t *testing.T) {
-	driver, model, _, _ := outlineTestPage(t, 1200, 800, scrollableOutlineFixture())
-	openOutline(t, driver, model)
+	driver, model, _ := outlineTestPage(t, 1200, 800, scrollableOutlineFixture())
+	openOutlineRail(t, driver, model)
 	if !pagetest.TryClick(t, driver, "第一章") {
 		t.Fatal("the outline has no 第一章 row")
 	}
@@ -330,8 +311,8 @@ func TestNotesOutlineKeyboardMovesThenJumps(t *testing.T) {
 // and the rail scrolls itself when that row leaves its viewport.
 func TestNotesOutlineFollowsTheReadingPosition(t *testing.T) {
 	const count = 40
-	driver, model, _, _ := outlineTestPage(t, 1200, 800, manyHeadingsFixture(count))
-	openOutline(t, driver, model)
+	driver, model, _ := outlineTestPage(t, 1200, 800, manyHeadingsFixture(count))
+	openOutlineRail(t, driver, model)
 	if len(model.outline) != count {
 		t.Fatalf("outline = %d rows, want %d", len(model.outline), count)
 	}
@@ -351,11 +332,11 @@ func TestNotesOutlineFollowsTheReadingPosition(t *testing.T) {
 }
 
 // TestNotesOutlineUpdatesWithTheDraft: the outline is derived, so renaming or
-// re-leveling a heading, or emptying it, changes the rail on the next paint and
-// is never written down.
+// emptying a heading changes the rail on the next paint and is never written
+// down.
 func TestNotesOutlineUpdatesWithTheDraft(t *testing.T) {
-	driver, model, _, _ := outlineTestPage(t, 1200, 800, outlineFixture())
-	openOutline(t, driver, model)
+	driver, model, _ := outlineTestPage(t, 1200, 800, outlineFixture())
+	openOutlineRail(t, driver, model)
 
 	blocks := outlineFixture()
 	blocks[0].Text = "第一章 · 改名"
@@ -367,7 +348,7 @@ func TestNotesOutlineUpdatesWithTheDraft(t *testing.T) {
 	if model.outline[0].text != "第一章 · 改名" {
 		t.Fatalf("renamed heading = %q", model.outline[0].text)
 	}
-	if !pagetest.Shows(driver, "第一章 · 改名") {
+	if !railShows(driver, "第一章 · 改名") {
 		t.Fatal("the rail did not paint the renamed heading")
 	}
 	for _, item := range model.outline {

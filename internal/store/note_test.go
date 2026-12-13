@@ -396,23 +396,6 @@ func TestNotesRailWidthIsRemembered(t *testing.T) {
 	if hidden, err := workspace.NoteRailHidden(ctx); err != nil || hidden {
 		t.Fatalf("NoteRailHidden after showing again = %v, %v", hidden, err)
 	}
-
-	// The outline rail is closed until a workspace stores that it was opened.
-	if open, err := workspace.NoteOutlineOpen(ctx); err != nil || open {
-		t.Fatalf("NoteOutlineOpen before it was opened = %v, %v", open, err)
-	}
-	if err := workspace.SetNoteOutlineOpen(ctx, true); err != nil {
-		t.Fatalf("SetNoteOutlineOpen(true): %v", err)
-	}
-	if open, err := workspace.NoteOutlineOpen(ctx); err != nil || !open {
-		t.Fatalf("NoteOutlineOpen = %v, %v", open, err)
-	}
-	if err := workspace.SetNoteOutlineOpen(ctx, false); err != nil {
-		t.Fatalf("SetNoteOutlineOpen(false): %v", err)
-	}
-	if open, err := workspace.NoteOutlineOpen(ctx); err != nil || open {
-		t.Fatalf("NoteOutlineOpen after closing = %v, %v", open, err)
-	}
 }
 
 // TestNotesSaveMarks: a block's inline formats are saved with it and read back in

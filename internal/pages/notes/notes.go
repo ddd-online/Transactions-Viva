@@ -12,7 +12,6 @@ package notes
 
 import (
 	"context"
-	"strconv"
 	"strings"
 	"time"
 
@@ -53,13 +52,9 @@ const (
 	editorMinWidth float32 = 420
 )
 
-// outlineWidth is the outline rail's fixed width: an index of one note, narrower
-// than the tree of every note. outlineIndent is one heading level's step inside
-// it; H5 therefore stands four steps in.
-const (
-	outlineWidth  float32 = 220
-	outlineIndent float32 = 12
-)
+// outlineIndent is one heading level's step in the rail's outline; H5 therefore
+// stands four steps in.
+const outlineIndent float32 = 12
 
 // savePhase is what the header says about the draft.
 type savePhase uint8
@@ -112,6 +107,16 @@ type outlineItem struct {
 	text  string
 }
 
+// railView is what the left rail shows: the notes directory or the open note's
+// outline. It is view state, not note data, and the page starts in the
+// directory on every launch.
+type railView uint8
+
+const (
+	railDirectory railView = iota
+	railOutline
+)
+
 // nodeForm is the 新建文件夹 / 重命名 dialog.
 type nodeForm struct {
 	open   bool
@@ -147,8 +152,8 @@ type Repository interface {
 }
 
 // WindowState is the per-workspace view state the page keeps across launches:
-// the note opened last, the tree column's width and whether it was hidden, and
-// whether the outline rail is open. It is not note data, so it has its own seam.
+// the note opened last, and the tree column's width and whether it was hidden.
+// It is not note data, so it has its own seam.
 type WindowState interface {
 	LastNoteID(ctx context.Context) (string, error)
 	SetLastNoteID(ctx context.Context, id string) error
@@ -156,8 +161,6 @@ type WindowState interface {
 	SetNoteRailWidth(ctx context.Context, width float32) error
 	NoteRailHidden(ctx context.Context) (bool, error)
 	SetNoteRailHidden(ctx context.Context, hidden bool) error
-	NoteOutlineOpen(ctx context.Context) (bool, error)
-	SetNoteOutlineOpen(ctx context.Context, open bool) error
 }
 
 var (
@@ -173,11 +176,10 @@ type Model struct {
 	window WindowState
 	cmds   Commands
 
-	// nodes and children are the whole tree, noteCount its notes; rows are the
-	// visible part of it, rebuilt when the tree, a fold or the filter changed,
-	// and tree is the Viva tree that shows them.
+	// nodes and children are the whole tree; rows are the visible part of it,
+	// rebuilt when the tree, a fold or the filter changed, and tree is the Viva
+	// tree that shows them.
 	nodes     map[string]domain.NoteNode
-	noteCount int
 	children  map[string][]string
 	rows      []treeRow
 	rowsDirty bool
@@ -238,18 +240,21 @@ type Model struct {
 	// railHidden hides the tree column: the note then has the whole window,
 	// which is what the band's panel button is for.
 	railHidden bool
-	// outlineOpen is the outline rail's remembered state; outlineShown is the
-	// state this paint can afford (see outlineRoom), and pageViewWidth is the width
-	// the last paint worked with, so the page can tell whether three columns fit.
-	outlineOpen   bool
-	outlineShown  bool
-	pageViewWidth float32
+	// railView is what the left rail shows: the notes directory or the open
+	// note's outline. railMenu is the mode menu under the rail's header button.
+	// The page starts in the directory on every launch.
+	railView railView
+	railMenu bool
 	// outline is the note's headings in document order, rebuilt whenever the body
 	// layout rebuilds; outlineActive is the section the reader is in, and
 	// outlineList is the rail's keyboard and scrolling state.
 	outline       []outlineItem
 	outlineActive int
 	outlineList   ui.ListState
+	// outlineDirty says an edit since the last paint changed the blocks the
+	// outline reads. The rail is declared before the body, so the outline is
+	// rebuilt at the start of the paint, not inside the body's layout.
+	outlineDirty bool
 
 	// title is the note's title field, titleText its last read value and
 	// titleID its identity in the band.
@@ -459,8 +464,7 @@ func (m *Model) SetDataSource(sources Sources) {
 	m.railLoaded, m.railDragged = false, false
 	m.railHidden = false
 	m.split.Pos = layout.RailWidth
-	m.outlineOpen, m.outlineShown = false, false
-	m.pageViewWidth = 0
+	m.railView, m.railMenu = railDirectory, false
 	m.outline, m.outlineActive = nil, -1
 	m.outlineList = ui.ListState{}
 	m.outlineList.Label = m.outlineLabel
@@ -480,8 +484,8 @@ func (m *Model) Reload() {
 		return
 	}
 	if !m.railLoaded {
-		// The tree's width, its visibility and the outline's state are read once,
-		// so a reload never undoes what the user just did to them.
+		// The tree's width and its visibility are read once, so a reload never
+		// undoes what the user just did to them.
 		m.railLoaded = true
 		if m.window != nil {
 			if width, err := m.window.NoteRailWidth(context.Background()); err == nil && width > 0 {
@@ -489,9 +493,6 @@ func (m *Model) Reload() {
 			}
 			if hidden, err := m.window.NoteRailHidden(context.Background()); err == nil {
 				m.railHidden = hidden
-			}
-			if open, err := m.window.NoteOutlineOpen(context.Background()); err == nil {
-				m.outlineOpen = open
 			}
 		}
 	}
@@ -519,6 +520,7 @@ func (m *Model) Reload() {
 	m.focusTitle = false
 	m.draft.document.clear()
 	m.draft.open()
+	m.outlineDirty = true
 	m.rebuildRows()
 	if m.window != nil {
 		if last, err := m.window.LastNoteID(context.Background()); err == nil && last != "" {
@@ -546,12 +548,6 @@ func (m *Model) Read() {
 	for _, node := range nodes {
 		m.nodes[node.ID] = node
 		m.expanded[node.ID] = node.Expanded
-	}
-	m.noteCount = 0
-	for _, node := range nodes {
-		if node.Kind == domain.NoteKindNote {
-			m.noteCount++
-		}
 	}
 	for _, node := range nodes {
 		m.children[node.ParentID] = append(m.children[node.ParentID], node.ID)
@@ -592,6 +588,10 @@ func (m *Model) View(c ui.C) {
 	}
 	m.noticeEdits()
 	m.settleDraft(c)
+	if m.outlineDirty {
+		m.buildOutline()
+		m.outlineDirty = false
+	}
 	// The grip's menu is Viva's, which closes itself on a choice, on Escape and on
 	// a press outside: its rows go away with the keyboard. The note takes the
 	// keyboard back in the paint after the close.
@@ -614,8 +614,6 @@ func (m *Model) View(c ui.C) {
 		}
 	}
 	m.settleSplit()
-	m.pageViewWidth = c.Bounds().Width
-	m.outlineShown = m.outlineOpen && m.outlineRoom(m.pageViewWidth)
 	ui.Row(c).Grow(1).FillWidth().Children(func() {
 		if !m.railHidden {
 			m.rail(c)
@@ -627,12 +625,6 @@ func (m *Model) View(c ui.C) {
 				})
 		}
 		m.detail(c)
-		if m.outlineShown {
-			// A fixed rail needs no draggable edge: the note keeps the room the
-			// tree and the outline leave, and a hairline is the only boundary.
-			ui.Divider(c).FillHeight()
-			m.outlineRail(c)
-		}
 	})
 	m.formDialog(c)
 	m.deleteDialog(c)
@@ -640,92 +632,148 @@ func (m *Model) View(c ui.C) {
 	ui.Toasts(c, &m.toaster)
 }
 
-// rail is the tree column: the section's title and count with its four
-// commands, the title search under them while 搜索笔记 has it open, and the tree.
+// rail is the left column. Its header is the mode button: the notes directory
+// with the four tree commands, or the open note's outline with no commands. The
+// outline is derived from the note's headings, so it lives in this rail instead
+// of a second one on the right.
 func (m *Model) rail(c ui.C) {
-	text := strings.TrimSpace(m.filter.Text())
-	if text != m.filterText {
-		m.filterText = text
-		m.rowsDirty = true
-		m.rebuildRows()
-	}
 	width := m.split.Pos
 	if width <= 0 {
 		width = layout.RailWidth
 	}
 	layout.Rail(c, width, func(c ui.C) {
 		layout.SectionHeader(c, layout.Inset).Children(func() {
-			typography.Section(c, "笔记")
-			layout.SectionCount(c, strconv.Itoa(m.noteCount))
+			m.railModeButton(c)
 			ui.Spacer(c)
-			m.toolbar(c)
+			if m.railView == railDirectory {
+				m.toolbar(c)
+			}
 		})
-		if m.searchOpen {
-			ui.Column(c).FillWidth().PadX(layout.Inset).PadBottom(4).Children(func() {
-				c.Key("note-search")
-				m.filterID = ui.ID(c)
-				// The button that opened it painted before this field in the
-				// same pass, so the request lands on the field the pass declares.
-				if m.findFocus {
-					c.Canvas().RequestFocus(m.filterID)
-					m.findFocus = false
-				}
-				field := ui.TextField(c, &m.filter, "过滤笔记", "搜索文件夹、笔记", ui.WithID(m.filterID)).FillWidth()
-				field.OnKey(func(event gfx.KeyEvent) gfx.EventResult {
-					if event.Key != gfx.KeyEscape {
-						return gfx.EventResult{}
-					}
-					m.closeSearch()
-					return gfx.EventResult{Handled: true, Repaint: true}
-				})
-			})
+		if m.railView == railOutline {
+			ui.Divider(c)
+			m.outlineBody(c)
+			return
 		}
-		// The rule under the header stays; the rows begin right below it, so
-		// the header and its tree are one block with no gap between them.
-		ui.Divider(c)
-		if len(m.rows) == 0 && m.filterText != "" {
-			emptystate.Notice(c, "没有匹配的笔记或文件夹")
-		} else {
-			// The tree keeps the page's inset on both sides, so a row's highlight
-			// floats inside the rail instead of touching its edges, and the trees' own
-			// inset above, so the first row starts below the header's rule.
-			ui.Column(c).Grow(1).FillWidth().PadX(layout.Inset).PadTop(layout.TreeTopInset).Children(func() {
-				ui.Tree(c, &m.tree, len(m.rows), m.rowLabel, func(index int) {
-					m.rowContent(c, index)
-				}).Label("笔记列表").Grow(1)
-			})
-			m.treeChanges()
+		m.treeBody(c)
+	})
+}
+
+// railModeButton is the rail's header: the current mode's name and a chevron,
+// opening the menu that switches between the note directory and the outline. It
+// lights while its menu is open, like the note's own menu.
+func (m *Model) railModeButton(c ui.C) {
+	theme := c.Theme()
+	label := "目录"
+	if m.railView == railOutline {
+		label = "大纲"
+	}
+	row := ui.Row(c).Height(bandControlHeight).Gap(4).Items(ui.Center).
+		HitWith(ui.ID(c), "切换侧栏视图", gfx.HitOptions{
+			Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand,
+		}).Hover(ui.Look{}.Background(state.Hover(*theme))).
+		Focus(ui.Look{}.Ring(2, theme.Ring)).
+		Radius(theme.Metrics.RadiusControl)
+	if m.railMenu {
+		row.Background(state.Selected(*theme))
+	}
+	row.Children(func() {
+		typography.Section(c, label)
+		ui.Icon(c, icons.ChevronDown).Size(12, 12).Color(theme.MutedForeground)
+	})
+	if row.Clicked() {
+		m.railMenu = !m.railMenu
+	}
+	ui.Menu(c, row, &m.railMenu, func(items *ui.MenuItems) {
+		items.WidthRange(160, 160)
+		if items.Item("笔记目录").Checked(m.railView == railDirectory).Clicked() {
+			m.setRailView(railDirectory)
+		}
+		if items.Item("笔记大纲").Checked(m.railView == railOutline).Clicked() {
+			m.setRailView(railOutline)
 		}
 	})
 }
 
-// outlineRail is the note's heading index: the count, the rules, then every
-// heading in document order. It is derived from the draft each time the body
-// lays out, so it never goes stale and never has to be saved.
-func (m *Model) outlineRail(c ui.C) {
-	ui.Column(c).Width(outlineWidth).MinWidth(outlineWidth).Shrink(0).FillHeight().
-		Children(func() {
-			layout.SectionHeader(c, layout.Inset).Children(func() {
-				typography.Section(c, "大纲")
-				layout.SectionCount(c, strconv.Itoa(len(m.outline)))
-				ui.Spacer(c)
-			})
-			ui.Divider(c)
-			if len(m.outline) == 0 {
-				emptystate.Notice(c, "暂无标题")
-				return
+// setRailView switches what the rail shows. Switching away from the directory
+// closes its title search, which only filters the tree; the mode is not
+// remembered, so every launch opens in the directory.
+func (m *Model) setRailView(view railView) {
+	m.railMenu = false
+	if m.railView == view {
+		return
+	}
+	m.railView = view
+	if m.searchOpen {
+		m.closeSearch()
+	}
+}
+
+// treeBody is the directory: the title search while 搜索笔记 has it open, then
+// the tree.
+func (m *Model) treeBody(c ui.C) {
+	text := strings.TrimSpace(m.filter.Text())
+	if text != m.filterText {
+		m.filterText = text
+		m.rowsDirty = true
+		m.rebuildRows()
+	}
+	if m.searchOpen {
+		ui.Column(c).FillWidth().PadX(layout.Inset).PadBottom(4).Children(func() {
+			c.Key("note-search")
+			m.filterID = ui.ID(c)
+			// The button that opened it painted before this field in the
+			// same pass, so the request lands on the field the pass declares.
+			if m.findFocus {
+				c.Canvas().RequestFocus(m.filterID)
+				m.findFocus = false
 			}
-			m.syncOutline(c)
-			ui.Column(c).Grow(1).FillWidth().PadX(layout.Inset).PadTop(layout.TreeTopInset).
-				Children(func() {
-					ui.List(c, &m.outlineList, len(m.outline), m.outlineRow).
-						Label("笔记大纲").Grow(1)
-					// Enter and a double click submit the row the keyboard is on;
-					// a single click jumps in outlineRow, where the row itself is.
-					if row, ok := m.outlineList.Submitted(); ok {
-						m.jumpToOutline(row)
-					}
-				})
+			field := ui.TextField(c, &m.filter, "过滤笔记", "搜索文件夹、笔记", ui.WithID(m.filterID)).FillWidth()
+			field.OnKey(func(event gfx.KeyEvent) gfx.EventResult {
+				if event.Key != gfx.KeyEscape {
+					return gfx.EventResult{}
+				}
+				m.closeSearch()
+				return gfx.EventResult{Handled: true, Repaint: true}
+			})
+		})
+	}
+	// The rule under the header stays; the rows begin right below it, so
+	// the header and its tree are one block with no gap between them.
+	ui.Divider(c)
+	if len(m.rows) == 0 && m.filterText != "" {
+		emptystate.Notice(c, "没有匹配的笔记或文件夹")
+	} else {
+		// The tree keeps the page's inset on both sides, so a row's highlight
+		// floats inside the rail instead of touching its edges, and the trees' own
+		// inset above, so the first row starts below the header's rule.
+		ui.Column(c).Grow(1).FillWidth().PadX(layout.Inset).PadTop(layout.TreeTopInset).Children(func() {
+			ui.Tree(c, &m.tree, len(m.rows), m.rowLabel, func(index int) {
+				m.rowContent(c, index)
+			}).Label("笔记列表").Grow(1)
+		})
+		m.treeChanges()
+	}
+}
+
+// outlineBody is the open note's heading index: every heading in document
+// order, with the rail header naming it above and none of the directory's
+// commands. It shares the list state that carries the keyboard, the active fill
+// and the rail's own scroll.
+func (m *Model) outlineBody(c ui.C) {
+	if len(m.outline) == 0 {
+		emptystate.Notice(c, "暂无标题")
+		return
+	}
+	m.syncOutline(c)
+	ui.Column(c).Grow(1).FillWidth().PadX(layout.Inset).PadTop(layout.TreeTopInset).
+		Children(func() {
+			ui.List(c, &m.outlineList, len(m.outline), m.outlineRow).
+				Label("笔记大纲").Grow(1)
+			// Enter and a double click submit the row the keyboard is on;
+			// a single click jumps in outlineRow, where the row itself is.
+			if row, ok := m.outlineList.Submitted(); ok {
+				m.jumpToOutline(row)
+			}
 		})
 }
 
@@ -835,57 +883,10 @@ func (m *Model) jumpToOutline(row int) {
 	m.scroll = max(target, 0)
 }
 
-// outlineRoom reports whether the page can show the tree, the note at its
-// minimum measure and the outline together. The note keeps 420 pixels whatever
-// opens or closes; an outline that does not fit is not painted, and its
-// remembered open state stays for the window that can show it again.
-func (m *Model) outlineRoom(pageWidth float32) bool {
-	if pageWidth <= 0 {
-		return false
-	}
-	available := pageWidth - outlineWidth - 1
-	if !m.railHidden {
-		available -= m.railWidth() + 1
-	}
-	return available >= editorMinWidth
-}
-
-// railWidth is the tree column's current width, stored on the splitter.
-func (m *Model) railWidth() float32 {
-	if m.split.Pos > 0 {
-		return m.split.Pos
-	}
-	return layout.RailWidth
-}
-
 // toggleRail shows or hides the tree column, and remembers which the workspace
-// was left in. Showing the tree in a window that cannot also hold the outline
-// closes the outline: the two side rails take turns on a narrow window.
+// was left in. The rail's mode inside it is not remembered.
 func (m *Model) toggleRail() {
 	m.setRailHidden(!m.railHidden)
-	if !m.railHidden && m.outlineOpen && !m.outlineRoom(m.pageViewWidth) {
-		m.setOutlineOpen(false)
-	}
-}
-
-// toggleOutline opens or closes the outline rail. On a window that cannot hold
-// the tree, the note and the outline together, opening it also hides the tree;
-// a window too narrow for the open rail hides it without forgetting that the
-// user asked for it.
-func (m *Model) toggleOutline(c ui.C) {
-	// Opening or closing moves the columns, so it lands after the paint that
-	// asked for it, like the other structural commands on this page.
-	c.After(func() {
-		if m.outlineShown {
-			m.setOutlineOpen(false)
-			return
-		}
-		m.setOutlineOpen(true)
-		if m.railHidden || m.outlineRoom(m.pageViewWidth) {
-			return
-		}
-		m.setRailHidden(true)
-	})
 }
 
 func (m *Model) setRailHidden(hidden bool) {
@@ -894,16 +895,6 @@ func (m *Model) setRailHidden(hidden bool) {
 		return
 	}
 	if err := m.window.SetNoteRailHidden(context.Background(), hidden); err != nil {
-		m.report(err)
-	}
-}
-
-func (m *Model) setOutlineOpen(open bool) {
-	m.outlineOpen = open
-	if m.window == nil {
-		return
-	}
-	if err := m.window.SetNoteOutlineOpen(context.Background(), open); err != nil {
 		m.report(err)
 	}
 }
@@ -1529,6 +1520,7 @@ func (m *Model) openNote(id string) {
 // in doc and the block attributes beside it, one block per line.
 func (m *Model) loadBlocks(blocks []domain.NoteBlock) {
 	m.countsDirty = true
+	m.outlineDirty = true
 	m.draft.document.load(blocks)
 	m.bodyLayout = bodyLayout{}
 }
@@ -1777,6 +1769,7 @@ func (m *Model) noticeEdits() {
 func (m *Model) edited() {
 	m.draft.touch()
 	m.countsDirty = true
+	m.outlineDirty = true
 }
 
 // markDirty records a change that has no undo step of its own, such as a rename.

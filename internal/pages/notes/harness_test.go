@@ -242,13 +242,11 @@ func (r *fakeRepository) SaveNote(_ context.Context, note domain.Note) (domain.N
 }
 
 // fakeWindow is the per-workspace view state in memory: the note opened last,
-// the tree column's width and whether it is hidden, and whether the outline is
-// open.
+// the tree column's width and whether it is hidden.
 type fakeWindow struct {
-	lastNote    string
-	railWidth   float32
-	railHidden  bool
-	outlineOpen bool
+	lastNote   string
+	railWidth  float32
+	railHidden bool
 }
 
 func (w *fakeWindow) LastNoteID(context.Context) (string, error) { return w.lastNote, nil }
@@ -269,13 +267,6 @@ func (w *fakeWindow) NoteRailHidden(context.Context) (bool, error) { return w.ra
 
 func (w *fakeWindow) SetNoteRailHidden(_ context.Context, hidden bool) error {
 	w.railHidden = hidden
-	return nil
-}
-
-func (w *fakeWindow) NoteOutlineOpen(context.Context) (bool, error) { return w.outlineOpen, nil }
-
-func (w *fakeWindow) SetNoteOutlineOpen(_ context.Context, open bool) error {
-	w.outlineOpen = open
 	return nil
 }
 

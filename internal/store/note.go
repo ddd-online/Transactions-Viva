@@ -623,41 +623,6 @@ func (w *Workspace) SetNoteRailHidden(ctx context.Context, hidden bool) error {
 	return err
 }
 
-// NoteOutlineOpen says the 笔记 outline rail was left open. A workspace that
-// never stored it starts with the outline closed: it is an optional index, not
-// the page's first column.
-func (w *Workspace) NoteOutlineOpen(ctx context.Context) (bool, error) {
-	db, err := w.dbHandle()
-	if err != nil {
-		return false, err
-	}
-	var value string
-	err = db.QueryRowContext(ctx, "SELECT value FROM app_meta WHERE key = 'note_outline_open'").Scan(&value)
-	if err == sql.ErrNoRows {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return strings.TrimSpace(value) == "1", nil
-}
-
-// SetNoteOutlineOpen remembers whether the 笔记 outline rail is showing.
-func (w *Workspace) SetNoteOutlineOpen(ctx context.Context, open bool) error {
-	db, err := w.dbHandle()
-	if err != nil {
-		return err
-	}
-	value := "0"
-	if open {
-		value = "1"
-	}
-	_, err = db.ExecContext(ctx,
-		"INSERT INTO app_meta(key, value) VALUES ('note_outline_open', ?) "+
-			"ON CONFLICT(key) DO UPDATE SET value = excluded.value", value)
-	return err
-}
-
 // SetNoteRailWidth remembers the width of the 笔记 tree column, so the split the
 // user dragged comes back with the workspace.
 func (w *Workspace) SetNoteRailWidth(ctx context.Context, width float32) error {

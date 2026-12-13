@@ -331,7 +331,6 @@ func (m *Model) layoutBody(canvas *gfx.Canvas, width float32, theme *ui.Theme) {
 	if width != m.bodyLayout.width {
 		m.wraps = nil
 	}
-	m.buildOutline()
 	layout := bodyLayout{width: width, value: value}
 	layout.listNumbers = domain.NoteListNumbers(m.draft.blocks())
 	y := bodyTopInset
@@ -1093,6 +1092,7 @@ func (m *Model) undo() {
 	m.bodyLayout = bodyLayout{}
 	m.selectedImage = -1
 	m.countsDirty = true
+	m.outlineDirty = true
 }
 
 // slashTrigger reports whether the text just typed asks for the block menu: the
