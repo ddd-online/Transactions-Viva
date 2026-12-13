@@ -7,6 +7,9 @@ import (
 	"time"
 
 	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/headless"
+	"github.com/vivaui/viva/ui"
 
 	"transactions/internal/domain"
 	"transactions/internal/pages/pagetest"
@@ -176,6 +179,78 @@ func TestCompletionFaceHoversAsACircle(t *testing.T) {
 	if !washed {
 		t.Fatal("hovering the completion control painted no wash")
 	}
+}
+
+// TestProgressDoneDrawsOneCheck: a progress record marked done shows its check
+// once. The check is a painted icon and the snapshot lists only hits and text, so
+// this test reads the frame's pixels: a duplicated check sits beside the first
+// and makes the green mark twice as wide as the face it belongs to.
+func TestProgressDoneDrawsOneCheck(t *testing.T) {
+	driver, session := paintDoneProgress(t)
+	check, found := pagetest.FindHit(driver, func(hit gfx.Hit) bool {
+		return hit.Label == "勾选进度"
+	})
+	if !found {
+		t.Fatal("the expanded row has no completion control")
+	}
+	picture, err := session.Image()
+	if err != nil {
+		// The offscreen renderer is platform machinery, not the page; without it
+		// this test cannot see a mark at all.
+		t.Skipf("this machine cannot render the frame offscreen: %v", err)
+	}
+	left, top, right, bottom := check.Bounds.X, check.Bounds.Y,
+		check.Bounds.X+check.Bounds.Width, check.Bounds.Y+check.Bounds.Height
+	minX, minY, maxX, maxY := 1<<30, 1<<30, -1, -1
+	green := 0
+	for y := int(top); y < int(bottom); y++ {
+		for x := int(left); x < int(right); x++ {
+			red, greenChannel, blue, _ := picture.At(x, y).RGBA()
+			if int(greenChannel) <= int(red)+40*257 || int(greenChannel) <= int(blue)+40*257 {
+				continue
+			}
+			green++
+			minX, maxX = min(minX, x), max(maxX, x)
+			minY, maxY = min(minY, y), max(maxY, y)
+		}
+	}
+	if green == 0 {
+		t.Fatal("the done record painted no check")
+	}
+	if width := maxX - minX + 1; float32(width) > boardMarkWidth {
+		t.Fatalf("the done check is %d px wide, want one %g px face: the record paints more than one check", width, boardMarkWidth)
+	}
+	if height := maxY - minY + 1; float32(height) > boardMarkWidth {
+		t.Fatalf("the done check is %d px tall, want one %g px face: the record paints more than one check", height, boardMarkWidth)
+	}
+}
+
+// paintDoneProgress opens the board on one item whose only progress record is
+// done, expands it, and returns the session so a test can read the frame.
+func paintDoneProgress(t *testing.T) (*app.Driver, *headless.Session) {
+	t.Helper()
+	repo := &boardRepo{cards: []domain.TodoCard{{
+		ID: "c1", Title: "工作", Items: []domain.TodoItem{{
+			ID: "i1", CardID: "c1", Title: "第一件", CreatedAt: 1,
+			Progress: []domain.TodoProgress{{ID: "p1", ItemID: "i1", Content: "做完的记录", CreatedAt: 1, Done: true}},
+		}},
+	}}}
+	model := New()
+	model.SetRepository(repo)
+	theme := ui.LightTheme()
+	page := ui.NewPage(ui.PageConfig{View: model.View, Theme: &theme})
+	session, err := headless.Open(ui.Configure(page, app.Config{Width: 1200, Height: 800}), nil, headless.Options{Scale: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { session.Close() })
+	driver := session.Driver()
+	pagetest.Advance(t, driver, 200*time.Millisecond)
+	if !pagetest.TryClick(t, driver, "展开进度 第一件") {
+		t.Fatal("the board row has no expansion control")
+	}
+	pagetest.Advance(t, driver, 300*time.Millisecond)
+	return driver, session
 }
 
 // TestProgressRecordsWrapInsteadOfTruncating pins the fix for the progress log: a

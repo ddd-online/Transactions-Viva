@@ -261,11 +261,6 @@ func (m *Model) progressRow(c ui.C, progress *domain.TodoProgress) {
 					}
 				})
 		})
-		check.Children(func() {
-			if progress.Done {
-				ui.Icon(c, icons.CircleCheck).Size(12, 12).Color(theme.Success)
-			}
-		})
 		if check.Clicked() {
 			if err := m.todos.SetTodoProgressDone(m.context(), progress.ID, !progress.Done); err != nil {
 				m.fail(err)
