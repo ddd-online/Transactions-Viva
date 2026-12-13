@@ -299,6 +299,27 @@ func takesText(kind string) bool {
 // out by a box; every other page leaves its leading to the framework.
 func lineHeight(size float32) float32 { return size + 7 }
 
+// buildOutline rebuilds the derived outline from the blocks the body just
+// synced: every heading, H1 through H5, with words, in document order. A blank
+// heading has no name to read in the rail, so it stays out until it is named.
+func (m *Model) buildOutline() {
+	m.outline = m.outline[:0]
+	for index := range m.draft.blocks() {
+		block := m.draft.blocks()[index]
+		if block.Kind != domain.NoteBlockHeading || block.Level < 1 || block.Level > 5 {
+			continue
+		}
+		text := strings.TrimSpace(block.Text)
+		if text == "" {
+			continue
+		}
+		m.outline = append(m.outline, outlineItem{block: index, level: block.Level, text: text})
+	}
+	if m.outlineActive >= len(m.outline) {
+		m.outlineActive = -1
+	}
+}
+
 // layoutBody lays the blocks out at width, rebuilding only when the text or the
 // width changed.
 func (m *Model) layoutBody(canvas *gfx.Canvas, width float32, theme *ui.Theme) {
@@ -310,6 +331,7 @@ func (m *Model) layoutBody(canvas *gfx.Canvas, width float32, theme *ui.Theme) {
 	if width != m.bodyLayout.width {
 		m.wraps = nil
 	}
+	m.buildOutline()
 	layout := bodyLayout{width: width, value: value}
 	layout.listNumbers = domain.NoteListNumbers(m.draft.blocks())
 	y := bodyTopInset

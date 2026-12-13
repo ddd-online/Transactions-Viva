@@ -39,10 +39,14 @@ const (
 	linkMarkSize float32 = 14
 	// bandRuleHeight is the hairline between the type keys and the insert commands.
 	bandRuleHeight float32 = 24
+	// bandTrailingGap is the air between the note's menu and the outline toggle
+	// at the band's trailing edge.
+	bandTrailingGap float32 = 4
 )
 
 // editorBand is the strip under the title: the directory toggle, then the type
-// keys and the insert commands, then the note's own menu on the far edge.
+// keys and the insert commands, then the note's own menu and the outline toggle
+// on the far edge.
 func (m *Model) editorBand(c ui.C) {
 	ui.Row(c).Height(layout.SectionHeaderHeight).FillWidth().PadX(layout.Inset).
 		Items(ui.Center).Children(func() {
@@ -52,11 +56,11 @@ func (m *Model) editorBand(c ui.C) {
 		// own centre instead of 80px left of it. A narrow band skips the mirror:
 		// the room it would take is the room the keys need.
 		if m.showBlockCommands() {
-			ui.Spacer(c).Width(noteInfoWidth - bandControlHeight).Grow(0).Shrink(0)
+			ui.Spacer(c).Width(noteInfoWidth + bandTrailingGap).Grow(0).Shrink(0)
 		}
-		// The commands are the band's middle: the toggle keeps the leading edge
-		// and the note's menu the trailing one, so the centred group sits on the
-		// band's own centre.
+		// The commands are the band's middle: the directory toggle keeps the
+		// leading edge and the note's menu plus the outline toggle the trailing
+		// one, so the centred group sits on the band's own centre.
 		ui.Row(c).Grow(1).Basis(0).MinWidth(0).Items(ui.Center).
 			Justify(ui.Center).Children(func() {
 			m.linkButton(c)
@@ -86,6 +90,8 @@ func (m *Model) editorBand(c ui.C) {
 			})
 		})
 		m.noteInfoButton(c)
+		ui.Spacer(c).Width(bandTrailingGap).Grow(0).Shrink(0)
+		m.outlineToggle(c)
 	})
 }
 
@@ -270,9 +276,20 @@ func (m *Model) setBlockType(kind string, level int) {
 	m.applyBlockCommand(index, bodyCommand{kind: kind, level: level})
 }
 
-// noteInfoButton is the note's own "…" at the band's trailing edge. Its dropdown
-// is metadata: two pairs of label and timestamp, quiet enough to read without
-// competing with the document.
+// outlineToggle is the band's trailing key, to the right of the note's menu: it
+// folds the outline away and back. The word follows what the band can show, so a
+// rail remembered open but hidden for want of room still offers 显示大纲.
+func (m *Model) outlineToggle(c ui.C) {
+	label := "显示大纲"
+	if m.outlineShown {
+		label = "隐藏大纲"
+	}
+	m.iconButton(c, label, icons.PanelRight, func() { m.toggleOutline(c) })
+}
+
+// noteInfoButton is the note's own "…" at the band's trailing edge, just before
+// the outline toggle. Its dropdown is metadata: two pairs of label and
+// timestamp, quiet enough to read without competing with the document.
 func (m *Model) noteInfoButton(c ui.C) {
 	// A Menu opens from its anchor's start edge, and the trigger sits on the
 	// band's end edge. The anchor is the same width as the menu and ends on the

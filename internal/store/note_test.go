@@ -357,7 +357,7 @@ func TestNotesRenameAndLastNote(t *testing.T) {
 // TestNotesRailWidthIsRemembered stores the width the user dragged the divider
 // to: unset reads as zero, a stored width comes back, and a value that is not a
 // width reads as unset rather than as a pane of no width. The tree's visibility
-// rides the same app_meta row.
+// rides the same app_meta mechanism, as does the outline's open state.
 func TestNotesRailWidthIsRemembered(t *testing.T) {
 	ctx := context.Background()
 	workspace := testWorkspace(t)
@@ -395,6 +395,23 @@ func TestNotesRailWidthIsRemembered(t *testing.T) {
 	}
 	if hidden, err := workspace.NoteRailHidden(ctx); err != nil || hidden {
 		t.Fatalf("NoteRailHidden after showing again = %v, %v", hidden, err)
+	}
+
+	// The outline rail is closed until a workspace stores that it was opened.
+	if open, err := workspace.NoteOutlineOpen(ctx); err != nil || open {
+		t.Fatalf("NoteOutlineOpen before it was opened = %v, %v", open, err)
+	}
+	if err := workspace.SetNoteOutlineOpen(ctx, true); err != nil {
+		t.Fatalf("SetNoteOutlineOpen(true): %v", err)
+	}
+	if open, err := workspace.NoteOutlineOpen(ctx); err != nil || !open {
+		t.Fatalf("NoteOutlineOpen = %v, %v", open, err)
+	}
+	if err := workspace.SetNoteOutlineOpen(ctx, false); err != nil {
+		t.Fatalf("SetNoteOutlineOpen(false): %v", err)
+	}
+	if open, err := workspace.NoteOutlineOpen(ctx); err != nil || open {
+		t.Fatalf("NoteOutlineOpen after closing = %v, %v", open, err)
 	}
 }
 
