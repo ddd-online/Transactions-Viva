@@ -385,6 +385,35 @@ func TestWatchHeldNameIsRedAndOpensItsPosition(t *testing.T) {
 	if !red {
 		t.Fatalf("the held stock's name is not red: %v", watchSnapshotTexts(driver))
 	}
+	hit, ok := pagetest.FindHit(driver, func(hit gfx.Hit) bool {
+		return hit.Label == "查看持仓 贵州茅台"
+	})
+	if !ok {
+		t.Fatal("the held stock's name is not a control")
+	}
+	if err := driver.Move(hit.Bounds.X+hit.Bounds.Width/2, hit.Bounds.Y+hit.Bounds.Height/2); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if driver.Snapshot().Hovered != hit.ID {
+		t.Fatal("hovering the held name did not hover its control")
+	}
+	if driver.Snapshot().Cursor != app.CursorArrow {
+		t.Fatalf("the held name asks for cursor %v, want the arrow", driver.Snapshot().Cursor)
+	}
+	wash := false
+	for _, primitive := range driver.Snapshot().Primitives {
+		if primitive.Kind == app.RectanglePrimitive && primitive.Color == theme.Hover &&
+			primitive.Bounds == hit.Bounds {
+			wash = true
+			break
+		}
+	}
+	if !wash {
+		t.Fatal("hovering the held name painted no wash behind it")
+	}
 	pagetest.Click(t, driver, "查看持仓 贵州茅台")
 	if opened != "600519" {
 		t.Fatalf("the name opened %q, want the held stock's code", opened)

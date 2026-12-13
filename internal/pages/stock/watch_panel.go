@@ -500,7 +500,12 @@ func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
 	}
 	card.Children(func() {
 		ui.Row(c).FillWidth().Gap(6).Items(ui.Center).Children(func() {
-			p.watchName(c, watch, name, typography.BodyStrong(c, name).Grow(1).Ellipsis())
+			// The name's words grow the row; the name itself stays as wide as
+			// what it wrote, so a held stock's hover wash marks the words and
+			// not the empty run out to the code.
+			ui.Row(c).Grow(1).MinWidth(0).Items(ui.Center).Children(func() {
+				p.watchName(c, watch, name, typography.BodyStrong(c, name).Ellipsis())
+			})
 			// A stock with no name yet is its code: printing the code twice
 			// reads like a bug.
 			if name != watch.StockCode {
@@ -715,17 +720,24 @@ func watchTagChip(c ui.C, tag string) {
 // is red, and it is the way to that stock's 持仓 detail; the rest of the card
 // still chooses the watch, so only the name jumps.
 func (p *watchPanel) watchName(c ui.C, watch *domain.StockWatch, name string, title ui.Box) {
+	theme := c.Theme()
 	if !p.held[watch.StockCode] {
 		return
 	}
-	title.Color(c.Theme().Danger)
+	title.Color(theme.Danger)
 	if p.onOpenPosition == nil {
 		return
 	}
-	title.HitWith(ui.ID(c), "查看持仓 "+name, gfx.HitOptions{
-		Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand,
-		Description: "在持仓里看这只股票",
-	})
+	// The words are the target, not the empty run that pushes the code right.
+	// The wash reaches 4px past them; the matching negative margin keeps the
+	// words on the card's own left edge. The pointer stays the arrow: the wash
+	// carries the click, and the red name still reads as a name, not a link.
+	title.MarginLeft(-4).PadX(4).Radius(theme.Metrics.RadiusControl).
+		Hover(ui.Look{}.Background(state.Hover(*theme))).
+		HitWith(ui.ID(c), "查看持仓 "+name, gfx.HitOptions{
+			Role: gfx.RoleButton, Cursor: gfx.PointerCursorDefault,
+			Description: "在持仓里看这只股票",
+		})
 	if title.Clicked() {
 		p.onOpenPosition(watch.StockCode)
 	}
