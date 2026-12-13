@@ -357,7 +357,7 @@ func TestNotesRenameAndLastNote(t *testing.T) {
 // TestNotesRailWidthIsRemembered stores the width the user dragged the divider
 // to: unset reads as zero, a stored width comes back, and a value that is not a
 // width reads as unset rather than as a pane of no width. The tree's visibility
-// rides the same app_meta mechanism, as does the outline's open state.
+// rides the same app_meta row.
 func TestNotesRailWidthIsRemembered(t *testing.T) {
 	ctx := context.Background()
 	workspace := testWorkspace(t)

@@ -245,8 +245,8 @@ type Model struct {
 	// The page starts in the directory on every launch.
 	railView railView
 	railMenu bool
-	// outline is the note's headings in document order, rebuilt whenever the body
-	// layout rebuilds; outlineActive is the section the reader is in, and
+	// outline is the note's headings in document order, rebuilt when an edit
+	// marks it dirty; outlineActive is the section the reader is in, and
 	// outlineList is the rail's keyboard and scrolling state.
 	outline       []outlineItem
 	outlineActive int
@@ -564,6 +564,7 @@ func (m *Model) CloseOverlays() {
 	m.form.open = false
 	m.remove.open = false
 	m.noteMenu = false
+	m.railMenu = false
 	m.codeMenu.open = false
 	m.codeActions = nil
 	m.closeLightbox()
@@ -760,6 +761,10 @@ func (m *Model) treeBody(c ui.C) {
 // commands. It shares the list state that carries the keyboard, the active fill
 // and the rail's own scroll.
 func (m *Model) outlineBody(c ui.C) {
+	if m.selected == "" {
+		emptystate.Notice(c, "选择一篇笔记")
+		return
+	}
 	if len(m.outline) == 0 {
 		emptystate.Notice(c, "暂无标题")
 		return

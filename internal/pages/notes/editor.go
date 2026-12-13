@@ -299,9 +299,9 @@ func takesText(kind string) bool {
 // out by a box; every other page leaves its leading to the framework.
 func lineHeight(size float32) float32 { return size + 7 }
 
-// buildOutline rebuilds the derived outline from the blocks the body just
-// synced: every heading, H1 through H5, with words, in document order. A blank
-// heading has no name to read in the rail, so it stays out until it is named.
+// buildOutline rebuilds the derived outline from the draft's current blocks:
+// every heading, H1 through H5, with words, in document order. A blank heading
+// has no name to read in the rail, so it stays out until it is named.
 func (m *Model) buildOutline() {
 	m.outline = m.outline[:0]
 	for index := range m.draft.blocks() {

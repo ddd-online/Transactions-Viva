@@ -14,7 +14,7 @@ import (
 // outlineTestPage opens the notes page at a size and opens one note with the
 // given blocks. The page's first paint makes the default folder, so createNote
 // has somewhere to put the note.
-func outlineTestPage(t *testing.T, width, height int, blocks []domain.NoteBlock) (*app.Driver, *Model, *fakeRepository) {
+func outlineTestPage(t *testing.T, width, height int, blocks []domain.NoteBlock) (*app.Driver, *Model) {
 	t.Helper()
 	repo := newFakeRepository()
 	model := New()
@@ -30,7 +30,7 @@ func outlineTestPage(t *testing.T, width, height int, blocks []domain.NoteBlock)
 	if err := driver.Paint(); err != nil {
 		t.Fatal(err)
 	}
-	return driver, model, repo
+	return driver, model
 }
 
 // outlineFixture is a note with every heading level, one blank heading and text
@@ -130,7 +130,7 @@ func railTextX(t *testing.T, driver *app.Driver, value string) float32 {
 // to the outline and back through one menu, and the outline brings none of the
 // directory's four commands with it. The note's width is the same either way.
 func TestNotesRailModes(t *testing.T) {
-	driver, model, _ := outlineTestPage(t, 749, 580, outlineFixture())
+	driver, model := outlineTestPage(t, 749, 580, outlineFixture())
 	if model.railView != railDirectory {
 		t.Fatal("the page did not start in the directory")
 	}
@@ -188,7 +188,7 @@ func TestNotesRailModes(t *testing.T) {
 // heading blocks in document order, H1 through H5 indented by level, with blank
 // headings left out and no count in the header.
 func TestNotesOutlineListsHeadingsAtTheirLevels(t *testing.T) {
-	driver, model, _ := outlineTestPage(t, 1200, 800, outlineFixture())
+	driver, model := outlineTestPage(t, 1200, 800, outlineFixture())
 	openOutlineRail(t, driver, model)
 
 	want := []struct {
@@ -222,7 +222,7 @@ func TestNotesOutlineListsHeadingsAtTheirLevels(t *testing.T) {
 // TestNotesOutlineWithoutHeadings: a note whose headings are all blank has an
 // empty outline with its own sentence, not a blank rail.
 func TestNotesOutlineWithoutHeadings(t *testing.T) {
-	driver, model, _ := outlineTestPage(t, 1200, 800, []domain.NoteBlock{
+	driver, model := outlineTestPage(t, 1200, 800, []domain.NoteBlock{
 		{ID: "p", Kind: domain.NoteBlockText, Text: "只有正文的笔记。"},
 	})
 	openOutlineRail(t, driver, model)
@@ -238,7 +238,7 @@ func TestNotesOutlineWithoutHeadings(t *testing.T) {
 // the top of the body, makes it the active row and leaves the writing caret
 // where it was.
 func TestNotesOutlineJumpsWithoutMovingTheCaret(t *testing.T) {
-	driver, model, _ := outlineTestPage(t, 1200, 800, scrollableOutlineFixture())
+	driver, model := outlineTestPage(t, 1200, 800, scrollableOutlineFixture())
 	openOutlineRail(t, driver, model)
 	caret := model.draft.editor().Caret()
 
@@ -267,7 +267,7 @@ func TestNotesOutlineJumpsWithoutMovingTheCaret(t *testing.T) {
 // TestNotesOutlineKeyboardMovesThenJumps: the arrows only move the rail's
 // keyboard row; Enter is what takes the note there.
 func TestNotesOutlineKeyboardMovesThenJumps(t *testing.T) {
-	driver, model, _ := outlineTestPage(t, 1200, 800, scrollableOutlineFixture())
+	driver, model := outlineTestPage(t, 1200, 800, scrollableOutlineFixture())
 	openOutlineRail(t, driver, model)
 	if !pagetest.TryClick(t, driver, "第一章") {
 		t.Fatal("the outline has no 第一章 row")
@@ -311,7 +311,7 @@ func TestNotesOutlineKeyboardMovesThenJumps(t *testing.T) {
 // and the rail scrolls itself when that row leaves its viewport.
 func TestNotesOutlineFollowsTheReadingPosition(t *testing.T) {
 	const count = 40
-	driver, model, _ := outlineTestPage(t, 1200, 800, manyHeadingsFixture(count))
+	driver, model := outlineTestPage(t, 1200, 800, manyHeadingsFixture(count))
 	openOutlineRail(t, driver, model)
 	if len(model.outline) != count {
 		t.Fatalf("outline = %d rows, want %d", len(model.outline), count)
@@ -335,7 +335,7 @@ func TestNotesOutlineFollowsTheReadingPosition(t *testing.T) {
 // emptying a heading changes the rail on the next paint and is never written
 // down.
 func TestNotesOutlineUpdatesWithTheDraft(t *testing.T) {
-	driver, model, _ := outlineTestPage(t, 1200, 800, outlineFixture())
+	driver, model := outlineTestPage(t, 1200, 800, outlineFixture())
 	openOutlineRail(t, driver, model)
 
 	blocks := outlineFixture()
@@ -358,5 +358,95 @@ func TestNotesOutlineUpdatesWithTheDraft(t *testing.T) {
 	}
 	if len(model.outline) != 5 {
 		t.Fatalf("outline = %d rows, want 5 after one heading was emptied", len(model.outline))
+	}
+}
+
+// focusedLabel names the hit the keyboard is on, or "" when the focus is in a
+// native field rather than a page control.
+func focusedLabel(driver *app.Driver) string {
+	focused := driver.Snapshot().Focused
+	for _, hit := range driver.Snapshot().Hits {
+		if hit.ID == focused {
+			return hit.Label
+		}
+	}
+	return ""
+}
+
+// TestNotesRailModeMenuKeyboard: the mode button is in the tab order, Enter opens
+// its menu and Escape closes it, so the switch does not need the pointer.
+func TestNotesRailModeMenuKeyboard(t *testing.T) {
+	driver, model := outlineTestPage(t, 1200, 800, outlineFixture())
+	reached := false
+	for index := 0; index < 24; index++ {
+		if focusedLabel(driver) == "切换侧栏视图" {
+			reached = true
+			break
+		}
+		if err := driver.Key(gfx.KeyTab, 0); err != nil {
+			t.Fatal(err)
+		}
+		if err := driver.Paint(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !reached {
+		t.Fatal("the mode button never took the keyboard")
+	}
+	if err := driver.Key(gfx.KeyEnter, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if !model.railMenu {
+		t.Fatal("Enter on the mode button did not open its menu")
+	}
+	if !pagetest.HasControl(driver, "笔记目录") || !pagetest.HasControl(driver, "笔记大纲") {
+		t.Fatal("the keyboard-opened menu painted no rows")
+	}
+	if err := driver.Key(gfx.KeyEscape, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if model.railMenu {
+		t.Fatal("Escape left the mode menu open")
+	}
+}
+
+// TestNotesOutlineWithoutANote: with no note open, the outline rail asks for a
+// note instead of claiming the note has no headings.
+func TestNotesOutlineWithoutANote(t *testing.T) {
+	driver, model, _ := newNotesPage(t)
+	switchRail(t, driver, model, "笔记大纲")
+	if !railShows(driver, "选择一篇笔记") {
+		t.Fatal("the empty rail did not ask for a note")
+	}
+	if railShows(driver, "暂无标题") {
+		t.Fatal("the rail claimed a note had no headings when no note was open")
+	}
+}
+
+// TestNotesRailMenuClosesWithThePage: the mode menu is an overlay, so the shell's
+// page-leave closes it with the note's own menu instead of reopening it later.
+func TestNotesRailMenuClosesWithThePage(t *testing.T) {
+	driver, model := outlineTestPage(t, 1200, 800, outlineFixture())
+	if !pagetest.TryClick(t, driver, "切换侧栏视图") {
+		t.Fatal("the rail header has no mode button")
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if !model.railMenu {
+		t.Fatal("the mode button did not open its menu")
+	}
+	model.CloseOverlays()
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if model.railMenu {
+		t.Fatal("the mode menu stayed open after the page closed its overlays")
 	}
 }
