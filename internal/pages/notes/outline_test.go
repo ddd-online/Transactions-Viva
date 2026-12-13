@@ -421,11 +421,23 @@ func TestNotesRailModeMenuKeyboard(t *testing.T) {
 func TestNotesOutlineWithoutANote(t *testing.T) {
 	driver, model, _ := newNotesPage(t)
 	switchRail(t, driver, model, "笔记大纲")
-	if !railShows(driver, "选择一篇笔记") {
-		t.Fatal("the empty rail did not ask for a note")
+	if !railShows(driver, "在「目录」里选择一篇笔记") {
+		t.Fatal("the empty rail did not point at the directory")
 	}
 	if railShows(driver, "暂无标题") {
 		t.Fatal("the rail claimed a note had no headings when no note was open")
+	}
+	if !pagetest.TryClick(t, driver, "回到笔记目录") {
+		t.Fatal("the empty rail's hint is not a control")
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if model.railView != railDirectory {
+		t.Fatal("the empty rail's hint did not return to the directory")
+	}
+	if !pagetest.HasControl(driver, "搜索笔记") {
+		t.Fatal("the directory did not come back after the hint")
 	}
 }
 

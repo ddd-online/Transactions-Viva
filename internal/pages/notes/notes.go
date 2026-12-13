@@ -762,7 +762,7 @@ func (m *Model) treeBody(c ui.C) {
 // and the rail's own scroll.
 func (m *Model) outlineBody(c ui.C) {
 	if m.selected == "" {
-		emptystate.Notice(c, "选择一篇笔记")
+		m.outlineHint(c)
 		return
 	}
 	if len(m.outline) == 0 {
@@ -780,6 +780,28 @@ func (m *Model) outlineBody(c ui.C) {
 				m.jumpToOutline(row)
 			}
 		})
+}
+
+// outlineHint is the outline rail with no note open. The pane beside it already
+// carries the page's 选择一篇笔记 empty state, so the rail does not repeat that
+// headline: it offers the way back to the directory as one actionable line under
+// the header rule.
+func (m *Model) outlineHint(c ui.C) {
+	theme := c.Theme()
+	ui.Column(c).FillWidth().PadX(layout.Inset).PadTop(8).Children(func() {
+		row := ui.Row(c).Height(28).FillWidth().Items(ui.Center).
+			HitWith(ui.ID(c), "回到笔记目录", gfx.HitOptions{
+				Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand,
+			}).Hover(ui.Look{}.Background(state.Hover(*theme))).
+			Focus(ui.Look{}.Ring(2, theme.Ring)).
+			Radius(theme.Metrics.RadiusControl)
+		row.Children(func() {
+			typography.Body(c, "在「目录」里选择一篇笔记").Color(theme.Primary)
+		})
+		if row.Clicked() {
+			m.setRailView(railDirectory)
+		}
+	})
 }
 
 // outlineRow is one heading: the active section's fill, the pointer wash, the
