@@ -8,8 +8,7 @@
 //     the pool changes every minute;
 //   - today before 09:30 is preopen (no request, no cache write);
 //   - a future date is an error;
-//   - weekends are offday and never request the pool (the source would answer
-//     with the latest trading day's pool).
+//   - weekends are offday and never request the pool (a weekend has no pool).
 //
 // The previous trading day is looked back up to fifteen calendar days and
 // cached too; it supplies the broken rows and the promotion rate.

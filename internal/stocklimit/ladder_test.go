@@ -485,7 +485,9 @@ func TestEastmoneySourceFetchDay(t *testing.T) {
 	}
 }
 
-func TestEastmoneySourceRejectsOtherTradeDate(t *testing.T) {
+// The endpoint reports the latest trading day in qdate even when the pool is
+// for the requested day; only the pool itself identifies the day.
+func TestEastmoneySourceIgnoresLatestTradeDate(t *testing.T) {
 	body := `{"rc":0,"data":{"qdate":20261119,"pool":[{"c":"600001","n":"甲","p":11000,"fbt":93000}]}}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(body))
@@ -496,8 +498,37 @@ func TestEastmoneySourceRejectsOtherTradeDate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FetchDay: %v", err)
 	}
-	if len(entries) != 0 {
-		t.Fatalf("qdate mismatch entries = %+v, want empty", entries)
+	if len(entries) != 1 || entries[0].StockCode != "600001" {
+		t.Fatalf("entries for the requested date = %+v, want 600001", entries)
+	}
+}
+
+// A closed day's pool must survive when the response's qdate is today: that is
+// what the endpoint always reports, and rejecting it made every historical day
+// look like a day without limit-ups.
+func TestLadderReadsHistoricalPoolWhenQDateIsToday(t *testing.T) {
+	body := `{"rc":0,"data":{"qdate":20261121,"pool":[{"c":"600001","n":"甲","p":11000,"fbt":93000}]}}`
+	var requested []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requested = append(requested, r.URL.Query().Get("date"))
+		_, _ = w.Write([]byte(body))
+	}))
+	defer server.Close()
+
+	cache := newFakeCache()
+	source := &EastmoneySource{Client: server.Client(), BaseURL: server.URL}
+	service := NewService(cache, source, nil)
+	service.Clock = clockAt("2026-11-21 16:00")
+
+	ladder, err := service.Ladder(context.Background(), "2026-11-20", false)
+	if err != nil {
+		t.Fatalf("Ladder: %v", err)
+	}
+	if ladder.Status != domain.StockLimitOK || len(ladder.Rungs) == 0 {
+		t.Fatalf("ladder = %+v, want the 11-20 pool", ladder)
+	}
+	if len(requested) == 0 || requested[0] != "20261120" {
+		t.Fatalf("query dates = %v, first must be the requested day", requested)
 	}
 }
 
@@ -512,16 +543,5 @@ func TestEastmoneySourceReportsFailures(t *testing.T) {
 	}
 	if _, err := source.FetchDay(context.Background(), "2026-11-20x"); err == nil {
 		t.Fatal("invalid date should be an error")
-	}
-}
-
-// The source must not return the previous trading day's pool for a weekend; the
-// service also refuses to ask, so this pins the adapter half.
-func TestPoolTradeDateFormatting(t *testing.T) {
-	if got := poolTradeDate(20261120); got != "2026-11-20" {
-		t.Fatalf("pool trade date = %q", got)
-	}
-	if got := poolTradeDate(0); got != "" {
-		t.Fatalf("missing trade date = %q", got)
 	}
 }

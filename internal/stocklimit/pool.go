@@ -29,10 +29,11 @@ var limitCodePattern = regexp.MustCompile(`^[0-9]{6}$`)
 // EastmoneySource reads the Eastmoney limit-up pool for one trading day.
 //
 // The endpoint is public but undocumented: requests must carry the public ut
-// token and a browser user agent. A response whose qdate is not the requested
-// date (a weekend, a holiday, or a date outside the retention window) is an
-// empty pool, not the nearest trading day's pool. Every actual failure is an
-// error, so the service can tell "no limit-ups" from "could not fetch".
+// token and a browser user agent. Its qdate is always the latest trading day,
+// whatever date was requested, while the pool is for the requested day (an
+// older day or a non-trading day comes back as an empty pool). qdate must
+// therefore not be used as the pool's date. Every actual failure is an error,
+// so the service can tell "no limit-ups" from "could not fetch".
 type EastmoneySource struct {
 	// Client overrides the HTTP client; a nil client uses an eight-second one.
 	Client *http.Client
@@ -87,11 +88,6 @@ func (s *EastmoneySource) FetchDay(ctx context.Context, date string) ([]domain.S
 	payload, err := parseLimitPoolPayload(string(body))
 	if err != nil {
 		return nil, err
-	}
-	// The source answers holidays and dates beyond its retention window with the
-	// latest trading day's pool; that must not be shown as this day's data.
-	if payload.tradeDate != "" && payload.tradeDate != date {
-		return []domain.StockLimitEntry{}, nil
 	}
 	return payload.entries, nil
 }
@@ -188,29 +184,18 @@ type rawLimitEntry struct {
 type rawLimitPayload struct {
 	RC   *flexNumber `json:"rc"`
 	Data *struct {
-		QDate flexNumber       `json:"qdate"`
-		Pool  *[]rawLimitEntry `json:"pool"`
+		Pool *[]rawLimitEntry `json:"pool"`
 	} `json:"data"`
 }
 
 type limitPoolPayload struct {
-	entries   []domain.StockLimitEntry
-	tradeDate string
+	entries []domain.StockLimitEntry
 }
 
 func integerValue(value flexNumber) int64 { return int64(math.Trunc(float64(value))) }
 
 func roundTwo(value flexNumber) float64 {
 	return math.Round(float64(value)*100) / 100
-}
-
-func poolTradeDate(value flexNumber) string {
-	raw := integerValue(value)
-	if raw < 10000101 || raw > 99991231 {
-		return ""
-	}
-	text := strconv.FormatInt(raw, 10)
-	return text[:4] + "-" + text[4:6] + "-" + text[6:8]
 }
 
 // parseLimitPoolPayload parses the pool JSON. A bad JSON body, a non-zero rc or
@@ -228,7 +213,7 @@ func parseLimitPoolPayload(text string) (*limitPoolPayload, error) {
 	if raw.Data == nil || raw.Data.Pool == nil {
 		return nil, fmt.Errorf("涨停池返回的数据无法识别")
 	}
-	payload := &limitPoolPayload{tradeDate: poolTradeDate(raw.Data.QDate)}
+	payload := &limitPoolPayload{}
 	seen := make(map[string]bool, len(*raw.Data.Pool))
 	for _, item := range *raw.Data.Pool {
 		code := strings.TrimSpace(string(item.Code))

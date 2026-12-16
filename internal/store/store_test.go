@@ -597,3 +597,52 @@ func TestCodeLanguageMigratesAnOlderWorkspace(t *testing.T) {
 		t.Fatal("note_block has no language column after migration")
 	}
 }
+
+// The old qdate guard stored every historical day as an empty pool marker.
+// Upgrading must drop those markers so the day is fetched again, while a day
+// that really has a pool keeps its marker.
+func TestStockLimitCacheRepairDropsOnlyEmptyMarkers(t *testing.T) {
+	directory := t.TempDir()
+	path := filepath.Join(directory, "transactions.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := applyPragmas(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := applyMigrations(db, path, migrations[:11], 0); err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		"INSERT INTO stock_limit_day (trade_date, status, count, fetched_at) VALUES ('2026-12-15', 'empty', 0, 1)",
+		"INSERT INTO stock_limit_day (trade_date, status, count, fetched_at) VALUES ('2026-12-16', 'ok', 1, 1)",
+	} {
+		if _, err := db.Exec(statement); err != nil {
+			t.Fatalf("seed v11: %v", err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	workspace, err := Open(directory)
+	if err != nil {
+		t.Fatalf("Open after v11: %v", err)
+	}
+	defer workspace.Close()
+	empty, err := workspace.StockLimitDay(context.Background(), "2026-12-15")
+	if err != nil {
+		t.Fatalf("StockLimitDay empty: %v", err)
+	}
+	if empty != nil {
+		t.Fatalf("empty marker survived the repair: %+v", empty)
+	}
+	kept, err := workspace.StockLimitDay(context.Background(), "2026-12-16")
+	if err != nil {
+		t.Fatalf("StockLimitDay ok: %v", err)
+	}
+	if kept == nil || kept.Status != "ok" {
+		t.Fatalf("pool marker was dropped: %+v", kept)
+	}
+}
