@@ -29,7 +29,12 @@ type StockWatch struct {
 	Tags []string
 	// RefPriceMilli 是加入当天的价格快照（厘）；当天没有行情时为空，之后也不补记。
 	RefPriceMilli *int64
-	AddedAt       int64
+	// GainStartDate 是涨幅起算的本地日期；空串表示从加入当天起算。
+	// GainStartPriceMilli 是这一天（或之前最近一个交易日）的收盘价（厘），
+	// 只有设置了 GainStartDate 才使用。
+	GainStartDate       string
+	GainStartPriceMilli *int64
+	AddedAt             int64
 	// NoteCount 与 LastNoteDate 由观察笔记现算，不落库。
 	NoteCount    int
 	LastNoteDate string

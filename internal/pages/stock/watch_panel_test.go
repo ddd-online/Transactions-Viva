@@ -175,6 +175,17 @@ func (r *watchTestRepo) UpdateStockWatchReason(_ context.Context, _ string, code
 	return errors.New("这只股票不在观察里")
 }
 
+func (r *watchTestRepo) UpdateStockWatchGainStart(_ context.Context, _ string, code, date string, price int64) error {
+	for index := range r.watches {
+		if r.watches[index].StockCode == code {
+			r.watches[index].GainStartDate = date
+			r.watches[index].GainStartPriceMilli = &price
+			return nil
+		}
+	}
+	return errors.New("这只股票不在观察里")
+}
+
 func (r *watchTestRepo) RemoveStockWatch(_ context.Context, _ string, code string) error {
 	for index := range r.watches {
 		if r.watches[index].StockCode != code {
@@ -305,8 +316,8 @@ func TestWatchListsTheAccountStocks(t *testing.T) {
 	if p.selected != "600519" || !watchShows(driver, "今天缩量站上五日线") || !watchShows(driver, "等回踩五日线") {
 		t.Fatalf("choosing a card did not show its reason and note: selected %q", p.selected)
 	}
-	if !watchShows(driver, "自加入") {
-		t.Fatal("the header lost the since-joining reading")
+	if !watchShows(driver, "自起始") {
+		t.Fatal("the header lost the since-start reading")
 	}
 }
 
@@ -776,6 +787,7 @@ type watchTestQuotes struct {
 	quotes  map[string]domain.StockQuote
 	names   map[string]string
 	matches map[string][]stockquote.Match
+	closes  map[string]stockquote.DayClose
 }
 
 func (q watchTestQuotes) Quotes(_ context.Context, codes []string) (map[string]domain.StockQuote, error) {
@@ -796,9 +808,14 @@ func (q watchTestQuotes) Name(_ context.Context, code string) (string, error) {
 	return q.names[code], nil
 }
 
+func (q watchTestQuotes) CloseOn(_ context.Context, code, date string) (stockquote.DayClose, bool) {
+	close, ok := q.closes[code+"|"+date]
+	return close, ok
+}
+
 // TestWatchRecordsThePriceItWasAddedAt: the price the stock traded at when it
-// joined is what 自加入 measures from, so the dialog asks the source for it while
-// the person is still filling the form.
+// joined is what the default 自起始 reading measures from, so the dialog asks
+// the source for it while the person is still filling the form.
 func TestWatchRecordsThePriceItWasAddedAt(t *testing.T) {
 	repo := newWatchTestRepo()
 	accounts := newAccountStore()
@@ -821,6 +838,90 @@ func TestWatchRecordsThePriceItWasAddedAt(t *testing.T) {
 	p.submitAdd()
 	if len(repo.watches) != 1 || repo.watches[0].RefPriceMilli == nil || *repo.watches[0].RefPriceMilli != 1_720_300 {
 		t.Fatalf("watches = %+v", repo.watches)
+	}
+}
+
+// TestWatchGainStartUsesTheChosenDateClose: a card's percentage is read from
+// the chosen start day's close, not from the price it joined at, and the detail
+// names that day.
+func TestWatchGainStartUsesTheChosenDateClose(t *testing.T) {
+	repo := newWatchTestRepo()
+	ref := int64(1_000_000)
+	start := int64(1_100_000)
+	repo.seed("600519", "贵州茅台", "", time.Now().Add(-4*24*time.Hour).Unix(), &ref)
+	repo.watches[0].GainStartDate, repo.watches[0].GainStartPriceMilli = "2026-12-01", &start
+	p := newWatchTestPanel(t, repo)
+	p.feed.quotes = map[string]domain.StockQuote{
+		"600519": {LatestPrice: 1_210_000, PrevClose: 1_210_000},
+	}
+	driver := newWatchDriver(t, p)
+
+	if !watchShows(driver, "自起始") || !watchShows(driver, "起始 2026-12-01") {
+		t.Fatalf("the screen does not name the gain start: %v", watchSnapshotTexts(driver))
+	}
+	if !watchShows(driver, "+10.00%") {
+		t.Fatalf("the gain is not read from the start close: %v", watchSnapshotTexts(driver))
+	}
+	if watchShows(driver, "+21.00%") {
+		t.Fatal("the gain still reads from the joined price")
+	}
+	if !pagetest.HasControl(driver, "改起始日") {
+		t.Fatal("the detail has no way to change the gain start")
+	}
+}
+
+// TestWatchSetsGainStartFromTheCardMenu: the card menu opens the start-day
+// dialog, the chosen day's close is read before 保存 is allowed, and the new
+// anchor is saved and shown on the card.
+func TestWatchSetsGainStartFromTheCardMenu(t *testing.T) {
+	repo := newWatchTestRepo()
+	ref := int64(1_000_000)
+	repo.seed("600519", "贵州茅台", "", time.Now().Unix(), &ref)
+	accounts := newAccountStore()
+	accounts.reset([]domain.StockAccount{{ID: "acc", Name: "主账户"}})
+	today := time.Now()
+	want := today.AddDate(0, 0, -2).Format(domain.DiaryDateLayout)
+	feed := newQuoteFeed(watchTestQuotes{
+		quotes: map[string]domain.StockQuote{
+			"600519": {LatestPrice: 1_200_000, PrevClose: 1_100_000},
+		},
+		names: map[string]string{"600519": "贵州茅台"},
+		closes: map[string]stockquote.DayClose{
+			"600519|" + want: {Date: want, PriceMilli: 1_100_000},
+		},
+	})
+	p := newWatchPanel(accounts, feed)
+	p.setRepository(repo)
+	driver := newWatchDriver(t, p)
+	p.feed.quotes = map[string]domain.StockQuote{
+		"600519": {LatestPrice: 1_200_000, PrevClose: 1_100_000},
+	}
+
+	pagetest.RightClickText(t, driver, "贵州茅台")
+	pagetest.Click(t, driver, "设置涨幅起始日期")
+	if !p.gainStart.open || p.gainDate != watchAddedDate(repo.watches[0].AddedAt) {
+		t.Fatalf("the start-day dialog did not open on the joined day: open %v date %q", p.gainStart.open, p.gainDate)
+	}
+	picked := pickWatchDay(t, driver, p.gainDate, 2)
+	if picked != want {
+		t.Fatalf("picked = %q, want %q", picked, want)
+	}
+	driver.Paint()
+	pagetest.Advance(t, driver, 50*time.Millisecond)
+	if !p.gainReady() || p.gainPrice == nil || *p.gainPrice != 1_100_000 {
+		t.Fatalf("the chosen day's close was not read: ready %v price %v", p.gainReady(), p.gainPrice)
+	}
+	pagetest.Click(t, driver, "保存")
+	driver.Paint()
+	if p.gainStart.open {
+		t.Fatal("保存 left the dialog open")
+	}
+	if repo.watches[0].GainStartDate != want || repo.watches[0].GainStartPriceMilli == nil ||
+		*repo.watches[0].GainStartPriceMilli != 1_100_000 {
+		t.Fatalf("saved start = %q %v", repo.watches[0].GainStartDate, repo.watches[0].GainStartPriceMilli)
+	}
+	if !watchShows(driver, "起始 "+want) || !watchShows(driver, "+9.09%") {
+		t.Fatalf("the screen did not re-anchor: %v", watchSnapshotTexts(driver))
 	}
 }
 

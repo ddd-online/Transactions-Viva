@@ -2,6 +2,7 @@ package stockquote
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"math"
@@ -32,17 +33,22 @@ type TencentFetcher struct {
 	// SearchBaseURL overrides the name-search endpoint; a trailing slash is
 	// allowed. The default is the smartbox host the quote host redirects to.
 	SearchBaseURL string
+	// KlineBaseURL overrides the daily K-line endpoint; a trailing slash is
+	// allowed.
+	KlineBaseURL string
 	// Now supplies the fallback quote time when field 30 is missing or invalid.
 	Now func() time.Time
 }
 
 var _ Fetcher = (*TencentFetcher)(nil)
+var _ CloseFetcher = (*TencentFetcher)(nil)
 
 const (
 	tencentBaseURL = "http://qt.gtimg.cn"
 	// tencentSearchBaseURL is the name search's host. The plain-http one answers
 	// with a redirect to this, so the client goes straight here.
 	tencentSearchBaseURL = "https://smartbox.gtimg.cn"
+	tencentKlineBaseURL  = "https://web.ifzq.gtimg.cn"
 	quoteTimeout         = 3 * time.Second
 	// searchLimit caps one search. A dialog fills one code from the best match;
 	// the rest is only kept so a later screen could offer a choice.
@@ -54,6 +60,10 @@ const (
 	fieldPrevClose = 4
 	fieldOpen      = 5
 	fieldQuoteTime = 30
+	// klineLookbackDays covers a long exchange holiday before the wanted day;
+	// klinePageSize is how many bars the fetch asks for.
+	klineLookbackDays = 15
+	klinePageSize     = 20
 )
 
 var decimalPattern = regexp.MustCompile(`^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$`)
@@ -128,10 +138,43 @@ func (f *TencentFetcher) Search(ctx context.Context, name string) ([]Match, erro
 	return parseTencentMatches(payload), nil
 }
 
+// CloseOn returns the close on the last trading day on or before date. The
+// daily bars are forward-adjusted (前复权), so a split or a dividend between
+// that day and today does not read as a gain or a loss. A code, date or
+// response the source cannot serve is false, never a page error.
+func (f *TencentFetcher) CloseOn(ctx context.Context, code, date string) (DayClose, bool) {
+	code = strings.TrimSpace(code)
+	instrument, ok := domain.InstrumentOf(code)
+	if !ok {
+		return DayClose{}, false
+	}
+	day, ok := domain.ParseDiaryDate(date)
+	if !ok || date > f.now().Format(domain.DiaryDateLayout) {
+		return DayClose{}, false
+	}
+	symbol := marketPrefix(instrument) + code
+	start := day.AddDate(0, 0, -klineLookbackDays).Format(domain.DiaryDateLayout)
+	param := symbol + ",day," + start + "," + date + "," + strconv.Itoa(klinePageSize) + ",qfq"
+	target := f.klineBaseURL() + "/appstock/app/fqkline/get?param=" + param
+	body, err := f.fetchBody(ctx, target)
+	if err != nil {
+		return DayClose{}, false
+	}
+	return parseTencentClose(body, symbol, date)
+}
+
 func (f *TencentFetcher) searchBaseURL() string {
 	base := strings.TrimSpace(f.SearchBaseURL)
 	if base == "" {
 		return tencentSearchBaseURL
+	}
+	return strings.TrimRight(base, "/")
+}
+
+func (f *TencentFetcher) klineBaseURL() string {
+	base := strings.TrimSpace(f.KlineBaseURL)
+	if base == "" {
+		return tencentKlineBaseURL
 	}
 	return strings.TrimRight(base, "/")
 }
@@ -161,23 +204,7 @@ func (f *TencentFetcher) now() time.Time {
 // fetch performs one request and decodes the GBK body. Any failure is returned
 // to the caller, which turns it into the empty result the interface promises.
 func (f *TencentFetcher) fetch(ctx context.Context, target string) (string, error) {
-	requestCtx, cancel := context.WithTimeout(ctx, quoteTimeout)
-	defer cancel()
-	request, err := http.NewRequestWithContext(requestCtx, http.MethodGet, target, nil)
-	if err != nil {
-		return "", err
-	}
-	request.Header.Set("User-Agent",
-		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36")
-	response, err := f.client().Do(request)
-	if err != nil {
-		return "", err
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("腾讯行情返回 HTTP %d", response.StatusCode)
-	}
-	body, err := io.ReadAll(response.Body)
+	body, err := f.fetchBody(ctx, target)
 	if err != nil {
 		return "", err
 	}
@@ -188,6 +215,92 @@ func (f *TencentFetcher) fetch(ctx context.Context, target string) (string, erro
 		return string(body), nil
 	}
 	return string(text), nil
+}
+
+// fetchBody performs one request and returns the raw response bytes. The quote
+// endpoints are GBK; the K-line endpoint is UTF-8 JSON.
+func (f *TencentFetcher) fetchBody(ctx context.Context, target string) ([]byte, error) {
+	requestCtx, cancel := context.WithTimeout(ctx, quoteTimeout)
+	defer cancel()
+	request, err := http.NewRequestWithContext(requestCtx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("User-Agent",
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36")
+	response, err := f.client().Do(request)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("腾讯行情返回 HTTP %d", response.StatusCode)
+	}
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		return nil, err
+	}
+	return body, nil
+}
+
+type tencentKlinePayload struct {
+	Data map[string]struct {
+		QfqDay [][]json.RawMessage `json:"qfqday"`
+		Day    [][]json.RawMessage `json:"day"`
+	} `json:"data"`
+}
+
+// parseTencentClose picks the newest bar on or before date out of a K-line
+// response. Forward-adjusted rows are preferred; a source that answers with
+// raw days still works.
+func parseTencentClose(body []byte, symbol, date string) (DayClose, bool) {
+	var payload tencentKlinePayload
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return DayClose{}, false
+	}
+	item, ok := payload.Data[symbol]
+	if !ok {
+		return DayClose{}, false
+	}
+	rows := item.QfqDay
+	if len(rows) == 0 {
+		rows = item.Day
+	}
+	best := DayClose{}
+	for _, row := range rows {
+		if len(row) < 3 {
+			continue
+		}
+		day := rawKlineText(row[0])
+		if _, ok := domain.ParseDiaryDate(day); !ok || day > date {
+			continue
+		}
+		price, ok := parseDecimal(rawKlineText(row[2]))
+		if !ok || price <= 0 {
+			continue
+		}
+		if best.Date == "" || day > best.Date {
+			best = DayClose{Date: day, PriceMilli: domain.PriceYuanToMilli(price)}
+		}
+	}
+	if best.Date == "" {
+		return DayClose{}, false
+	}
+	return best, true
+}
+
+// rawKlineText reads one K-line cell, which Tencent sends as a string but may
+// send as a bare number.
+func rawKlineText(raw json.RawMessage) string {
+	text := strings.TrimSpace(string(raw))
+	if len(text) > 1 && text[0] == '"' {
+		var value string
+		if err := json.Unmarshal(raw, &value); err != nil {
+			return ""
+		}
+		return strings.TrimSpace(value)
+	}
+	return text
 }
 
 func marketPrefix(instrument domain.Instrument) string {

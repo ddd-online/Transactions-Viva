@@ -36,6 +36,7 @@ type watchRepository interface {
 	AddStockWatch(ctx context.Context, accountID, stockCode, stockName, reason, groupName string, refPriceMilli *int64) (domain.StockWatch, error)
 	SetStockWatchTags(ctx context.Context, accountID, stockCode string, tags []string) error
 	UpdateStockWatchReason(ctx context.Context, accountID, stockCode, reason string) error
+	UpdateStockWatchGainStart(ctx context.Context, accountID, stockCode, date string, priceMilli int64) error
 	MoveStockWatch(ctx context.Context, accountID, stockCode, groupID string) error
 	RenameStockWatchGroup(ctx context.Context, accountID, groupID, name string) (domain.StockWatchGroup, error)
 	DeleteStockWatchGroup(ctx context.Context, accountID, groupID string) error
@@ -89,9 +90,9 @@ type watchPanel struct {
 	addPair *namePair
 	// addQuote fetches the price of the code being added while the dialog is
 	// open: the basket only carries codes some page already shows, so a code just
-	// typed has no quote, and 自加入 needs the price it was added at. The fetch
-	// never blocks the add: no answer by the time 添加 is pressed means the row
-	// goes in without a reference price.
+	// typed has no quote, and the default 自起始 reading needs the price it was
+	// added at. The fetch never blocks the add: no answer by the time 添加 is
+	// pressed means the row goes in without a reference price.
 	addQuote     *ui.EffectState[watchQuoteResult, watchQuoteRequest]
 	addQuoteDone string
 	addQuoteRef  *int64
@@ -125,6 +126,21 @@ type watchPanel struct {
 	reason     dialog
 	reasonText string
 
+	// gainStart is the 涨幅起始日期 dialog: the day the card's gain starts and
+	// the close that anchors it. It can open from a card's menu or from the
+	// detail's 起始 line.
+	gainStart dialog
+	gainCode  string
+	gainDate  string
+	gainPick  datepicker.State
+	gainQuote *ui.EffectState[watchGainQuoteResult, watchGainQuoteRequest]
+	// gainQuoteKey is the day whose close the dialog currently holds; until the
+	// fetch answers it is empty and the dialog says it is reading.
+	gainQuoteKey  string
+	gainPrice     *int64
+	gainBarDate   string
+	gainFetchFail bool
+
 	remove      dialog
 	removeCode  string
 	removeCount int
@@ -157,7 +173,7 @@ const (
 	// watchDefaultGroupName names the group an empty group id points at: a fixed
 	// first section that is not a record and cannot be renamed or removed.
 	watchDefaultGroupName = "默认分组"
-	// watchSelfWidth is the fixed cell the card's 自加入 reading ends at: a
+	// watchSelfWidth is the fixed cell the card's 自起始 reading ends at: a
 	// fixed cell is what keeps the label beside it in the same place on every
 	// card. It holds about eight mono characters, which is what a percentage
 	// reads as; the ninth would tighten the card's first reading.
@@ -173,11 +189,12 @@ func newWatchPanel(accounts *accountStore, feed *quoteFeed) *watchPanel {
 	p := &watchPanel{
 		accounts: accounts, feed: feed,
 		notePick: datepicker.NewState(), movePick: datepicker.NewState(),
+		gainPick:  datepicker.NewState(),
 		collapsed: map[string]bool{},
 		tagInput:  inputtag.New(),
 	}
 	p.addPair = newNamePair(feed, "watch")
-	p.overlays.add(&p.add, &p.note, &p.reason, &p.remove, &p.groupRename, &p.groupRemove)
+	p.overlays.add(&p.add, &p.note, &p.reason, &p.gainStart, &p.remove, &p.groupRename, &p.groupRemove)
 	p.addQuote = ui.NewEffectKeyed(func(ctx context.Context, request watchQuoteRequest) (watchQuoteResult, error) {
 		result := watchQuoteResult{Code: request.Code}
 		if !p.feed.available() {
@@ -189,6 +206,16 @@ func newWatchPanel(accounts *accountStore, feed *quoteFeed) *watchPanel {
 		}
 		if quote, ok := quotes[request.Code]; ok && quote.LatestPrice > 0 {
 			result.Price, result.OK = quote.LatestPrice, true
+		}
+		return result, nil
+	}).Sequential()
+	p.gainQuote = ui.NewEffectKeyed(func(ctx context.Context, request watchGainQuoteRequest) (watchGainQuoteResult, error) {
+		result := watchGainQuoteResult{Key: request.Key, Code: request.Code, Date: request.Date}
+		if p.feed == nil {
+			return result, nil
+		}
+		if close, ok := p.feed.closeOn(ctx, request.Code, request.Date); ok {
+			result.ActualDate, result.PriceMilli, result.OK = close.Date, close.PriceMilli, true
 		}
 		return result, nil
 	}).Sequential()
@@ -204,6 +231,24 @@ type watchQuoteResult struct {
 	Code  string
 	Price int64
 	OK    bool
+}
+
+// watchGainQuoteRequest / watchGainQuoteResult are the one-off daily-close
+// fetch behind the 涨幅起始日期 dialog. A source without history or a day
+// without a bar is OK false, which keeps the date unsaved.
+type watchGainQuoteRequest struct {
+	Key  string
+	Code string
+	Date string
+}
+
+type watchGainQuoteResult struct {
+	Key        string
+	Code       string
+	Date       string
+	ActualDate string
+	PriceMilli int64
+	OK         bool
 }
 
 // setRepository connects the panel to a workspace and reads the active account.
@@ -307,10 +352,12 @@ func (p *watchPanel) View(c ui.C) {
 	// accepts whichever one the person remembers.
 	p.addPair.ensure(c)
 	p.ensureAddQuote(c)
+	p.ensureGainQuote(c)
 	layout.Page(c, p.toolbar, p.body)
 	p.addDialog(c)
 	p.noteDialog(c)
 	p.reasonDialog(c)
+	p.gainDialog(c)
 	p.removeDialog(c)
 	p.groupNameDialog(c)
 	p.groupRemoveDialog(c)
@@ -465,10 +512,10 @@ func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
 		if percent := domain.QuoteChangePercent(quote.LatestPrice, quote.PrevClose); percent != nil {
 			changeText = positionsSignedPercent(percent)
 		}
-		if watch.RefPriceMilli != nil && *watch.RefPriceMilli > 0 {
-			held := float64(quote.LatestPrice-*watch.RefPriceMilli) / float64(*watch.RefPriceMilli) * 100
-			selfText = positionsSignedPercent(&held)
-		}
+	}
+	gainValue, gainPercent := watchGain(watch, quote, knownQuote)
+	if gainPercent != nil {
+		selfText = positionsSignedPercent(gainPercent)
 	}
 
 	// The accessible name of a stock with no name yet is the code alone: spelling
@@ -515,7 +562,7 @@ func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
 				watchHeldMark(c)
 			}
 		})
-		// The 自加入 reading sits in a fixed cell at the card's right edge, so
+		// The 自起始 reading sits in a fixed cell at the card's right edge, so
 		// its label holds the same position on every card whatever the number
 		// is wide.
 		ui.Row(c).FillWidth().Gap(6).Items(ui.Baseline).Children(func() {
@@ -526,11 +573,11 @@ func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
 					Mono().Color(pnlColor(*theme, changeValue))
 			}
 			ui.Spacer(c)
-			ui.Text(c, "自加入").FontSize(typography.SizeCaption).Color(label)
+			ui.Text(c, "自起始").FontSize(typography.SizeCaption).Color(label)
 			self := ui.Text(c, selfText).FontSize(typography.SizeBody).Mono().
 				Width(watchSelfWidth).TextEnd()
-			if watch.RefPriceMilli != nil && knownQuote {
-				self.Color(pnlColor(*theme, quote.LatestPrice-*watch.RefPriceMilli))
+			if gainPercent != nil {
+				self.Color(pnlColor(*theme, gainValue))
 			}
 		})
 		// The card's last line is the 观察标签 it carries: what the stock is
@@ -545,6 +592,9 @@ func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
 	ui.ContextMenu(c, card, func(items *ui.MenuItems) {
 		if items.Item("写今日").Clicked() {
 			p.openToday()
+		}
+		if items.Item("设置涨幅起始日期").Clicked() {
+			p.openGainStart(watch)
 		}
 		if items.Item("复制股票代码").Clicked() {
 			copyStockCode(watch.StockCode, p.toaster)
@@ -651,25 +701,33 @@ func (p *watchPanel) header(c ui.C, watch *domain.StockWatch) {
 }
 
 // facts is the quiet line under the header: the day the stock joined the list,
-// how far it has moved since, and the one sentence saying why.
+// the day its gain starts, how far it has moved since, and the one sentence
+// saying why.
 func (p *watchPanel) facts(c ui.C, watch *domain.StockWatch) {
 	theme := c.Theme()
 	quote, hasQuote := p.feed.quote(watch.StockCode)
+	knownQuote := hasQuote && quote.LatestPrice > 0
+	startDate, _ := watchGainStart(watch)
+	gainValue, gainPercent := watchGain(watch, quote, knownQuote)
 	selfText := "—"
 	var selfValue int64
-	if hasQuote && quote.LatestPrice > 0 && watch.RefPriceMilli != nil && *watch.RefPriceMilli > 0 {
-		selfValue = quote.LatestPrice - *watch.RefPriceMilli
-		percent := float64(selfValue) / float64(*watch.RefPriceMilli) * 100
-		selfText = positionsSignedPercent(&percent)
+	if gainPercent != nil {
+		selfValue = gainValue
+		selfText = positionsSignedPercent(gainPercent)
 	}
 	ui.Column(c).FillWidth().PadX(layout.Inset).PadBottom(layout.BlockGap).Gap(4).Children(func() {
-		// The facts are one quiet line: the day it joined and how far it has
-		// moved since. The actions live on the lines they edit, below.
+		// The facts are one quiet line: the day it joined, the day its gain
+		// starts, and how far it has moved since. The action for the start day
+		// rides on the same line.
 		ui.Row(c).FillWidth().Gap(layout.Gap).Items(ui.Center).Children(func() {
 			typography.Caption(c, watchJoined(watch.AddedAt)).Muted()
-			typography.Caption(c, "自加入").Muted()
+			typography.Caption(c, watchGainStartLabel(startDate)).Muted()
 			ui.Text(c, selfText).FontSize(typography.SizeCaption).Mono().
 				Color(pnlColor(*theme, selfValue))
+			ui.Spacer(c)
+			if ui.Button(c, "改起始日").Small().Secondary().Clicked() {
+				p.openGainStart(watch)
+			}
 		})
 		reason := strings.TrimSpace(watch.Reason)
 		filled := reason != ""
@@ -915,6 +973,37 @@ func (p *watchPanel) openReason() {
 	p.reasonText = watch.Reason
 }
 
+// openGainStart starts editing the day the stock's gain is measured from. It
+// opens on the day currently used: the explicit start day or the joined day.
+// A day whose close is already known needs no request; anything else is read
+// once the dialog paints.
+func (p *watchPanel) openGainStart(watch *domain.StockWatch) {
+	p.CloseOverlays()
+	if watch == nil {
+		return
+	}
+	p.gainStart.begin()
+	p.gainCode = watch.StockCode
+	p.gainDate, p.gainPrice = watchGainStart(watch)
+	p.gainBarDate, p.gainFetchFail = p.gainDate, false
+	p.gainQuoteKey = ""
+	if p.gainDate != "" && p.gainPrice != nil && *p.gainPrice > 0 {
+		p.gainQuoteKey = gainStartKey(p.gainCode, p.gainDate)
+	}
+}
+
+// selectGainDate moves the dialog to another day. The close is read again: the
+// price that anchored another day says nothing about this one.
+func (p *watchPanel) selectGainDate(date string) {
+	if !domain.IsDiaryDate(date) {
+		return
+	}
+	p.gainDate = date
+	p.gainPrice, p.gainBarDate = nil, ""
+	p.gainQuoteKey, p.gainFetchFail = "", false
+	p.gainStart.error = ""
+}
+
 // askRemove asks before the notes go with the stock.
 func (p *watchPanel) askRemove(watch *domain.StockWatch) {
 	p.remove.begin()
@@ -1041,6 +1130,30 @@ func (p *watchPanel) submitReason() {
 		return
 	}
 	p.reason.close()
+	p.reloadAfterWrite()
+}
+
+// submitGainStart saves the chosen day and the close that anchors it. A day
+// whose close is still loading or could not be read stays unsaved.
+func (p *watchPanel) submitGainStart() {
+	if p.repo == nil || p.gainCode == "" {
+		return
+	}
+	if !p.gainReady() {
+		if p.gainFetchFail {
+			p.gainStart.fail("取不到这一天的收盘价，请换一天或稍后重试")
+		} else {
+			p.gainStart.fail("收盘价还没取到，请稍候")
+		}
+		return
+	}
+	if err := p.repo.UpdateStockWatchGainStart(context.Background(), p.active(),
+		p.gainCode, p.gainDate, *p.gainPrice); err != nil {
+		p.gainStart.fail(err.Error())
+		return
+	}
+	p.gainStart.close()
+	p.gainPick.Open = false
 	p.reloadAfterWrite()
 }
 
@@ -1306,6 +1419,9 @@ func (p *watchPanel) CloseOverlays() {
 	p.addQuoteDone, p.addQuoteRef = "", nil
 	p.notePick.Open = false
 	p.movePick.Open = false
+	p.gainPick.Open = false
+	p.gainCode, p.gainDate = "", ""
+	p.gainQuoteKey, p.gainPrice, p.gainBarDate, p.gainFetchFail = "", nil, "", false
 }
 
 func (p *watchPanel) notify(message string, kind ui.ToastKind) {
@@ -1473,6 +1589,56 @@ func (p *watchPanel) reasonDialog(c ui.C) {
 	})
 }
 
+// gainDialog sets the day the card's gain starts. The close shown under the
+// date is what the reading will anchor on; 保存 stays disabled until it is
+// known, so a failed fetch can never leave a date with no price behind it.
+func (p *watchPanel) gainDialog(c ui.C) {
+	if !p.gainStart.open {
+		p.gainPick.Open = false
+		return
+	}
+	ui.Modal(c, &p.gainStart.open, "设置涨幅起始日期", ui.ModalSpec{
+		Width: 420, Description: "涨幅按起始日或之前最近一个交易日的收盘价计算。",
+	}, func() {
+		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
+			datepicker.Picker(c, &p.gainPick, datepicker.Spec{
+				Label: "起始日期", Start: p.gainDate, Grain: datepicker.ByDay,
+				Fill: true, CloseOnPick: true, MaxDate: domain.Today(),
+				Viewport: c.Bounds(),
+				OnRange:  func(start, _ string) { p.selectGainDate(start) },
+			})
+			switch {
+			case p.gainFetchFail:
+				dialogError(c, "取不到这一天的收盘价，请换一天或稍后重试")
+				if ui.Button(c, "重试").Small().Outline().Clicked() {
+					p.gainQuoteKey, p.gainFetchFail = "", false
+					c.Canvas().RequestFrame()
+				}
+			case p.gainPrice != nil && p.gainQuoteKey == gainStartKey(p.gainCode, p.gainDate):
+				text := "起始收盘价 " + domain.MilliToYuan(*p.gainPrice)
+				if p.gainBarDate != "" && p.gainBarDate != p.gainDate {
+					text += "（" + p.gainBarDate + "）"
+				}
+				typography.Caption(c, text).Muted()
+			case domain.IsDiaryDate(p.gainDate):
+				typography.Caption(c, "正在读取收盘价…").Muted()
+			default:
+				typography.Caption(c, "选一天开始计算涨幅。").Muted()
+			}
+			dialogError(c, p.gainStart.error)
+		})
+	}, func() {
+		if ui.Button(c, "取消").Outline().Clicked() {
+			p.gainStart.close()
+			p.gainPick.Open = false
+		}
+		save := ui.Button(c, "保存").Disabled(!p.gainReady())
+		if save.Clicked() {
+			p.submitGainStart()
+		}
+	})
+}
+
 // removeDialog is the one modal of the screen: removing a watched stock takes
 // its notes with it, which the person should hear before, not after.
 func (p *watchPanel) removeDialog(c ui.C) {
@@ -1524,6 +1690,75 @@ func (p *watchPanel) ensureAddQuote(c ui.C) {
 		price := result.Price
 		p.addQuoteRef = &price
 	}
+}
+
+// ensureGainQuote reads the daily close for the date the gain-start dialog is
+// showing. A date whose close is already loaded (or a dialog showing none)
+// starts no request.
+func (p *watchPanel) ensureGainQuote(c ui.C) {
+	if !p.gainStart.open || p.gainCode == "" || !domain.IsDiaryDate(p.gainDate) {
+		return
+	}
+	key := gainStartKey(p.gainCode, p.gainDate)
+	if p.gainQuoteKey == key {
+		return
+	}
+	ui.Effect(c, p.gainQuote, watchGainQuoteRequest{Key: key, Code: p.gainCode, Date: p.gainDate})
+	result, _, ok := p.gainQuote.Take()
+	if !ok || result.Key != key {
+		return
+	}
+	p.gainQuoteKey, p.gainFetchFail = key, false
+	if result.OK && result.PriceMilli > 0 {
+		price := result.PriceMilli
+		p.gainPrice, p.gainBarDate = &price, result.ActualDate
+		return
+	}
+	p.gainPrice, p.gainBarDate = nil, ""
+	p.gainFetchFail = true
+}
+
+// gainReady reports whether the dialog holds the close for the day it shows.
+func (p *watchPanel) gainReady() bool {
+	if p.gainCode == "" || !domain.IsDiaryDate(p.gainDate) || p.gainPrice == nil || *p.gainPrice <= 0 {
+		return false
+	}
+	return p.gainQuoteKey == gainStartKey(p.gainCode, p.gainDate)
+}
+
+func gainStartKey(code, date string) string { return code + "|" + date }
+
+// watchGainStart is the day the gain reading starts and the price that anchors
+// it: the explicit start day and its saved close, or the joined day and the
+// price captured when the stock joined.
+func watchGainStart(watch *domain.StockWatch) (string, *int64) {
+	if watch.GainStartDate != "" {
+		return watch.GainStartDate, watch.GainStartPriceMilli
+	}
+	return watchAddedDate(watch.AddedAt), watch.RefPriceMilli
+}
+
+// watchGain reads the stock's move since that start. With no quote or no anchor
+// price there is no reading, not a zero.
+func watchGain(watch *domain.StockWatch, quote domain.StockQuote, known bool) (int64, *float64) {
+	if !known || quote.LatestPrice <= 0 {
+		return 0, nil
+	}
+	_, price := watchGainStart(watch)
+	if price == nil || *price <= 0 {
+		return 0, nil
+	}
+	value := quote.LatestPrice - *price
+	percent := float64(value) / float64(*price) * 100
+	return value, &percent
+}
+
+// watchGainStartLabel names the start day on the detail line.
+func watchGainStartLabel(date string) string {
+	if date == "" {
+		return "起始时间未知"
+	}
+	return "起始 " + date
 }
 
 // watchAddedDate is the local day a stock joined the list.

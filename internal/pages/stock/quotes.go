@@ -113,6 +113,16 @@ func (f *quoteFeed) failed() bool { return f.fetchFailed }
 // available says a quote source is wired.
 func (f *quoteFeed) available() bool { return f.fetcher != nil }
 
+// closeOn reads the daily close the gain-start dialog anchors on. A source
+// that does not implement CloseFetcher simply has no history.
+func (f *quoteFeed) closeOn(ctx context.Context, code, date string) (stockquote.DayClose, bool) {
+	closer, ok := f.fetcher.(stockquote.CloseFetcher)
+	if !ok {
+		return stockquote.DayClose{}, false
+	}
+	return closer.CloseOn(ctx, code, date)
+}
+
 // name looks up a stock's display name; a nil source answers empty.
 func (f *quoteFeed) name(ctx context.Context, code string) (string, error) {
 	if f.fetcher == nil {

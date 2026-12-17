@@ -71,6 +71,51 @@ func TestStockWatchLifecycle(t *testing.T) {
 	}
 }
 
+func TestStockWatchGainStart(t *testing.T) {
+	workspace := testWorkspace(t)
+	ctx := context.Background()
+	account := stockTestAccount(t, workspace)
+	if _, err := workspace.AddStockWatch(ctx, account.ID, "600519", "贵州茅台", "", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	watches, err := workspace.StockWatches(ctx, account.ID)
+	if err != nil || len(watches) != 1 {
+		t.Fatalf("watches = %+v, err = %v", watches, err)
+	}
+	if watches[0].GainStartDate != "" || watches[0].GainStartPriceMilli != nil {
+		t.Fatalf("a new watch already has a gain start: %+v", watches[0])
+	}
+	if err := workspace.UpdateStockWatchGainStart(ctx, account.ID, "600519", "2025-01-05", 1_234_000); err != nil {
+		t.Fatalf("set gain start: %v", err)
+	}
+	watches, err = workspace.StockWatches(ctx, account.ID)
+	if err != nil || len(watches) != 1 {
+		t.Fatalf("watches after write = %+v, err = %v", watches, err)
+	}
+	if watches[0].GainStartDate != "2025-01-05" || watches[0].GainStartPriceMilli == nil ||
+		*watches[0].GainStartPriceMilli != 1_234_000 {
+		t.Fatalf("gain start = %q %v", watches[0].GainStartDate, watches[0].GainStartPriceMilli)
+	}
+	for _, tc := range []struct {
+		date  string
+		price int64
+		want  error
+	}{
+		{"2025-1-5", 1_234_000, repository.ErrInvalid},
+		{"2999-01-01", 1_234_000, repository.ErrInvalid},
+		{"2025-01-05", 0, repository.ErrInvalid},
+		{"2025-01-05", 1_234_000, repository.ErrNotFound},
+	} {
+		code := "600519"
+		if errors.Is(tc.want, repository.ErrNotFound) {
+			code = "000001"
+		}
+		if err := workspace.UpdateStockWatchGainStart(ctx, account.ID, code, tc.date, tc.price); !errors.Is(err, tc.want) {
+			t.Fatalf("gain start %s / %d error = %v, want %v", tc.date, tc.price, err, tc.want)
+		}
+	}
+}
+
 func TestStockWatchNotes(t *testing.T) {
 	workspace := testWorkspace(t)
 	ctx := context.Background()

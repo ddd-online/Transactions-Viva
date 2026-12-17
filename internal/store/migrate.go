@@ -25,6 +25,7 @@ var dropWatchTagSchema = mustReadSchema("schema/0009_drop_stock_watch_tag_settin
 var noteStrongSchema = mustReadSchema("schema/0010_note_strong.sql")
 var noteMarkSchema = mustReadSchema("schema/0011_note_marks.sql")
 var stockLimitCacheRepairSchema = mustReadSchema("schema/0012_stock_limit_cache_repair.sql")
+var stockWatchGainStartSchema = mustReadSchema("schema/0013_stock_watch_gain_start.sql")
 
 func mustReadSchema(name string) string {
 	data, err := schemaFiles.ReadFile(name)
@@ -55,6 +56,7 @@ var migrations = []migration{
 	{version: 10, name: "note strong", sql: noteStrongSchema},
 	{version: 11, name: "note marks", sql: noteMarkSchema},
 	{version: 12, name: "stock limit cache repair", sql: stockLimitCacheRepairSchema},
+	{version: 13, name: "watch gain start", sql: stockWatchGainStartSchema},
 }
 
 func targetVersion() int { return migrations[len(migrations)-1].version }

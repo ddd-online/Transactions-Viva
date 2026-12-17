@@ -26,3 +26,16 @@ type Fetcher interface {
 	Name(ctx context.Context, code string) (string, error)
 	Search(ctx context.Context, name string) ([]Match, error)
 }
+
+// DayClose is one stock's closing price on one local trading day.
+type DayClose struct {
+	Date       string
+	PriceMilli int64
+}
+
+// CloseFetcher is the optional history capability: the close on the last
+// trading day on or before a local date. A source that cannot answer, or has no
+// bar on or before the date, returns false the way Quotes returns an empty map.
+type CloseFetcher interface {
+	CloseOn(ctx context.Context, code, date string) (DayClose, bool)
+}

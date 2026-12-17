@@ -13,7 +13,7 @@ import (
 
 // stockWatchColumns selects one watchlist row without its note aggregates.
 const stockWatchColumns = "w.id, w.account_id, w.stock_code, w.stock_name, w.reason, " +
-	"w.ref_price_milli, w.added_at, w.group_id, w.tags"
+	"w.ref_price_milli, w.added_at, w.group_id, w.tags, w.gain_start_date, w.gain_start_price_milli"
 
 // StockWatches returns the account's watchlist, newest first, each row carrying
 // how many notes it has and the last day one was written.
@@ -40,9 +40,11 @@ func (w *Workspace) StockWatches(ctx context.Context, accountID string) ([]domai
 	for rows.Next() {
 		var watch domain.StockWatch
 		var refPrice sql.NullInt64
+		var gainStartPrice sql.NullInt64
 		var tags string
 		if err := rows.Scan(&watch.ID, &watch.AccountID, &watch.StockCode, &watch.StockName,
-			&watch.Reason, &refPrice, &watch.AddedAt, &watch.GroupID, &tags, &watch.GroupName,
+			&watch.Reason, &refPrice, &watch.AddedAt, &watch.GroupID, &tags,
+			&watch.GainStartDate, &gainStartPrice, &watch.GroupName,
 			&watch.NoteCount, &watch.LastNoteDate); err != nil {
 			return nil, fmt.Errorf("读取观察列表失败：%w", err)
 		}
@@ -50,6 +52,10 @@ func (w *Workspace) StockWatches(ctx context.Context, accountID string) ([]domai
 		if refPrice.Valid {
 			value := refPrice.Int64
 			watch.RefPriceMilli = &value
+		}
+		if gainStartPrice.Valid {
+			value := gainStartPrice.Int64
+			watch.GainStartPriceMilli = &value
 		}
 		watches = append(watches, watch)
 	}
@@ -90,8 +96,8 @@ func (w *Workspace) StockWatchNotes(ctx context.Context, accountID, stockCode st
 // name is the default group, and a name the account does not have yet creates
 // the group — the way 待办's themes are created by naming them. Tags are added
 // later, in the watch detail. refPriceMilli is nil when the quote feed had no
-// price: the window since joining is then unknown for good, never invented
-// later.
+// price: the joined day's price is then unknown, never invented later. A gain
+// start the person sets later carries its own close.
 func (w *Workspace) AddStockWatch(ctx context.Context, accountID, stockCode, stockName, reason, groupName string, refPriceMilli *int64) (domain.StockWatch, error) {
 	stockCode = strings.TrimSpace(stockCode)
 	stockName = strings.TrimSpace(stockName)
@@ -164,6 +170,40 @@ func (w *Workspace) UpdateStockWatchReason(ctx context.Context, accountID, stock
 		reason, accountID, stockCode)
 	if err != nil {
 		return fmt.Errorf("保存关注理由失败：%w", err)
+	}
+	changed, _ := result.RowsAffected()
+	if changed == 0 {
+		return notFoundf("这只股票不在观察里")
+	}
+	return nil
+}
+
+// UpdateStockWatchGainStart sets the day the card's gain starts and the close
+// that anchors it. The day may be before the joined day; it cannot be in the
+// future, and the anchor must be a real price.
+func (w *Workspace) UpdateStockWatchGainStart(ctx context.Context, accountID, stockCode, date string, priceMilli int64) error {
+	if _, ok := domain.ParseDiaryDate(date); !ok {
+		return invalidf("起始日期要写成 YYYY-MM-DD")
+	}
+	if date > todayStockDate() {
+		return invalidf("起始日期不能晚于今天")
+	}
+	if priceMilli <= 0 {
+		return invalidf("起始日的收盘价要大于 0")
+	}
+	db, err := w.dbHandle()
+	if err != nil {
+		return err
+	}
+	if _, err := stockAccountByID(ctx, db, accountID); err != nil {
+		return err
+	}
+	result, err := db.ExecContext(ctx,
+		"UPDATE stock_watch SET gain_start_date = ?, gain_start_price_milli = ? "+
+			"WHERE account_id = ? AND stock_code = ?",
+		date, priceMilli, accountID, stockCode)
+	if err != nil {
+		return fmt.Errorf("保存涨幅起始日期失败：%w", err)
 	}
 	changed, _ := result.RowsAffected()
 	if changed == 0 {

@@ -125,6 +125,57 @@ func TestTencentFetcherFailureIsEmpty(t *testing.T) {
 	if matches, err := fetcher.Search(context.Background(), "浦发银行"); err != nil || len(matches) != 0 {
 		t.Fatalf("Search = %+v, %v; want empty, nil", matches, err)
 	}
+	fetcher.KlineBaseURL = server.URL
+	fetcher.Now = func() time.Time { return time.Date(2026, 12, 17, 16, 0, 0, 0, time.Local) }
+	if close, ok := fetcher.CloseOn(context.Background(), "600519", "2026-12-15"); ok || close.PriceMilli != 0 {
+		t.Fatalf("CloseOn = %+v, %v; want empty", close, ok)
+	}
+}
+
+// TestTencentFetcherCloseOn: the daily bars are asked for the requested day
+// and a non-trading day falls back to the last bar before it. The close must be
+// forward-adjusted, so a split after the day does not read as a loss.
+func TestTencentFetcherCloseOn(t *testing.T) {
+	var params []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/appstock/app/fqkline/get" {
+			t.Errorf("path = %q", r.URL.Path)
+		}
+		params = append(params, r.URL.Query().Get("param"))
+		_, _ = w.Write([]byte(`{"code":0,"data":{"sh600519":{"qfqday":[
+			["2026-12-11","1538.680","1542.000","1550.000","1510.600","49685.000"],
+			["2026-12-15","1535.800","1525.000","1558.730","1520.900","36887.000"]
+		]}}}`))
+	}))
+	defer server.Close()
+
+	fetcher := NewTencentFetcher()
+	fetcher.KlineBaseURL = server.URL + "/"
+	fetcher.Now = func() time.Time { return time.Date(2026, 12, 17, 16, 0, 0, 0, time.Local) }
+
+	close, ok := fetcher.CloseOn(context.Background(), "600519", "2026-12-15")
+	if !ok || close.Date != "2026-12-15" || close.PriceMilli != 1_525_000 {
+		t.Fatalf("CloseOn 12-15 = %+v, %v", close, ok)
+	}
+	if len(params) != 1 || params[0] != "sh600519,day,2026-11-30,2026-12-15,20,qfq" {
+		t.Fatalf("request params = %v", params)
+	}
+
+	close, ok = fetcher.CloseOn(context.Background(), "600519", "2026-12-13")
+	if !ok || close.Date != "2026-12-11" || close.PriceMilli != 1_542_000 {
+		t.Fatalf("CloseOn 12-13 = %+v, %v, want the last bar before the weekend", close, ok)
+	}
+	if len(params) != 2 || params[1] != "sh600519,day,2026-11-28,2026-12-13,20,qfq" {
+		t.Fatalf("weekend request params = %v", params)
+	}
+
+	for _, tc := range []struct{ code, date string }{
+		{"bad", "2026-12-15"}, {"600519", "2026-12-15x"}, {"600519", "2026-12-18"},
+	} {
+		if close, ok := fetcher.CloseOn(context.Background(), tc.code, tc.date); ok || close.PriceMilli != 0 {
+			t.Fatalf("CloseOn(%q, %q) = %+v, %v; want false", tc.code, tc.date, close, ok)
+		}
+	}
 }
 
 // TestTencentFetcherSearch: the name endpoint answers with ranked matches, and
