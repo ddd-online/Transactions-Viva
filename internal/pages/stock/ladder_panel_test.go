@@ -118,6 +118,43 @@ func TestLadderBoardsKeepTheirFullNames(t *testing.T) {
 	}
 }
 
+// TestLadderTagsCloseTheRowOnTheRight: a card's last line keeps the industry
+// at the left and puts its tags flush with the right edge of the row.
+func TestLadderTagsCloseTheRowOnTheRight(t *testing.T) {
+	panel := &ladderPanel{}
+	openPct := 10.03
+	row := ladderdoc.Row{
+		Name: "通化金马", Board: "化学制药", OneWord: true, OpenPct: &openPct,
+	}
+	theme := ui.LightTheme()
+	page := ui.NewPage(ui.PageConfig{Theme: &theme, View: func(c ui.C) {
+		ui.Column(c).Fill().Children(func() { panel.rowTags(c, row) })
+	}})
+	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 400, Height: 200}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(driver.Close)
+
+	bounds := map[string]gfx.Rect{}
+	for _, label := range driver.Snapshot().Labels {
+		bounds[label.Value] = label.Bounds
+	}
+	board, boardOK := bounds["化学制药"]
+	tag, tagOK := bounds["开 +10.03%"]
+	if !boardOK || !tagOK {
+		t.Fatalf("the row did not paint its board and tags: %v", bounds)
+	}
+	if board.X > 0.5 {
+		t.Fatalf("the board starts at %.1f, want the left edge", board.X)
+	}
+	// The tag text sits 5px inside its background; the background itself must
+	// end at the row's right edge.
+	if right := tag.X + tag.Width + 5; right < 399 || right > 401 {
+		t.Fatalf("the tag's right edge is %.1f, want 400", right)
+	}
+}
+
 // TestLadderCardsFillTheirRowAndScrollTheirStocks: the rung cards share the
 // window's height, and the stocks inside a card scroll while its own header and
 // the card beside it stay put.

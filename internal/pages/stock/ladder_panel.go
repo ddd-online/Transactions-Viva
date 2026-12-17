@@ -462,15 +462,23 @@ func (p *ladderPanel) rowTags(c ui.C, row ladderdoc.Row) {
 	if row.Board == "" && len(tags) == 0 {
 		return
 	}
-	ui.Flow(c).Gap(4).LineGap(3).Items(ui.Center).Children(func() {
+	// The industry stays at the left edge and the tags close the row on the
+	// right. The tags keep their flow so a card too narrow for one line wraps
+	// them whole instead of clipping them.
+	ui.Row(c).FillWidth().Items(ui.Center).Gap(4).Children(func() {
 		if row.Board != "" {
 			typography.Caption(c, row.Board)
 		}
-		for _, tag := range tags {
-			style := tag.Kind.Style()
-			foreground, background := ladderTagColors(*theme, style.Tone)
-			ladderTag(c, tag.Text, foreground, background, style.Mono)
+		if len(tags) == 0 {
+			return
 		}
+		ui.Flow(c).Grow(1).Justify(ui.End).Gap(4).LineGap(3).Items(ui.Center).Children(func() {
+			for _, tag := range tags {
+				style := tag.Kind.Style()
+				foreground, background := ladderTagColors(*theme, style.Tone)
+				ladderTag(c, tag.Text, foreground, background, style.Mono)
+			}
+		})
 	})
 }
 
