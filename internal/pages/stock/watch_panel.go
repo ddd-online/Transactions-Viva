@@ -173,6 +173,17 @@ const (
 	// watchDefaultGroupName names the group an empty group id points at: a fixed
 	// first section that is not a record and cannot be renamed or removed.
 	watchDefaultGroupName = "默认分组"
+	// watchListPad is the rail's own horizontal padding around its cards.
+	watchListPad float32 = 4
+	// watchTagRowWidth is a card's content width: the fixed rail minus the
+	// list's side padding and the card's padding on both sides.
+	watchTagRowWidth = layout.RailWidth - 2*watchListPad - 2*layout.BlockGap
+	// watchTagGap separates chips on the card's one tag line and the ellipsis
+	// that stands for the tags that did not fit.
+	watchTagGap float32 = 6
+	// watchTagSlack absorbs a rounding difference between the measured width of
+	// a chip and the width the layout gives it.
+	watchTagSlack float32 = 1
 	// watchSelfWidth is the fixed cell the card's 自起始 reading ends at: a
 	// fixed cell is what keeps the label beside it in the same place on every
 	// card. It holds about eight mono characters, which is what a percentage
@@ -180,8 +191,8 @@ const (
 	watchSelfWidth float32 = 64
 	// watchTagRowHeight is one line of tag chips: the caption line (size + 7)
 	// plus the chip's 2px padding above and below. Every card reserves it, so a
-	// stock with no tags is as tall as one that has them; chips that wrap to a
-	// second line still grow the card.
+	// stock with no tags is as tall as one that has them; chips that do not fit
+	// fold into an ellipsis instead of growing the card.
 	watchTagRowHeight = typography.SizeCaption + 7 + 4
 )
 
@@ -412,7 +423,7 @@ func (p *watchPanel) rail(c ui.C) {
 			// 4 px either side: the cards' own 12 px padding then lines their
 			// text up with the 16 px header, and their wash ends where the
 			// header's text does.
-			ui.Column(c).Gap(6).Pad(4).Children(func() {
+			ui.Column(c).Gap(6).Pad(watchListPad).Children(func() {
 				p.group(c, domain.StockWatchGroup{Name: watchDefaultGroupName})
 				for _, group := range p.groups {
 					p.group(c, group)
@@ -581,13 +592,9 @@ func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
 			}
 		})
 		// The card's last line is the 观察标签 it carries: what the stock is
-		// being watched as. The line holds its one-chip height even with no
-		// tags, so every card in the rail is the same height.
-		ui.Flow(c).MinHeight(watchTagRowHeight).Gap(6).LineGap(6).Children(func() {
-			for _, tag := range watch.Tags {
-				watchTagChip(c, tag)
-			}
-		})
+		// being watched as. The line holds its one-chip height even with no tags,
+		// and stays one line: tags that do not fit end in an ellipsis.
+		p.cardTags(c, watch.Tags)
 	})
 	ui.ContextMenu(c, card, func(items *ui.MenuItems) {
 		if items.Item("写今日").Clicked() {
@@ -772,6 +779,68 @@ func watchTagChip(c ui.C, tag string) {
 		Background(theme.Muted).Items(ui.Center).Children(func() {
 		ui.Text(c, tag).FontSize(typography.SizeCaption).Color(theme.MutedForeground)
 	})
+}
+
+// cardTags paints a card's tags on one line. Whole tags are kept while they
+// fit; the rest collapse into an ellipsis, so the card keeps its three lines.
+func (p *watchPanel) cardTags(c ui.C, tags []string) {
+	ui.Row(c).Width(watchTagRowWidth).MinHeight(watchTagRowHeight).
+		Gap(watchTagGap).Clip().Children(func() {
+		if len(tags) == 0 {
+			return
+		}
+		canvas := c.Canvas()
+		widths := make([]float32, len(tags))
+		for index, tag := range tags {
+			widths[index] = watchTagWidth(canvas, tag)
+		}
+		ellipsis := watchTagWidth(canvas, "…")
+		shown, cut := watchTagsFitted(widths, watchTagRowWidth, ellipsis)
+		for _, tag := range tags[:shown] {
+			watchTagChip(c, tag)
+		}
+		if cut {
+			typography.Caption(c, "…").Self(ui.Center)
+		}
+	})
+}
+
+// watchTagWidth is the width of a tag chip: its caption text and its 8px
+// padding on each side.
+func watchTagWidth(canvas *gfx.Canvas, tag string) float32 {
+	return canvas.TextWidthStyle(tag, gfx.TextStyle{Size: typography.SizeCaption}) + 2*8 + watchTagSlack
+}
+
+// watchTagsFitted reports how many leading tags fit on one line and whether an
+// ellipsis stands for the rest. The ellipsis keeps its own gap, so a cut line
+// never clips it.
+func watchTagsFitted(widths []float32, width, ellipsis float32) (int, bool) {
+	total := float32(0)
+	for index, one := range widths {
+		if index > 0 {
+			total += watchTagGap
+		}
+		total += one
+	}
+	if total <= width {
+		return len(widths), false
+	}
+	shown, used := 0, float32(0)
+	for index, one := range widths {
+		next := used
+		if index > 0 {
+			next += watchTagGap
+		}
+		next += one
+		if next+watchTagGap+ellipsis > width {
+			break
+		}
+		shown, used = index+1, next
+	}
+	if shown == 0 && ellipsis > width {
+		return 0, false
+	}
+	return shown, true
 }
 
 // watchName paints a card's title. For a stock the account still holds the name

@@ -1248,6 +1248,93 @@ func TestWatchCardKeepsThreeLines(t *testing.T) {
 	}
 }
 
+// TestWatchCardTagsStayOnOneLine: a card's tags stay on the third line. Tags
+// that do not fit are dropped from the end and an ellipsis says there are more,
+// instead of wrapping and growing the card.
+func TestWatchCardTagsStayOnOneLine(t *testing.T) {
+	repo := newWatchTestRepo()
+	repo.seed("600519", "贵州茅台", "", time.Now().Unix(), nil)
+	tags := make([]string, domain.StockWatchTagLimit)
+	for index := range tags {
+		tags[index] = fmt.Sprintf("标签%d", index)
+	}
+	repo.watches[0].Tags = tags
+	p := newWatchTestPanel(t, repo)
+	driver := newWatchDriver(t, p)
+
+	card, ok := snapshotHit(driver, "贵州茅台 600519")
+	if !ok {
+		t.Fatal("the card registered no hit")
+	}
+	if card.Bounds.Height > 100 {
+		t.Fatalf("the card grew to %.0f px for its tags; want the three-line card", card.Bounds.Height)
+	}
+	inCard := cardTexts(driver, card.Bounds)
+	if !inCard["标签0"] {
+		t.Fatalf("the card painted no tag: %v", inCard)
+	}
+	if inCard["标签10"] {
+		t.Fatalf("a tag past the line was painted on the card: %v", inCard)
+	}
+	if !inCard["…"] {
+		t.Fatalf("the cut tag line has no ellipsis: %v", inCard)
+	}
+
+	repo.watches[0].Tags = []string{"等突破", "低吸"}
+	p.Reload()
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	card, ok = snapshotHit(driver, "贵州茅台 600519")
+	if !ok {
+		t.Fatal("the card disappeared after its tags fit")
+	}
+	inCard = cardTexts(driver, card.Bounds)
+	if inCard["…"] {
+		t.Fatalf("tags that all fit still got an ellipsis: %v", inCard)
+	}
+	for _, want := range []string{"等突破", "低吸"} {
+		if !inCard[want] {
+			t.Fatalf("the fitting tag %q was not painted: %v", want, inCard)
+		}
+	}
+}
+
+func cardTexts(driver *app.Driver, bounds gfx.Rect) map[string]bool {
+	texts := map[string]bool{}
+	for _, text := range driver.Snapshot().Texts {
+		b := text.Bounds
+		if b.X >= bounds.X && b.Y >= bounds.Y &&
+			b.X+b.Width <= bounds.X+bounds.Width && b.Y+b.Height <= bounds.Y+bounds.Height {
+			texts[text.Value] = true
+		}
+	}
+	return texts
+}
+
+func TestWatchTagsFittedCounts(t *testing.T) {
+	cases := []struct {
+		name     string
+		widths   []float32
+		width    float32
+		ellipsis float32
+		shown    int
+		cut      bool
+	}{
+		{name: "all fit", widths: []float32{40, 40}, width: 100, ellipsis: 10, shown: 2, cut: false},
+		{name: "cut at the line", widths: []float32{40, 40, 40}, width: 100, ellipsis: 10, shown: 1, cut: true},
+		{name: "no tag fits beside the ellipsis", widths: []float32{120, 40}, width: 100, ellipsis: 10, shown: 0, cut: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			shown, cut := watchTagsFitted(tc.widths, tc.width, tc.ellipsis)
+			if shown != tc.shown || cut != tc.cut {
+				t.Fatalf("watchTagsFitted = %d, %v; want %d, %v", shown, cut, tc.shown, tc.cut)
+			}
+		})
+	}
+}
+
 // seedGroup puts a custom group on the fake and returns its id.
 func (r *watchTestRepo) seedGroup(name string) string {
 	return r.ensureGroup(name)
