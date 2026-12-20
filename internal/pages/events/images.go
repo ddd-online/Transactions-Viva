@@ -128,7 +128,7 @@ func (m *Model) ensureBitmaps() {
 // effectDisplay loads the selected image's view copy in the background and
 // caches the result. Until it arrives the stage paints the thumbnail, so the
 // click that changed the picture is not held up by the decode.
-func (m *Model) effectDisplay(c ui.C) {
+func (m *Model) effectDisplay() {
 	image, ok := m.mainImage()
 	if !ok || image.FilePath == "" {
 		return
@@ -136,7 +136,7 @@ func (m *Model) effectDisplay(c ui.C) {
 	if _, cached := m.bits[image.FilePath]; cached {
 		return
 	}
-	ui.Effect(c, m.display, displayRequest{Path: image.FilePath, Serial: m.displaySerial})
+	ui.Effect(m.display, displayRequest{Path: image.FilePath, Serial: m.displaySerial})
 	if bitmap, err, ok := m.display.Take(); ok {
 		if err != nil {
 			m.bitErrs[image.FilePath] = err.Error()

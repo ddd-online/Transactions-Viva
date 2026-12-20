@@ -13,6 +13,7 @@ import (
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 )
 
 // The viewport page tests paint at unless they build their own driver.
@@ -31,13 +32,13 @@ type Options struct {
 
 // Run starts a driver over the page's View with the light theme and returns it.
 // The driver is closed when the test ends.
-func Run(t testing.TB, view func(ui.C)) *app.Driver {
+func Run(t testing.TB, view func()) *app.Driver {
 	t.Helper()
 	return RunWith(t, view, Options{})
 }
 
 // RunWith starts a driver with the given options.
-func RunWith(t testing.TB, view func(ui.C), opts Options) *app.Driver {
+func RunWith(t testing.TB, view func(), opts Options) *app.Driver {
 	t.Helper()
 	width, height := opts.Width, opts.Height
 	if width <= 0 {
@@ -48,7 +49,7 @@ func RunWith(t testing.TB, view func(ui.C), opts Options) *app.Driver {
 	}
 	theme := ui.LightTheme()
 	page := ui.NewPage(ui.PageConfig{View: view, Theme: &theme})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{
 		Width: width, Height: height, OnScroll: opts.OnScroll,
 	}), nil)
 	if err != nil {

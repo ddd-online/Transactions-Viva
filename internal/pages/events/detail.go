@@ -15,19 +15,19 @@ import (
 
 // detail is the middle pane: the selected day's identity and pictures, its body,
 // its tone and the actions. With no event selected it is the page's empty state.
-func (m *Model) detail(c ui.C) {
+func (m *Model) detail() {
 	if !m.hasEvent {
-		m.emptyDetail(c)
+		m.emptyDetail()
 		return
 	}
-	m.effectDisplay(c)
+	m.effectDisplay()
 	// Basis(0) is what keeps the three panes inside the window at its narrowest:
 	// the tone row's preferred width would otherwise widen the centre and push
 	// the linked rail past the right edge.
-	ui.Column(c).Grow(1).Basis(0).Shrink(1).MinWidth(0).FillHeight().Children(func() {
-		m.detailHeader(c)
-		ui.Divider(c)
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).FillHeight().Pad(layout.Inset).
+	ui.Column().Grow(1).Basis(0).Shrink(1).MinWidth(0).FillHeight().Children(func() {
+		m.detailHeader()
+		ui.Divider()
+		ui.Column().Grow(1).Shrink(1).MinWidth(0).FillHeight().Pad(layout.Inset).
 			Gap(layout.BlockGap).Children(func() {
 			// The pictures and the body share the height two to one when both
 			// have something to show. A side with nothing to show keeps its
@@ -36,14 +36,14 @@ func (m *Model) detail(c ui.C) {
 			hasPictures := len(m.images) > 0
 			hasBody := m.editing || strings.TrimSpace(m.event.Content) != ""
 			pictures, body := detailSplit(hasPictures, hasBody)
-			m.gallery(c, pictures)
-			m.description(c, body)
+			m.gallery(pictures)
+			m.description(body)
 			if pictures == 0 && body == 0 {
-				ui.Spacer(c)
+				ui.Spacer()
 			}
-			m.swatches(c)
-			ui.Divider(c)
-			m.actions(c)
+			m.swatches()
+			ui.Divider()
+			m.actions()
 		})
 	})
 }
@@ -67,24 +67,24 @@ func detailSplit(hasPictures, hasBody bool) (pictures, body float32) {
 // title, date, and how many pictures the day holds. Without it the middle pane
 // had no identity of its own; with a long title the left card is the only place
 // that could say which day is being read.
-func (m *Model) detailHeader(c ui.C) {
-	layout.SectionHeader(c, layout.Inset).Shrink(1).MinWidth(0).Children(func() {
-		typography.Section(c, displayTitle(m.event)).Grow(1).Shrink(1).MinWidth(0).Ellipsis()
+func (m *Model) detailHeader() {
+	layout.SectionHeader(layout.Inset).Shrink(1).MinWidth(0).Children(func() {
+		typography.Section(displayTitle(m.event)).Grow(1).Shrink(1).MinWidth(0).Ellipsis()
 		if strings.TrimSpace(m.event.Title) != "" {
-			typography.Caption(c, domain.DiaryDateCn(m.event.Date)).Muted().Shrink(0)
+			typography.Caption(domain.DiaryDateCn(m.event.Date)).Muted().Shrink(0)
 		}
 		if count := len(m.images); count > 0 {
-			typography.Caption(c, fmt.Sprintf("%d 张图片", count)).Muted().Shrink(0)
+			typography.Caption(fmt.Sprintf("%d 张图片", count)).Muted().Shrink(0)
 		}
 	})
 }
 
 // emptyDetail says what to do with the centre pane before an event is chosen.
-func (m *Model) emptyDetail(c ui.C) {
-	theme := c.Theme()
-	ui.Column(c).Grow(1).Center().Gap(layout.BlockGap).Children(func() {
-		ui.Icon(c, icons.Events).Size(28, 28).Color(theme.MutedForeground)
-		typography.Body(c, "选择左侧事件查看详情").Muted()
+func (m *Model) emptyDetail() {
+	theme := ui.PageTheme()
+	ui.Column().Grow(1).Center().Gap(layout.BlockGap).Children(func() {
+		ui.Icon(icons.Events).Size(28, 28).Color(theme.MutedForeground)
+		typography.Body("选择左侧事件查看详情").Muted()
 	})
 }
 
@@ -93,11 +93,11 @@ func (m *Model) emptyDetail(c ui.C) {
 // colours are content, so they are read from the palette, not from the theme.
 // The palette is one focus group: twenty-one separate tab stops at the foot
 // would make the keyboard walk every tone before the next control.
-func (m *Model) swatches(c ui.C) {
-	theme := c.Theme()
-	ui.Row(c).FillWidth().Shrink(1).MinWidth(0).Gap(layout.Gap).Items(ui.Start).Children(func() {
-		typography.Caption(c, "颜色").Muted().Shrink(0)
-		ui.Flow(c).Grow(1).Shrink(1).MinWidth(0).Gap(layout.Gap).
+func (m *Model) swatches() {
+	theme := ui.PageTheme()
+	ui.Row().FillWidth().Shrink(1).MinWidth(0).Gap(layout.Gap).Items(ui.Start).Children(func() {
+		typography.Caption("颜色").Muted().Shrink(0)
+		ui.Flow().Grow(1).Shrink(1).MinWidth(0).Gap(layout.Gap).
 			FocusGroup(ui.FocusHorizontal).Children(func() {
 			for _, tone := range eventTones {
 				value, name := tone.value, tone.name
@@ -106,28 +106,28 @@ func (m *Model) swatches(c ui.C) {
 				if chosen {
 					border = theme.Foreground
 				}
-				c.Key("tone-" + value)
-				box := ui.Row(c).Size(swatchSize, swatchSize).Radius(swatchSize/2).
+				ui.Key("tone-" + value)
+				box := ui.Row().Size(swatchSize, swatchSize).Radius(swatchSize/2).
 					Background(toneColor(value, *theme)).Border(2, border).
 					Hover(ui.Look{}.Border(theme.Foreground)).
 					Focus(ui.Look{}.Ring(2, theme.Ring)).
-					HitWith(ui.ID(c), name, gfx.HitOptions{Role: gfx.RoleButton, Selected: chosen}).
+					HitWith(ui.ID(), name, gfx.HitOptions{Role: gfx.RoleButton, Selected: chosen}).
 					Tooltip(name)
 				if box.Clicked() {
 					m.changeColor(value)
 				}
 			}
-			c.Key("tone-default")
+			ui.Key("tone-default")
 			chosen := m.color == ""
 			border := theme.Input
 			if chosen {
 				border = theme.Foreground
 			}
-			clear := ui.Row(c).Size(swatchSize, swatchSize).Radius(swatchSize/2).
+			clear := ui.Row().Size(swatchSize, swatchSize).Radius(swatchSize/2).
 				Border(2, border).
 				Hover(ui.Look{}.Border(theme.Foreground)).
 				Focus(ui.Look{}.Ring(2, theme.Ring)).
-				HitWith(ui.ID(c), "使用默认颜色", gfx.HitOptions{Role: gfx.RoleButton, Selected: chosen}).
+				HitWith(ui.ID(), "使用默认颜色", gfx.HitOptions{Role: gfx.RoleButton, Selected: chosen}).
 				Tooltip("使用默认颜色")
 			if !chosen {
 				clear = clear.Dashed()
@@ -141,61 +141,61 @@ func (m *Model) swatches(c ui.C) {
 
 // gallery is the stage and the thumbnail column, or the compact empty state that
 // is also the place the user adds the first picture.
-func (m *Model) gallery(c ui.C, grow float32) {
-	theme := c.Theme()
+func (m *Model) gallery(grow float32) {
+	theme := ui.PageTheme()
 	if len(m.images) == 0 {
-		ui.Row(c).Height(emptyGalleryHeight).FillWidth().
+		ui.Row().Height(emptyGalleryHeight).FillWidth().
 			Radius(theme.Metrics.RadiusSurface).Border(1, theme.Border).
 			Background(theme.Muted).Center().Children(func() {
-			ui.Row(c).Gap(layout.Gap).Items(ui.Center).Children(func() {
-				typography.Body(c, "暂无图片").Muted()
-				if ui.Button(c, "添加图片").Secondary().Small().Icon(icons.Plus).Clicked() {
-					c.After(func() { m.addImages() })
+			ui.Row().Gap(layout.Gap).Items(ui.Center).Children(func() {
+				typography.Body("暂无图片").Muted()
+				if ui.Button("添加图片").Secondary().Small().Icon(icons.Plus).Clicked() {
+					ui.After(func() { m.addImages() })
 				}
 			})
 		})
 		return
 	}
-	ui.Row(c).Grow(grow).Basis(0).Shrink(1).MinWidth(0).FillWidth().MinHeight(stageMinHeight).
+	ui.Row().Grow(grow).Basis(0).Shrink(1).MinWidth(0).FillWidth().MinHeight(stageMinHeight).
 		Gap(layout.BlockGap).Children(func() {
-		m.stage(c)
-		m.thumbs(c)
+		m.stage()
+		m.thumbs()
 	})
 }
 
 // stage is the selected picture shown whole, over a blurred copy of itself. The
 // page's grid: contain the photo (never crop it) and let the same photo
 // blurred fill the bars at its sides.
-func (m *Model) stage(c ui.C) {
-	theme := c.Theme()
+func (m *Model) stage() {
+	theme := ui.PageTheme()
 	image, ok := m.mainImage()
 	if !ok {
 		return
 	}
-	ui.Stack(c).Grow(1).MinWidth(0).MinHeight(160).
+	ui.Stack().Grow(1).MinWidth(0).MinHeight(160).
 		Radius(theme.Metrics.RadiusSurface).Border(1, theme.Border).Clip().Children(func() {
-		slot := ui.Slot(c).Fill().HitWith(ui.ID(c), "查看大图", gfx.HitOptions{Role: gfx.RoleButton})
+		slot := ui.Slot().Fill().HitWith(ui.ID(), "查看大图", gfx.HitOptions{Role: gfx.RoleButton})
 		slot.Draw(func(d *ui.DrawContext) {
 			m.drawStage(d, *image)
 		})
 		if slot.Clicked() {
 			m.openPreview()
 		}
-		ui.Row(c).Absolute().Right(layout.Gap).Bottom(layout.Gap).Gap(layout.Gap).Children(func() {
-			if ui.Button(c, "删除图片").Secondary().Small().Clicked() {
+		ui.Row().Absolute().Right(layout.Gap).Bottom(layout.Gap).Gap(layout.Gap).Children(func() {
+			if ui.Button("删除图片").Secondary().Small().Clicked() {
 				m.askDeleteImage(image.ID)
 			}
-			if ui.Button(c, "保存图片").Secondary().Small().Clicked() {
-				c.After(func() { m.saveImage() })
+			if ui.Button("保存图片").Secondary().Small().Clicked() {
+				ui.After(func() { m.saveImage() })
 			}
 		})
 		if image.MotionPath != "" {
-			ui.Row(c).Absolute().Left(layout.Gap).Bottom(layout.Gap).
+			ui.Row().Absolute().Left(layout.Gap).Bottom(layout.Gap).
 				PadSides(2, 8, 2, 8).Radius(999).
 				Background(theme.Card).Border(1, theme.Border).
-				HitWith(ui.ID(c), "实况", gfx.HitOptions{SkipFocus: true}).
+				HitWith(ui.ID(), "实况", gfx.HitOptions{SkipFocus: true}).
 				Tooltip("实况照片已保存，动态部分暂未支持播放").Children(func() {
-				typography.Caption(c, "实况")
+				typography.Caption("实况")
 			})
 		}
 	})
@@ -203,34 +203,34 @@ func (m *Model) stage(c ui.C) {
 
 // thumbs is the 160 px column of 160×90 pictures, each a button with its delete
 // command and, for a live photo, a 实况 badge.
-func (m *Model) thumbs(c ui.C) {
+func (m *Model) thumbs() {
 	// The scroll area takes the gallery's height from the row it sits in and
 	// scrolls its column. Do not give it FillHeight: a scroll area with a fill
 	// height reports its content as its preferred height, which makes a long
 	// thumbnail column stretch the whole gallery (and with it the stage) past
 	// the window instead of scrolling.
-	ui.Scroll(c).Width(thumbWidth).Gap(layout.Gap).Children(func() {
+	ui.Scroll().Width(thumbWidth).Gap(layout.Gap).Children(func() {
 		for index := range m.images {
-			m.thumb(c, index)
+			m.thumb(index)
 		}
 	})
 }
 
 // thumb is one picture's slot. The picture is cropped to the slot (cover): this
 // column is navigation, the stage is where the whole photo is read.
-func (m *Model) thumb(c ui.C, index int) {
-	theme := c.Theme()
+func (m *Model) thumb(index int) {
+	theme := ui.PageTheme()
 	image := m.images[index]
 	selected := image.ID == m.selectedImageID
 	border := gfx.Color{}
 	if selected {
 		border = theme.Primary
 	}
-	c.Key(image.ID)
-	ui.Row(c).Width(thumbWidth).Height(thumbHeight).Pad(2).Radius(theme.Metrics.RadiusItem()).
+	ui.Key(image.ID)
+	ui.Row().Width(thumbWidth).Height(thumbHeight).Pad(2).Radius(theme.Metrics.RadiusItem()).
 		Background(border).Children(func() {
-		ui.Stack(c).Fill().Clip().Radius(theme.Metrics.RadiusItem()).Children(func() {
-			slot := ui.Slot(c).Fill().HitWith(ui.ID(c), fmt.Sprintf("查看第 %d 张图片，共 %d 张%s",
+		ui.Stack().Fill().Clip().Radius(theme.Metrics.RadiusItem()).Children(func() {
+			slot := ui.Slot().Fill().HitWith(ui.ID(), fmt.Sprintf("查看第 %d 张图片，共 %d 张%s",
 				index+1, len(m.images), liveSuffix(image)),
 				gfx.HitOptions{Role: gfx.RoleButton, Selected: selected}).
 				Focus(ui.Look{}.Ring(2, theme.Ring))
@@ -241,10 +241,10 @@ func (m *Model) thumb(c ui.C, index int) {
 				m.selectImage(image.ID)
 			}
 			if image.MotionPath != "" {
-				ui.Row(c).Absolute().Left(4).Bottom(4).
+				ui.Row().Absolute().Left(4).Bottom(4).
 					PadSides(1, 6, 1, 6).Radius(999).
 					Background(theme.Foreground.WithAlpha(0.65)).Children(func() {
-					typography.Caption(c, "实况").Color(theme.Background)
+					typography.Caption("实况").Color(theme.Background)
 				})
 			}
 		})
@@ -263,9 +263,9 @@ func liveSuffix(image domain.KeyEventImage) string {
 // user writes. It is plain text; newlines are kept and Markdown is literal. When
 // it has a share of the pane it takes that share (one third beside pictures) and
 // scrolls inside it; with no text it keeps the compact empty height.
-func (m *Model) description(c ui.C, grow float32) {
-	theme := c.Theme()
-	column := ui.Column(c).Shrink(1).MinWidth(0).FillWidth()
+func (m *Model) description(grow float32) {
+	theme := ui.PageTheme()
+	column := ui.Column().Shrink(1).MinWidth(0).FillWidth()
 	if grow > 0 {
 		minimum := bodyEmptyHeight
 		if m.editing {
@@ -277,16 +277,16 @@ func (m *Model) description(c ui.C, grow float32) {
 	}
 	column.Radius(theme.Metrics.RadiusSurface).Background(theme.Muted).Children(func() {
 		if m.editing {
-			ui.TextArea(c, &m.draft, "事件描述", "写下这件事……").Fill().
+			ui.TextArea(&m.draft, "事件描述", "写下这件事……").Fill().
 				Radius(theme.Metrics.RadiusSurface)
 			return
 		}
-		m.pageScroll.Area(ui.Scroll(c).Grow(1).Pad(layout.BlockGap)).Children(func() {
+		m.pageScroll.Area(ui.Scroll().Grow(1).Pad(layout.BlockGap)).Children(func() {
 			if strings.TrimSpace(m.event.Content) == "" {
-				typography.Body(c, "暂无描述").Muted()
+				typography.Body("暂无描述").Muted()
 				return
 			}
-			ui.Wrap(c, m.event.Content).FontSize(typography.SizeBody).
+			ui.Wrap(m.event.Content).FontSize(typography.SizeBody).
 				Color(theme.Foreground).MaxWidth(75 * 8)
 		})
 	})
@@ -294,25 +294,25 @@ func (m *Model) description(c ui.C, grow float32) {
 
 // actions is the footer: 添加图片 and 编辑描述 at rest, 取消 and 保存 while
 // editing.
-func (m *Model) actions(c ui.C) {
-	ui.Row(c).Gap(layout.Gap).Items(ui.Center).Children(func() {
+func (m *Model) actions() {
+	ui.Row().Gap(layout.Gap).Items(ui.Center).Children(func() {
 		if m.editing {
-			if ui.Button(c, "取消").Secondary().Clicked() {
+			if ui.Button("取消").Secondary().Clicked() {
 				m.cancelEdit()
 			}
-			ui.Spacer(c)
-			if ui.Button(c, "保存").Clicked() {
+			ui.Spacer()
+			if ui.Button("保存").Clicked() {
 				m.saveContent()
 			}
 			return
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 		if len(m.images) > 0 {
-			if ui.Button(c, "添加图片").Secondary().Icon(icons.Plus).Clicked() {
-				c.After(func() { m.addImages() })
+			if ui.Button("添加图片").Secondary().Icon(icons.Plus).Clicked() {
+				ui.After(func() { m.addImages() })
 			}
 		}
-		if ui.Button(c, "编辑描述").Secondary().Icon(icons.Pencil).Clicked() {
+		if ui.Button("编辑描述").Secondary().Icon(icons.Pencil).Clicked() {
 			m.startEdit()
 		}
 	})

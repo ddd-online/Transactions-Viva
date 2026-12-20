@@ -10,6 +10,7 @@ import (
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 
 	"transactions/internal/appicon"
 	"transactions/internal/backup"
@@ -356,14 +357,14 @@ func newConfig(m *Model) app.Config {
 	return config
 }
 
-// pageConfig wires page into the window. It goes through ui.Configure for
+// pageConfig wires page into the window. It goes through Viva's desktop.Configure for
 // everything, then puts the section's own wheel routing in front of the
 // framework's: an open dialog is a wheel panel, and the page stops a wheel over
 // it before its OnScroll fallback, so a popup inside a dialog — the record
 // form's 标签 list — would never scroll. A dialog is modal, so with one open
 // the wheel can only be for that dialog.
 func (m *Model) pageConfig(page *ui.Page, config app.Config) app.Config {
-	configured := ui.Configure(page, config)
+	configured := desktop.Configure(page, config)
 	pageWheel := configured.OnScroll
 	configured.OnScroll = func(event gfx.ScrollEvent) gfx.EventResult {
 		if !page.Overlay() {
@@ -457,22 +458,22 @@ const (
 
 // page declares the whole window: title bar, navigation and content. The
 // window's own surface is the shell the card floats on.
-func (m *Model) page(c ui.C) {
-	leading, trailing := m.titlebarInsets(c)
-	theme := c.Theme()
-	ui.Column(c).Fill().Background(theme.Muted).Children(func() {
-		m.titlebar(c, leading, trailing)
-		ui.Row(c).Grow(1).FillWidth().Children(func() {
-			m.sidebar(c)
-			m.content(c)
+func (m *Model) page() {
+	leading, trailing := m.titlebarInsets()
+	theme := ui.PageTheme()
+	ui.Column().Fill().Background(theme.Muted).Children(func() {
+		m.titlebar(leading, trailing)
+		ui.Row().Grow(1).FillWidth().Children(func() {
+			m.sidebar()
+			m.content()
 		})
 	})
 }
 
 // titlebarInsets is the room the window buttons take at the ends of the titlebar
 // strip, as this page has to keep its own content clear of them.
-func (m *Model) titlebarInsets(c ui.C) (leading, trailing float32) {
-	leading, trailing = c.TitlebarInsets()
+func (m *Model) titlebarInsets() (leading, trailing float32) {
+	leading, trailing = ui.TitlebarInsets()
 	return windowInsets(leading, trailing, m.development)
 }
 
@@ -490,25 +491,25 @@ func windowInsets(leading, trailing float32, development bool) (float32, float32
 
 // titlebar is the 36px application band: the product name at the left and the
 // appearance toggle at the right, clear of the window buttons.
-func (m *Model) titlebar(c ui.C, leading, trailing float32) {
-	theme := c.Theme()
-	ui.Row(c).Height(36).FillWidth().Background(theme.Muted).
+func (m *Model) titlebar(leading, trailing float32) {
+	theme := ui.PageTheme()
+	ui.Row().Height(36).FillWidth().Background(theme.Muted).
 		PadLeft(leading + 12).PadRight(trailing + 8).Gap(8).Items(ui.Center).
 		MovesWindow().Children(func() {
-		typography.Caption(c, "Transactions").Bold()
-		ui.Spacer(c)
+		typography.Caption("Transactions").Bold()
+		ui.Spacer()
 		icon, tip := icons.Moon, "切换到深色模式"
 		if m.dark {
 			icon, tip = icons.Sun, "切换到浅色模式"
 		}
-		button := ui.ButtonBase(c, tip).Size(32, 32).
+		button := ui.ButtonBase(tip).Size(32, 32).
 			Radius(theme.Metrics.RadiusControl).
 			Hover(ui.Look{}.Background(state.Hover(*theme))).
 			Pressed(ui.Look{}.Background(state.Pressed(*theme))).
 			Focus(ui.Look{}.Ring(2, theme.Ring)).
 			Tooltip(tip)
 		button.Children(func() {
-			ui.Icon(c, icon).Size(16, 16)
+			ui.Icon(icon).Size(16, 16)
 		})
 		if button.Clicked() {
 			m.toggleTheme()
@@ -519,9 +520,9 @@ func (m *Model) titlebar(c ui.C, leading, trailing float32) {
 // content is the active section, in the rounded workspace card the reference
 // application floats on its shell: flush under the title bar and against the
 // navigation rail, with room on the right and at the bottom.
-func (m *Model) content(c ui.C) {
-	theme := c.Theme()
-	ui.Column(c).Grow(1).
+func (m *Model) content() {
+	theme := ui.PageTheme()
+	ui.Column().Grow(1).
 		MarginSides(0, contentCardMargin, contentCardMargin, 0).
 		Radius(theme.Metrics.RadiusSurface).
 		Border(1, theme.Border).
@@ -529,15 +530,15 @@ func (m *Model) content(c ui.C) {
 		Clip().
 		Children(func() {
 			if m.workspace == nil && m.section != SectionSettings {
-				m.workspaceGate(c)
+				m.workspaceGate()
 				return
 			}
 			if m.section == SectionSettings {
 				m.ensureSettingsSnapshot(m.settings.Section())
 			}
-			m.pageFor(m.section).View(c)
+			m.pageFor(m.section).View()
 		})
-	m.closeModal(c)
+	m.closeModal()
 }
 
 // toggleTheme switches between the light and dark palettes, as an explicit

@@ -5,7 +5,6 @@ import (
 
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
-	"github.com/vivaui/viva/ui"
 
 	"transactions/internal/icons"
 	"transactions/internal/pages/pagetest"
@@ -78,8 +77,8 @@ func TestShowDrawsGroupsWithAHairline(t *testing.T) {
 	anchor := gfx.Rect{X: 500, Y: 300, Width: 120, Height: 21}
 	viewport := gfx.Rect{Width: 1200, Height: 800}
 	var driver *app.Driver
-	driver = pagetest.Run(t, func(c ui.C) {
-		Show(c, Spec{Anchor: anchor, Viewport: viewport, Visible: true},
+	driver = pagetest.Run(t, func() {
+		Show(Spec{Anchor: anchor, Viewport: viewport, Visible: true},
 			[]Item{{Label: "甲", Icon: icons.Pilcrow, Action: func() {}}},
 			[]Item{{Label: "乙", Icon: icons.Link, Action: func() {}}})
 	})
@@ -118,8 +117,8 @@ func TestShowDrawsGroupsWithAHairline(t *testing.T) {
 func TestShowHiddenKeepsTheSurface(t *testing.T) {
 	anchor := gfx.Rect{X: 500, Y: 300, Width: 120, Height: 21}
 	viewport := gfx.Rect{Width: 1200, Height: 800}
-	driver := pagetest.Run(t, func(c ui.C) {
-		Show(c, Spec{Anchor: anchor, Viewport: viewport, Visible: false},
+	driver := pagetest.Run(t, func() {
+		Show(Spec{Anchor: anchor, Viewport: viewport, Visible: false},
 			[]Item{{Label: "甲", Icon: icons.Pilcrow, Action: func() {}}})
 	})
 	if hasControl(driver, "甲") {

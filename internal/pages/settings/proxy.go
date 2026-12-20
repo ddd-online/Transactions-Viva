@@ -38,8 +38,8 @@ func proxyModeLabel(mode config.ProxyMode) string {
 // soon as it is chosen; a manual address is edited locally and saved, then tested
 // through the same client the update uses. The previous test result is dropped
 // when the setting changes.
-func (m *Model) proxy(c ui.C, spec Spec) {
-	theme := c.Theme()
+func (m *Model) proxy(spec Spec) {
+	theme := ui.PageTheme()
 	metrics := theme.Metrics
 	if !m.proxyLoaded && spec.About.Proxy.Mode != "" {
 		// The first paint of 关于软件 can still carry the previous section's zero
@@ -51,17 +51,17 @@ func (m *Model) proxy(c ui.C, spec Spec) {
 	}
 	m.proxyTestFn = spec.About.TestProxy
 	if m.proxyTestKey != "" && m.proxyTestDone != m.proxyTestKey {
-		ui.Effect(c, m.proxyEffect, m.proxyTestAsk)
+		ui.Effect(m.proxyEffect, m.proxyTestAsk)
 		if result, err, ok := m.proxyEffect.Take(); ok {
 			m.proxyTestDone = m.proxyTestKey
 			m.finishProxyTest(result, err)
 		}
 	}
 	mode := m.proxyMode
-	ui.Column(c).FillWidth().Shrink(0).PadX(metrics.PadSurface).
+	ui.Column().FillWidth().Shrink(0).PadX(metrics.PadSurface).
 		PadY(metrics.GapItem * 2).Gap(metrics.GapItem).Children(func() {
-		ui.Row(c).FillWidth().Items(ui.Center).Gap(metrics.GapItem).Children(func() {
-			typography.Body(c, "更新代理")
+		ui.Row().FillWidth().Items(ui.Center).Gap(metrics.GapItem).Children(func() {
+			typography.Body("更新代理")
 			if m.proxyState != "" {
 				color := theme.Success
 				tip := "上次检测：连通"
@@ -72,12 +72,12 @@ func (m *Model) proxy(c ui.C, spec Spec) {
 				// its tooltip has something to hang on and a screen reader can
 				// read the result, but it stays out of the Tab order — it says
 				// what happened, it does not act.
-				ui.Row(c).Size(8, 8).Radius(4).Background(color).
-					HitWith(ui.ID(c), tip, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true}).
+				ui.Row().Size(8, 8).Radius(4).Background(color).
+					HitWith(ui.ID(), tip, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true}).
 					Tooltip(tip)
 			}
-			ui.Spacer(c)
-			if ui.Choice(c, &mode, proxyModes[:], proxyModeLabel).Changed() {
+			ui.Spacer()
+			if ui.Choice(&mode, proxyModes[:], proxyModeLabel).Changed() {
 				m.proxyMode = mode
 				m.proxyState = ""
 				if mode != config.ProxyManual {
@@ -85,7 +85,7 @@ func (m *Model) proxy(c ui.C, spec Spec) {
 				}
 			}
 			if mode != config.ProxyOff {
-				test := ui.Button(c, "检测").Secondary()
+				test := ui.Button("检测").Secondary()
 				if spec.About.TestProxy == nil {
 					test = test.Disabled(true)
 				}
@@ -103,20 +103,20 @@ func (m *Model) proxy(c ui.C, spec Spec) {
 			if address == "" {
 				address = "直连"
 			}
-			typography.Caption(c, "自动探测："+address).Muted()
+			typography.Caption("自动探测：" + address).Muted()
 		case config.ProxyManual:
-			ui.Row(c).FillWidth().Items(ui.Center).Gap(metrics.GapItem).Children(func() {
-				field := ui.TextField(c, &m.proxyURL, "代理地址", "http://127.0.0.1:7890").
+			ui.Row().FillWidth().Items(ui.Center).Gap(metrics.GapItem).Children(func() {
+				field := ui.TextField(&m.proxyURL, "代理地址", "http://127.0.0.1:7890").
 					Grow(1).MaxWidth(360)
 				if field.Submitted() {
 					m.saveProxy(spec, config.ProxySetting{Mode: config.ProxyManual, URL: m.proxyURL})
 				}
-				if ui.Button(c, "保存").Secondary().Clicked() {
+				if ui.Button("保存").Secondary().Clicked() {
 					m.saveProxy(spec, config.ProxySetting{Mode: config.ProxyManual, URL: m.proxyURL})
 				}
 			})
 		case config.ProxyOff:
-			typography.Caption(c, "更新检查与下载直连，不读取环境变量里的代理设置。").Muted()
+			typography.Caption("更新检查与下载直连，不读取环境变量里的代理设置。").Muted()
 		}
 	})
 }

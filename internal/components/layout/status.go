@@ -12,10 +12,10 @@ import (
 //
 // The region is polite: it waits for the user to be idle instead of interrupting,
 // which is what a status wants. It never takes the keyboard.
-func StatusLine(c ui.C, text string, paint func(ui.C)) {
-	ui.Row(c).FillWidth().HitWith(ui.ID(c), text, gfx.HitOptions{
+func StatusLine(text string, paint func()) {
+	ui.Row().FillWidth().HitWith(ui.ID(), text, gfx.HitOptions{
 		Role: gfx.RoleStatus, Live: gfx.LivePolite, SkipFocus: true,
 	}).Children(func() {
-		paint(c)
+		paint()
 	})
 }

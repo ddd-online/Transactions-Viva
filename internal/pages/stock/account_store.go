@@ -1,8 +1,6 @@
 package stock
 
 import (
-	"github.com/vivaui/viva/ui"
-
 	"transactions/internal/components/selectbox"
 	"transactions/internal/domain"
 )
@@ -73,7 +71,7 @@ func (s *accountStore) name(id string) string {
 
 // picker is the 账户 Select shared by the stock tabs. It reports whether the
 // user changed the active account.
-func (s *accountStore) picker(c ui.C) bool {
+func (s *accountStore) picker() bool {
 	if s == nil || len(s.ids) == 0 {
 		return false
 	}
@@ -81,7 +79,7 @@ func (s *accountStore) picker(c ui.C) bool {
 	// list by the address of the value it edits, so a local would close the list
 	// on the paint it opened in.
 	s.pick = s.active
-	if !selectbox.Select(c, &s.pick, s.ids, s.name).Label("账户").Changed() {
+	if !selectbox.Select(&s.pick, s.ids, s.name).Label("账户").Changed() {
 		return false
 	}
 	return s.setActive(s.pick)

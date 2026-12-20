@@ -47,7 +47,7 @@ type paginationItem struct {
 // It paints Viva's components.BeginPagination through a Slot, naming the
 // component's hit regions in the page before the slot is declared. A click is
 // applied after the paint, through the caller's OnPage.
-func Bar(c ui.C, spec Spec) {
+func Bar(spec Spec) {
 	sizes := spec.PageSizes
 	if len(sizes) == 0 {
 		sizes = []int{15, 30, 50}
@@ -67,31 +67,31 @@ func Bar(c ui.C, spec Spec) {
 	page := min(max(spec.Page, 1), pages)
 	items := paginationItems(page, pages)
 
-	metrics := c.Theme().Metrics
-	ui.Row(c).Height(metrics.ControlHeight + metrics.PadSurface).FillWidth().
+	metrics := ui.PageTheme().Metrics
+	ui.Row().Height(metrics.ControlHeight + metrics.PadSurface).FillWidth().
 		PadX(metrics.PadSurface).Gap(metrics.GapItem).Items(ui.Center).Children(func() {
-		ui.Spacer(c)
-		typography.Caption(c, "每页")
+		ui.Spacer()
+		typography.Caption("每页")
 		if spec.Size != nil {
-			selectBox := selectbox.Select(c, spec.Size, sizes, strconv.Itoa).Label("每页条数")
+			selectBox := selectbox.Select(spec.Size, sizes, strconv.Itoa).Label("每页条数")
 			if selectBox.Changed() && spec.OnPageSize != nil {
 				spec.OnPageSize(*spec.Size)
 			}
 		}
-		typography.Caption(c, "条")
+		typography.Caption("条")
 
 		// Viva's pagination paints its own hits; name them before the slot.
 		var ids [paginationSlots + 2]gfx.ID
 		for index := range ids {
-			ids[index] = ui.ID(c)
+			ids[index] = ui.ID()
 		}
 		height := metrics.ControlHeight
-		width := paginationWidth(c.Canvas(), c.Theme().Metrics, items, height)
-		ui.Slot(c).Width(width).Height(height).Draw(func(d *ui.DrawContext) {
+		width := paginationWidth(ui.Canvas(), ui.PageTheme().Metrics, items, height)
+		ui.Slot().Width(width).Height(height).Draw(func(d *ui.DrawContext) {
 			drawPagination(d, spec, ids, items, page, pages)
 		})
 
-		typography.Caption(c, "共 "+strconv.Itoa(total)+" 条")
+		typography.Caption("共 " + strconv.Itoa(total) + " 条")
 	})
 }
 

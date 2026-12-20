@@ -66,7 +66,7 @@ func newQuoteFeed(fetcher stockquote.Fetcher) *quoteFeed {
 // ensure declares the active account's basket when it changed and takes the
 // previous fetch's result. The section calls it once per paint, before the
 // screens read Quotes.
-func (f *quoteFeed) ensure(c ui.C, accountID string, codes []string) {
+func (f *quoteFeed) ensure(accountID string, codes []string) {
 	sort.Strings(codes)
 	unique := codes[:0]
 	for _, code := range codes {
@@ -85,7 +85,7 @@ func (f *quoteFeed) ensure(c ui.C, accountID string, codes []string) {
 	if key == f.key {
 		return
 	}
-	ui.Effect(c, f.effect, quoteRequest{Key: key, Codes: strings.Join(codes, ",")})
+	ui.Effect(f.effect, quoteRequest{Key: key, Codes: strings.Join(codes, ",")})
 	if result, _, ok := f.effect.Take(); ok {
 		f.key = key
 		f.quotes = result.Quotes

@@ -289,40 +289,40 @@ func (p *positionsPanel) Key(event gfx.KeyEvent) gfx.EventResult {
 // body declares the 持仓 pane under the merged 账户 screen's toolbar: the
 // positions rail and the chosen position's detail column. The toolbar's account
 // picker, 资产 / 持仓 switch and 建仓 action stay with the screen.
-func (p *positionsPanel) body(c ui.C) {
+func (p *positionsPanel) body() {
 	if p.repo == nil || p.active() == "" {
-		emptyAccountPage(c)
+		emptyAccountPage()
 		return
 	}
-	p.ensureRefreshName(c)
+	p.ensureRefreshName()
 	if p.errorMessage != "" {
-		layout.ErrorBanner(c, p.errorMessage)
+		layout.ErrorBanner(p.errorMessage)
 	}
-	ui.Row(c).Grow(1).Children(func() {
-		p.rail(c)
-		ui.Divider(c)
-		p.detailColumn(c)
+	ui.Row().Grow(1).Children(func() {
+		p.rail()
+		ui.Divider()
+		p.detailColumn()
 	})
 }
 
 // ------------------------------------------------------------------ 左栏
 
-func (p *positionsPanel) rail(c ui.C) {
-	layout.Rail(c, layout.RailWidth, func(c ui.C) {
-		layout.SectionHeader(c, layout.Inset).Children(func() {
-			typography.Section(c, "持仓")
-			layout.SectionCount(c, strconv.Itoa(len(p.positions))+" 只")
-			ui.Spacer(c)
+func (p *positionsPanel) rail() {
+	layout.Rail(layout.RailWidth, func() {
+		layout.SectionHeader(layout.Inset).Children(func() {
+			typography.Section("持仓")
+			layout.SectionCount(strconv.Itoa(len(p.positions)) + " 只")
+			ui.Spacer()
 		})
 		if len(p.positions) == 0 {
-			emptystate.Notice(c, "暂无持仓")
+			emptystate.Notice("暂无持仓")
 			return
 		}
-		p.pageScroll.Area(ui.Scroll(c).Grow(1)).Children(func() {
-			ui.Column(c).Gap(4).PadSides(4, 8, 4, 4).Children(func() {
+		p.pageScroll.Area(ui.Scroll().Grow(1)).Children(func() {
+			ui.Column().Gap(4).PadSides(4, 8, 4, 4).Children(func() {
 				for i := range p.positions {
 					position := &p.positions[i]
-					p.positionCard(c, position)
+					p.positionCard(position)
 				}
 			})
 		})
@@ -340,8 +340,8 @@ func (p *positionsPanel) valuation(position *domain.StockPosition) domain.Positi
 	return domain.ValuePosition(*position, p.tradesByCode[position.StockCode], latest)
 }
 
-func (p *positionsPanel) positionCard(c ui.C, position *domain.StockPosition) {
-	theme := c.Theme()
+func (p *positionsPanel) positionCard(position *domain.StockPosition) {
+	theme := ui.PageTheme()
 	selected := position.StockCode == p.selectedCode
 	quote, hasQuote := p.feed.quote(position.StockCode)
 	knownQuote := hasQuote && quote.LatestPrice > 0
@@ -360,10 +360,11 @@ func (p *positionsPanel) positionCard(c ui.C, position *domain.StockPosition) {
 		}
 	}
 
-	card := ui.Column(c.Key(position.StockCode)).FillWidth().
+	ui.Key(position.StockCode)
+	card := ui.Column().FillWidth().
 		Pad(layout.BlockGap).Gap(4).
 		Radius(theme.Metrics.RadiusControl).
-		HitWith(ui.ID(c), position.StockName+" "+position.StockCode, gfx.HitOptions{
+		HitWith(ui.ID(), position.StockName+" "+position.StockCode, gfx.HitOptions{
 			Cursor: gfx.PointerCursorHand, Selected: selected,
 		}).
 		Hover(ui.Look{}.Background(state.Hover(*theme))).
@@ -378,46 +379,46 @@ func (p *positionsPanel) positionCard(c ui.C, position *domain.StockPosition) {
 		label = theme.Foreground
 	}
 	card.Children(func() {
-		ui.Row(c).Gap(6).Items(ui.Center).Children(func() {
+		ui.Row().Gap(6).Items(ui.Center).Children(func() {
 			name := position.StockName
 			if strings.TrimSpace(name) == "" {
 				name = position.StockCode
 			}
-			typography.BodyStrong(c, name).Grow(1).Ellipsis()
-			ui.Text(c, position.StockCode).FontSize(typography.SizeCaption).
+			typography.BodyStrong(name).Grow(1).Ellipsis()
+			ui.Text(position.StockCode).FontSize(typography.SizeCaption).
 				Mono().Color(label)
 		})
-		ui.Row(c).Gap(layout.Gap).Items(ui.Start).Children(func() {
-			ui.Column(c).Grow(1).Gap(1).Children(func() {
-				ui.Text(c, "现价").FontSize(typography.SizeCaption).Color(label)
-				ui.Row(c).Gap(4).Items(ui.Baseline).Children(func() {
-					ui.Text(c, priceText).FontSize(typography.SizeBody).Mono()
-					ui.Text(c, changeText).FontSize(typography.SizeCaption).
+		ui.Row().Gap(layout.Gap).Items(ui.Start).Children(func() {
+			ui.Column().Grow(1).Gap(1).Children(func() {
+				ui.Text("现价").FontSize(typography.SizeCaption).Color(label)
+				ui.Row().Gap(4).Items(ui.Baseline).Children(func() {
+					ui.Text(priceText).FontSize(typography.SizeBody).Mono()
+					ui.Text(changeText).FontSize(typography.SizeCaption).
 						Mono().Color(pnlColor(*theme, changeValue))
 				})
 			})
-			ui.Column(c).Grow(1).Gap(1).Children(func() {
-				ui.Text(c, "浮动盈亏").FontSize(typography.SizeCaption).
+			ui.Column().Grow(1).Gap(1).Children(func() {
+				ui.Text("浮动盈亏").FontSize(typography.SizeCaption).
 					Color(label).TextEnd()
-				pnlText := ui.Text(c, money(pnl)).FontSize(typography.SizeBody).
+				pnlText := ui.Text(money(pnl)).FontSize(typography.SizeBody).
 					Mono().TextEnd()
 				if pnl != 0 {
 					pnlText.Color(pnlColor(*theme, pnl))
 				}
 			})
 		})
-		ui.Row(c).Gap(6).Items(ui.Center).Children(func() {
-			ui.Text(c, positionsLotsText(position.Quantity)).
+		ui.Row().Gap(6).Items(ui.Center).Children(func() {
+			ui.Text(positionsLotsText(position.Quantity)).
 				FontSize(typography.SizeBody).Color(label)
-			ui.Spacer(c)
-			ui.Text(c, "浮盈率").FontSize(typography.SizeCaption).Color(label)
-			rateText := ui.Text(c, percentOrDash(rate)).FontSize(typography.SizeBody).Mono()
+			ui.Spacer()
+			ui.Text("浮盈率").FontSize(typography.SizeCaption).Color(label)
+			rateText := ui.Text(percentOrDash(rate)).FontSize(typography.SizeBody).Mono()
 			if pnl != 0 {
 				rateText.Color(pnlColor(*theme, pnl))
 			}
 		})
 	})
-	stockMenu(c, card, position.StockCode, position.StockName, p.watched, p.addWatch, p.toaster)
+	stockMenu(card, position.StockCode, position.StockName, p.watched, p.addWatch, p.toaster)
 	if card.Clicked() {
 		p.selectPosition(position.StockCode)
 	}
@@ -440,80 +441,80 @@ func (p *positionsPanel) selectPosition(code string) {
 
 // detailColumn is the right side: a fixed 44 px header like the records page,
 // then the scrollable metrics, ledger and reviews.
-func (p *positionsPanel) detailColumn(c ui.C) {
-	ui.Column(c).Grow(1).FillHeight().MinWidth(0).Children(func() {
+func (p *positionsPanel) detailColumn() {
+	ui.Column().Grow(1).FillHeight().MinWidth(0).Children(func() {
 		position := p.selectedPosition()
 		if position == nil {
-			ui.Scroll(c).Grow(1).Children(func() {
-				ui.Column(c).Pad(layout.Inset).Gap(layout.BlockGap).Children(func() {
+			ui.Scroll().Grow(1).Children(func() {
+				ui.Column().Pad(layout.Inset).Gap(layout.BlockGap).Children(func() {
 					if len(p.positions) == 0 {
-						typography.Section(c, "暂无持仓")
-						typography.Body(c, "点顶部「建仓」记录第一笔买入。").Muted()
+						typography.Section("暂无持仓")
+						typography.Body("点顶部「建仓」记录第一笔买入。").Muted()
 					}
 				})
 			})
 			return
 		}
-		p.detailHeader(c, position)
-		ui.Scroll(c).Grow(1).Children(func() {
-			ui.Column(c).FillWidth().Children(func() {
-				ui.Column(c).Pad(layout.Inset).PadBottom(layout.BlockGap).
+		p.detailHeader(position)
+		ui.Scroll().Grow(1).Children(func() {
+			ui.Column().FillWidth().Children(func() {
+				ui.Column().Pad(layout.Inset).PadBottom(layout.BlockGap).
 					Gap(layout.Gap).Children(func() {
-					p.detailMetrics(c, position)
-					p.feeLine(c, position)
+					p.detailMetrics(position)
+					p.feeLine(position)
 				})
-				ui.Divider(c)
-				p.ledgerSection(c, position)
-				ui.Divider(c)
-				p.dailySection(c, position)
-				ui.Divider(c)
-				p.roundSection(c, position)
-				ui.Divider(c)
-				p.tradesSection(c, position)
+				ui.Divider()
+				p.ledgerSection(position)
+				ui.Divider()
+				p.dailySection(position)
+				ui.Divider()
+				p.roundSection(position)
+				ui.Divider()
+				p.tradesSection(position)
 			})
 		})
 	})
 }
 
-func (p *positionsPanel) detailHeader(c ui.C, position *domain.StockPosition) {
+func (p *positionsPanel) detailHeader(position *domain.StockPosition) {
 	name := position.StockName
 	if strings.TrimSpace(name) == "" {
 		name = position.StockCode
 	}
-	layout.SectionHeader(c, layout.Inset).Children(func() {
-		typography.Section(c, name).Ellipsis()
-		copyableCode(c, position.StockCode, p.toaster)
-		if ui.Button(c, "刷新名称与行情").Ghost().Small().IconOnly().
+	layout.SectionHeader(layout.Inset).Children(func() {
+		typography.Section(name).Ellipsis()
+		copyableCode(position.StockCode, p.toaster)
+		if ui.Button("刷新名称与行情").Ghost().Small().IconOnly().
 			Icon(icons.RefreshCw).Shrink(0).
 			Tooltip("按代码重新查询名称，并刷新当日行情").
 			Disabled(!p.feed.available()).Clicked() {
 			p.refreshDay(position.StockCode)
 		}
-		ui.Spacer(c)
-		ui.Row(c).Shrink(0).Gap(6).Items(ui.Center).Children(func() {
+		ui.Spacer()
+		ui.Row().Shrink(0).Gap(6).Items(ui.Center).Children(func() {
 			// The Select's value is a field: Viva keys its open list by the
 			// address of the value it edits, so a local would close the list on
 			// the paint it opened in.
 			p.tagPick = domain.EffectivePositionTag(position.Tag)
-			if selectbox.Select(c, &p.tagPick, p.tagChoicesWith(p.tagPick), nil).
+			if selectbox.Select(&p.tagPick, p.tagChoicesWith(p.tagPick), nil).
 				Label("交易标签").Width(88).Changed() {
 				p.saveTag(position.StockCode, p.tagPick)
 			}
-			if ui.Button(c, "清仓").Small().Clicked() {
+			if ui.Button("清仓").Small().Clicked() {
 				p.openTrade(domain.TradeClose, position)
 			}
-			if ui.Button(c, "减仓").Outline().Small().Clicked() {
+			if ui.Button("减仓").Outline().Small().Clicked() {
 				p.openTrade(domain.TradeReduce, position)
 			}
-			if ui.Button(c, "加仓").Outline().Small().Clicked() {
+			if ui.Button("加仓").Outline().Small().Clicked() {
 				p.openTrade(domain.TradeAdd, position)
 			}
 		})
 	})
 }
 
-func (p *positionsPanel) detailMetrics(c ui.C, position *domain.StockPosition) {
-	theme := c.Theme()
+func (p *positionsPanel) detailMetrics(position *domain.StockPosition) {
+	theme := ui.PageTheme()
 	quote, hasQuote := p.feed.quote(position.StockCode)
 	knownQuote := hasQuote && quote.LatestPrice > 0
 
@@ -528,15 +529,15 @@ func (p *positionsPanel) detailMetrics(c ui.C, position *domain.StockPosition) {
 		changeText, changeNote, changeValue = positionsQuoteChange(quote)
 	}
 
-	ui.Row(c).FillWidth().Gap(layout.ColumnGap).Children(func() {
-		positionsMetric(c, "现价", priceText, "", theme.Foreground)
+	ui.Row().FillWidth().Gap(layout.ColumnGap).Children(func() {
+		positionsMetric("现价", priceText, "", theme.Foreground)
 		changeColor := theme.Foreground
 		if knownQuote && changeValue != 0 {
 			changeColor = pnlColor(*theme, changeValue)
 		}
-		positionsMetric(c, "当日涨跌", changeText, changeNote, changeColor)
-		positionsMetric(c, "持仓市值", money(marketValue), "", theme.Foreground)
-		positionsMetric(c, "浮动盈亏", money(pnl), percentOrDash(rate),
+		positionsMetric("当日涨跌", changeText, changeNote, changeColor)
+		positionsMetric("持仓市值", money(marketValue), "", theme.Foreground)
+		positionsMetric("浮动盈亏", money(pnl), percentOrDash(rate),
 			pnlColor(*theme, pnl))
 	})
 }
@@ -546,23 +547,23 @@ func (p *positionsPanel) detailMetrics(c ui.C, position *domain.StockPosition) {
 // Caption on the same baseline. The note stays a Caption in every cell that has
 // one (day change, floating profit), so the two percentages read as the same
 // kind of number and the row keeps one type scale.
-func positionsMetric(c ui.C, label, value, note string, color gfx.Color) {
-	ui.Column(c).Grow(1).Basis(0).Gap(4).Children(func() {
-		typography.Caption(c, label)
-		ui.Row(c).Gap(6).Items(ui.Baseline).Children(func() {
-			typography.Figure(c, value).Color(color)
+func positionsMetric(label, value, note string, color gfx.Color) {
+	ui.Column().Grow(1).Basis(0).Gap(4).Children(func() {
+		typography.Caption(label)
+		ui.Row().Gap(6).Items(ui.Baseline).Children(func() {
+			typography.Figure(value).Color(color)
 			if note != "" {
-				typography.Caption(c, note).Mono().Color(color)
+				typography.Caption(note).Mono().Color(color)
 			}
 		})
 	})
 }
 
-func (p *positionsPanel) feeLine(c ui.C, position *domain.StockPosition) {
-	theme := c.Theme()
-	ui.Row(c).Gap(layout.Gap).Items(ui.Baseline).Children(func() {
-		typography.Caption(c, "本轮费率")
-		ui.Text(c, positionsFeeText(p.roundFeeOf(position.StockCode), p.fee)).
+func (p *positionsPanel) feeLine(position *domain.StockPosition) {
+	theme := ui.PageTheme()
+	ui.Row().Gap(layout.Gap).Items(ui.Baseline).Children(func() {
+		typography.Caption("本轮费率")
+		ui.Text(positionsFeeText(p.roundFeeOf(position.StockCode), p.fee)).
 			FontSize(typography.SizeCaption).Mono().
 			Color(theme.MutedForeground).Grow(1).Ellipsis()
 	})
@@ -570,15 +571,15 @@ func (p *positionsPanel) feeLine(c ui.C, position *domain.StockPosition) {
 
 // ------------------------------------------------------------------ 交易台账
 
-func (p *positionsPanel) ledgerSection(c ui.C, position *domain.StockPosition) {
+func (p *positionsPanel) ledgerSection(position *domain.StockPosition) {
 	sheet := p.ledgerSheet(position)
-	stockSection(c, "交易台账", layout.Inset, func() {
-		if ui.Button(c, ledgerActionLabel(sheet)).Small().Secondary().Clicked() {
+	stockSection("交易台账", layout.Inset, func() {
+		if ui.Button(ledgerActionLabel(sheet)).Small().Secondary().Clicked() {
 			p.openLedger()
 		}
 	}, func() {
-		ui.Column(c).FillWidth().PadX(layout.Inset).Children(func() {
-			ledgerSectionBody(c, sheet, p.ledgerError, p.openLedger)
+		ui.Column().FillWidth().PadX(layout.Inset).Children(func() {
+			ledgerSectionBody(sheet, p.ledgerError, p.openLedger)
 		})
 	})
 }
@@ -592,24 +593,25 @@ func (p *positionsPanel) ledgerSheet(position *domain.StockPosition) ledgerSheet
 
 // ------------------------------------------------------------------ 每日复盘
 
-func (p *positionsPanel) dailySection(c ui.C, position *domain.StockPosition) {
-	theme := c.Theme()
+func (p *positionsPanel) dailySection(position *domain.StockPosition) {
+	theme := ui.PageTheme()
 	reviews := p.currentDayReviews(position.StockCode)
-	stockSection(c, "每日复盘", layout.Inset, func() {
-		if ui.Button(c, "写今日").Small().Secondary().Clicked() {
+	stockSection("每日复盘", layout.Inset, func() {
+		if ui.Button("写今日").Small().Secondary().Clicked() {
 			p.openDailyToday(position)
 		}
 	}, func() {
-		ui.Column(c).FillWidth().PadX(layout.Inset).Children(func() {
+		ui.Column().FillWidth().PadX(layout.Inset).Children(func() {
 			if len(reviews) == 0 {
-				row := ui.Row(c.Key("daily-empty")).FillWidth().Height(layout.RowHeight).
+				ui.Key("daily-empty")
+				row := ui.Row().FillWidth().Height(layout.RowHeight).
 					Gap(layout.Gap).Items(ui.Center).
-					HitWith(ui.ID(c), "写今日的每日复盘", gfx.HitOptions{Cursor: gfx.PointerCursorHand}).
+					HitWith(ui.ID(), "写今日的每日复盘", gfx.HitOptions{Cursor: gfx.PointerCursorHand}).
 					Hover(ui.Look{}.Background(theme.Hover)).
 					Focus(ui.Look{}.Ring(2, theme.Ring)).
 					Radius(theme.Metrics.RadiusControl)
 				row.Children(func() {
-					typography.Body(c, "还没有写每日复盘，点「写今日」记下今天的盘面和判断。").
+					typography.Body("还没有写每日复盘，点「写今日」记下今天的盘面和判断。").
 						Muted()
 				})
 				if row.Clicked() {
@@ -619,9 +621,10 @@ func (p *positionsPanel) dailySection(c ui.C, position *domain.StockPosition) {
 			}
 			for _, review := range reviews {
 				review := review
-				row := ui.Row(c.Key(review.ID)).FillWidth().Height(layout.RowHeight).
+				ui.Key(review.ID)
+				row := ui.Row().FillWidth().Height(layout.RowHeight).
 					Gap(layout.Gap).Items(ui.Center).
-					HitWith(ui.ID(c), "查看 "+review.ReviewDate+" 的每日复盘",
+					HitWith(ui.ID(), "查看 "+review.ReviewDate+" 的每日复盘",
 						gfx.HitOptions{Cursor: gfx.PointerCursorHand}).
 					Hover(ui.Look{}.Background(theme.Hover)).
 					Focus(ui.Look{}.Ring(2, theme.Ring)).
@@ -629,8 +632,8 @@ func (p *positionsPanel) dailySection(c ui.C, position *domain.StockPosition) {
 				row.Children(func() {
 					// Shrink(0): a long review ellipsizes instead of borrowing
 					// the date's last digit.
-					ui.Text(c, review.ReviewDate).FontSize(typography.SizeBody).Mono().Width(88).Shrink(0)
-					ui.Text(c, review.Review).FontSize(typography.SizeBody).Grow(1).Ellipsis()
+					ui.Text(review.ReviewDate).FontSize(typography.SizeBody).Mono().Width(88).Shrink(0)
+					ui.Text(review.Review).FontSize(typography.SizeBody).Grow(1).Ellipsis()
 				})
 				if row.Clicked() {
 					p.openDailyRead(review)
@@ -642,27 +645,28 @@ func (p *positionsPanel) dailySection(c ui.C, position *domain.StockPosition) {
 
 // ------------------------------------------------------------------ 本轮复盘
 
-func (p *positionsPanel) roundSection(c ui.C, position *domain.StockPosition) {
-	theme := c.Theme()
+func (p *positionsPanel) roundSection(position *domain.StockPosition) {
+	theme := ui.PageTheme()
 	filled := strings.TrimSpace(position.Review) != ""
 	text := position.Review
 	if !filled {
 		text = "还没有写本轮复盘，点「编辑」记录买入与卖出的理由。"
 	}
-	stockSection(c, "本轮复盘", layout.Inset, func() {
-		if ui.Button(c, "编辑").Small().Secondary().Clicked() {
+	stockSection("本轮复盘", layout.Inset, func() {
+		if ui.Button("编辑").Small().Secondary().Clicked() {
 			p.openRoundEdit()
 		}
 	}, func() {
-		ui.Column(c).FillWidth().PadX(layout.Inset).Children(func() {
-			row := ui.Row(c.Key("round-review")).FillWidth().Height(layout.RowHeight).
+		ui.Column().FillWidth().PadX(layout.Inset).Children(func() {
+			ui.Key("round-review")
+			row := ui.Row().FillWidth().Height(layout.RowHeight).
 				Gap(layout.Gap).Items(ui.Center).
-				HitWith(ui.ID(c), "查看本轮复盘", gfx.HitOptions{Cursor: gfx.PointerCursorHand}).
+				HitWith(ui.ID(), "查看本轮复盘", gfx.HitOptions{Cursor: gfx.PointerCursorHand}).
 				Hover(ui.Look{}.Background(theme.Hover)).
 				Focus(ui.Look{}.Ring(2, theme.Ring)).
 				Radius(theme.Metrics.RadiusControl)
 			row.Children(func() {
-				preview := ui.Text(c, text).FontSize(typography.SizeBody).Grow(1).Ellipsis()
+				preview := ui.Text(text).FontSize(typography.SizeBody).Grow(1).Ellipsis()
 				if !filled {
 					preview.Color(theme.MutedForeground)
 				}
@@ -680,18 +684,18 @@ func (p *positionsPanel) roundSection(c ui.C, position *domain.StockPosition) {
 
 // ------------------------------------------------------------------ 当前轮成交
 
-func (p *positionsPanel) tradesSection(c ui.C, position *domain.StockPosition) {
+func (p *positionsPanel) tradesSection(position *domain.StockPosition) {
 	trades := p.visibleTrades(position.StockCode)
 	var action func()
 	if len(trades) > 0 {
 		action = func() {
-			typography.CaptionMoney(c, "费用合计 "+money(domain.StockRoundFee(trades)))
+			typography.CaptionMoney("费用合计 " + money(domain.StockRoundFee(trades)))
 		}
 	}
-	stockSection(c, "成交记录", layout.Inset, action, func() {
-		ui.Column(c).FillWidth().PadX(layout.Inset).Children(func() {
+	stockSection("成交记录", layout.Inset, action, func() {
+		ui.Column().FillWidth().PadX(layout.Inset).Children(func() {
 			if len(trades) == 0 {
-				typography.Body(c, "本轮暂无成交").Muted().PadY(layout.BlockGap)
+				typography.Body("本轮暂无成交").Muted().PadY(layout.BlockGap)
 				return
 			}
 			// The table is wider than the detail column and wider than it is
@@ -699,9 +703,9 @@ func (p *positionsPanel) tradesSection(c ui.C, position *domain.StockPosition) {
 			// height, because a Scroll with no height of its own collapses.
 			height := layout.TableHeaderHeight +
 				layout.RowHeight*float32(len(trades)) + 12
-			ui.Scroll(c).Height(height).Sideways().Scrollbars().Children(func() {
-				ui.Column(c).FillWidth().MinWidth(tradeTableWidth(positionsTradeColumns)).Children(func() {
-					tradeTable(c, tradeTableSpec{
+			ui.Scroll().Height(height).Sideways().Scrollbars().Children(func() {
+				ui.Column().FillWidth().MinWidth(tradeTableWidth(positionsTradeColumns)).Children(func() {
+					tradeTable(tradeTableSpec{
 						trades:  trades,
 						columns: positionsTradeColumns,
 						edit:    p.openTradeEdit,
@@ -715,35 +719,35 @@ func (p *positionsPanel) tradesSection(c ui.C, position *domain.StockPosition) {
 
 // ------------------------------------------------------------------ 弹窗
 
-func (p *positionsPanel) dialogs(c ui.C) {
-	p.ledgerEdit.dialog(c, p.repo, p.active())
-	p.dailyDialog(c)
-	p.dailyReadDialog(c)
-	p.roundEditDialog(c)
-	p.roundReadDialog(c)
-	p.tradeDialog(c)
-	p.tradeEditDialog(c)
-	p.deleteDialog(c)
+func (p *positionsPanel) dialogs() {
+	p.ledgerEdit.dialog(p.repo, p.active())
+	p.dailyDialog()
+	p.dailyReadDialog()
+	p.roundEditDialog()
+	p.roundReadDialog()
+	p.tradeDialog()
+	p.tradeEditDialog()
+	p.deleteDialog()
 }
 
 // positionsFormColumn is a labelled control that shares a Row's width.
-func positionsFormColumn(c ui.C, label string, control func()) {
-	ui.Column(c).Grow(1).Gap(4).Children(func() {
-		typography.Caption(c, label)
+func positionsFormColumn(label string, control func()) {
+	ui.Column().Grow(1).Gap(4).Children(func() {
+		typography.Caption(label)
 		control()
 	})
 }
 
 // positionsFormField is a labelled control stacked in a Column; it keeps its
 // content height instead of taking the column's leftover space.
-func positionsFormField(c ui.C, label string, control func()) {
-	ui.Column(c).Gap(4).Children(func() {
-		typography.Caption(c, label)
+func positionsFormField(label string, control func()) {
+	ui.Column().Gap(4).Children(func() {
+		typography.Caption(label)
 		control()
 	})
 }
 
-func (p *positionsPanel) dailyDialog(c ui.C) {
+func (p *positionsPanel) dailyDialog() {
 	if !p.daily.open {
 		return
 	}
@@ -751,42 +755,42 @@ func (p *positionsPanel) dailyDialog(c ui.C) {
 	if p.dailyEditDate != "" {
 		title = "每日复盘 · " + p.dailyEditDate
 	}
-	ui.Modal(c, &p.daily.open, title, ui.ModalSpec{Width: 560}, func() {
-		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
+	ui.Modal(&p.daily.open, title, ui.ModalSpec{Width: 560}, func() {
+		ui.Column().FillWidth().Gap(layout.BlockGap).Children(func() {
 			if p.dailyEditDate != "" {
-				ui.Text(c, p.dailyEditDate).FontSize(typography.SizeBody).Mono()
+				ui.Text(p.dailyEditDate).FontSize(typography.SizeBody).Mono()
 			} else {
-				datepicker.Picker(c, &p.dailyPick, datepicker.Spec{
+				datepicker.Picker(&p.dailyPick, datepicker.Spec{
 					Label: "日期", Start: p.dailyDate, Grain: datepicker.ByDay,
 					Fill: true, CloseOnPick: true, MaxDate: domain.Today(),
-					Viewport: c.Bounds(),
+					Viewport: ui.PageBounds(),
 					OnRange:  func(start, _ string) { p.dailyDate = start },
 				})
 			}
-			ui.TextArea(c, &p.dailyText, "复盘", "记录今天的盘面与判断").Height(160)
-			dialogError(c, p.daily.error)
+			ui.TextArea(&p.dailyText, "复盘", "记录今天的盘面与判断").Height(160)
+			dialogError(p.daily.error)
 		})
 	}, func() {
-		dialogFooter(c, dialogAction{label: "保存", run: p.saveDaily}, func() {
+		dialogFooter(dialogAction{label: "保存", run: p.saveDaily}, func() {
 			p.daily.close()
 			p.dailyPick.Open = false
 		})
 	})
 }
 
-func (p *positionsPanel) dailyReadDialog(c ui.C) {
+func (p *positionsPanel) dailyReadDialog() {
 	if !p.dailyRead.open {
 		return
 	}
 	title := "每日复盘 · " + p.dailyReview.ReviewDate
-	ui.Modal(c, &p.dailyRead.open, title, ui.ModalSpec{Width: 560}, func() {
-		positionsTextBlock(c, p.dailyReview.Review)
+	ui.Modal(&p.dailyRead.open, title, ui.ModalSpec{Width: 560}, func() {
+		positionsTextBlock(p.dailyReview.Review)
 	}, func() {
-		if ui.Button(c, "关闭").Outline().Clicked() {
+		if ui.Button("关闭").Outline().Clicked() {
 			p.dailyRead.close()
 		}
 		if p.selectedPosition() != nil {
-			if ui.Button(c, "编辑").Clicked() {
+			if ui.Button("编辑").Clicked() {
 				review := p.dailyReview
 				p.dailyRead.close()
 				p.openDailyEdit(review)
@@ -795,39 +799,39 @@ func (p *positionsPanel) dailyReadDialog(c ui.C) {
 	})
 }
 
-func (p *positionsPanel) roundEditDialog(c ui.C) {
+func (p *positionsPanel) roundEditDialog() {
 	if !p.roundEdit.open {
 		return
 	}
-	ui.Modal(c, &p.roundEdit.open, "本轮复盘", ui.ModalSpec{Width: 560}, func() {
-		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
-			ui.TextArea(c, &p.roundDraft, "复盘",
+	ui.Modal(&p.roundEdit.open, "本轮复盘", ui.ModalSpec{Width: 560}, func() {
+		ui.Column().FillWidth().Gap(layout.BlockGap).Children(func() {
+			ui.TextArea(&p.roundDraft, "复盘",
 				"买入理由 / 卖出理由 / 买点审视 / 卖点审视 / 交易心得").Height(180)
-			dialogError(c, p.roundEdit.error)
+			dialogError(p.roundEdit.error)
 		})
 	}, func() {
-		dialogFooter(c, dialogAction{label: "保存复盘", run: p.saveRound}, p.roundEdit.close)
+		dialogFooter(dialogAction{label: "保存复盘", run: p.saveRound}, p.roundEdit.close)
 	})
 }
 
-func (p *positionsPanel) roundReadDialog(c ui.C) {
+func (p *positionsPanel) roundReadDialog() {
 	if !p.roundRead.open {
 		return
 	}
-	ui.Modal(c, &p.roundRead.open, "本轮复盘", ui.ModalSpec{Width: 560}, func() {
-		positionsTextBlock(c, p.roundReadText)
+	ui.Modal(&p.roundRead.open, "本轮复盘", ui.ModalSpec{Width: 560}, func() {
+		positionsTextBlock(p.roundReadText)
 	}, func() {
-		if ui.Button(c, "关闭").Outline().Clicked() {
+		if ui.Button("关闭").Outline().Clicked() {
 			p.roundRead.close()
 		}
-		if ui.Button(c, "编辑").Clicked() {
+		if ui.Button("编辑").Clicked() {
 			p.roundRead.close()
 			p.openRoundEdit()
 		}
 	})
 }
 
-func (p *positionsPanel) tradeDialog(c ui.C) {
+func (p *positionsPanel) tradeDialog() {
 	if !p.trade.open {
 		return
 	}
@@ -835,34 +839,30 @@ func (p *positionsPanel) tradeDialog(c ui.C) {
 	position := p.positionByCode(p.tradePair.code)
 	fixedLots := p.tradeType == domain.TradeClose && position != nil && position.Quantity > 0
 	isOpen := p.tradeType == domain.TradeOpen
-	if isOpen {
-		// 建仓 is the only dialog that opens a stock: the others already know it.
-		p.tradePair.ensure(c)
-	}
 
-	ui.Modal(c, &p.trade.open, title, ui.ModalSpec{Width: 640}, func() {
-		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
-			ui.Row(c).Gap(layout.BlockGap).Children(func() {
-				positionsFormColumn(c, "股票名称", func() {
-					if ui.TextField(c, &p.tradePair.name, "股票名称", "例如：浦发银行").
+	ui.Modal(&p.trade.open, title, ui.ModalSpec{Width: 640}, func() {
+		ui.Column().FillWidth().Gap(layout.BlockGap).Children(func() {
+			ui.Row().Gap(layout.BlockGap).Children(func() {
+				positionsFormColumn("股票名称", func() {
+					if ui.TextField(&p.tradePair.name, "股票名称", "例如：浦发银行").
 						Disabled(!isOpen).Grow(1).Changed() {
 						p.tradePair.TypedName()
 					}
 				})
-				positionsFormColumn(c, "股票代码", func() {
-					if ui.TextField(c, &p.tradePair.code, "股票代码", "例如：600000").
+				positionsFormColumn("股票代码", func() {
+					if ui.TextField(&p.tradePair.code, "股票代码", "例如：600000").
 						Disabled(!isOpen).Grow(1).Changed() {
 						p.tradePair.TypedCode()
 					}
 				})
 			})
 
-			ui.Column(c).Gap(layout.Gap).Children(func() {
-				ui.Row(c).FillWidth().Items(ui.Center).Children(func() {
-					typography.Section(c, "成交明细")
-					ui.Spacer(c)
+			ui.Column().Gap(layout.Gap).Children(func() {
+				ui.Row().FillWidth().Items(ui.Center).Children(func() {
+					typography.Section("成交明细")
+					ui.Spacer()
 					if !fixedLots {
-						if ui.Button(c, "添加一笔成交").Ghost().Small().Clicked() {
+						if ui.Button("添加一笔成交").Ghost().Small().Clicked() {
 							p.tradeFills = append(p.tradeFills, positionsTradeFill{})
 						}
 					}
@@ -870,80 +870,88 @@ func (p *positionsPanel) tradeDialog(c ui.C) {
 				for index := range p.tradeFills {
 					index := index
 					fill := &p.tradeFills[index]
-					ui.Row(c.KeyInt(index)).Gap(layout.Gap).Items(ui.Center).Children(func() {
-						ui.TextField(c, &fill.price, "成交价（元）", "0.00").
+					ui.KeyInt(index)
+					ui.Row().Gap(layout.Gap).Items(ui.Center).Children(func() {
+						ui.TextField(&fill.price, "成交价（元）", "0.00").
 							Mono().Grow(1)
-						ui.TextField(c, &fill.lots, "手数", p.lotsPlaceholder()).
+						ui.TextField(&fill.lots, "手数", p.lotsPlaceholder()).
 							Mono().Grow(1).Disabled(fixedLots)
 						if !fixedLots && len(p.tradeFills) > 1 {
-							if ui.Button(c, "移除这笔成交").Ghost().Small().IconOnly().
+							if ui.Button("移除这笔成交").Ghost().Small().IconOnly().
 								Icon(icons.Trash2).Tooltip("移除这笔成交").Clicked() {
 								i := index
-								c.After(func() { p.removeTradeFill(i) })
+								ui.After(func() { p.removeTradeFill(i) })
 							}
 						}
 					})
 				}
 			})
 
-			p.tradeSummary(c)
+			p.tradeSummary()
 
-			ui.Row(c).Gap(layout.BlockGap).Children(func() {
-				positionsFormColumn(c, "委托时间", func() {
-					datepicker.Picker(c, &p.tradePick, datepicker.Spec{
+			ui.Row().Gap(layout.BlockGap).Children(func() {
+				positionsFormColumn("委托时间", func() {
+					datepicker.Picker(&p.tradePick, datepicker.Spec{
 						Label: "委托时间", Start: p.tradeDate, Grain: datepicker.ByDay,
-						Fill: true, CloseOnPick: true, Viewport: c.Bounds(),
+						Fill: true, CloseOnPick: true, Viewport: ui.PageBounds(),
 						OnRange: func(start, _ string) { p.tradeDate = start },
 					})
 				})
-				positionsFormColumn(c, "交易标签", func() {
-					selectbox.Select(c, &p.tradeTag, p.tagChoicesWith(p.tradeTag), nil).
+				positionsFormColumn("交易标签", func() {
+					selectbox.Select(&p.tradeTag, p.tagChoicesWith(p.tradeTag), nil).
 						Label("交易标签")
 				})
 			})
 
-			ui.Column(c).Gap(layout.Gap).Children(func() {
-				ui.Row(c).FillWidth().Items(ui.Center).Children(func() {
-					typography.Section(c, "本轮费用设置")
-					ui.Spacer(c)
+			ui.Column().Gap(layout.Gap).Children(func() {
+				ui.Row().FillWidth().Items(ui.Center).Children(func() {
+					typography.Section("本轮费用设置")
+					ui.Spacer()
 					if isOpen {
-						if ui.Button(c, "恢复系统配置").Ghost().Small().Clicked() {
+						if ui.Button("恢复系统配置").Ghost().Small().Clicked() {
 							p.tradeFee = positionsFeeFormOf(p.fee)
 						}
 					}
 				})
 				if isOpen {
-					ui.Row(c).Gap(layout.BlockGap).Children(func() {
-						positionsFormColumn(c, "佣金费率（万分之）", func() {
-							ui.TextField(c, &p.tradeFee.commission, "佣金费率（万分之）", "0").
+					ui.Row().Gap(layout.BlockGap).Children(func() {
+						positionsFormColumn("佣金费率（万分之）", func() {
+							ui.TextField(&p.tradeFee.commission, "佣金费率（万分之）", "0").
 								Mono().Grow(1)
 						})
-						positionsFormColumn(c, "最低佣金（元/委托）", func() {
-							ui.TextField(c, &p.tradeFee.min, "最低佣金（元/委托）", "0.00").
+						positionsFormColumn("最低佣金（元/委托）", func() {
+							ui.TextField(&p.tradeFee.min, "最低佣金（元/委托）", "0.00").
 								Mono().Grow(1)
 						})
 					})
-					ui.Row(c).Gap(layout.BlockGap).Children(func() {
-						positionsFormColumn(c, "印花税（%）", func() {
-							ui.TextField(c, &p.tradeFee.stamp, "印花税（%）", "0").
+					ui.Row().Gap(layout.BlockGap).Children(func() {
+						positionsFormColumn("印花税（%）", func() {
+							ui.TextField(&p.tradeFee.stamp, "印花税（%）", "0").
 								Mono().Grow(1)
 						})
-						positionsFormColumn(c, "过户费（%）", func() {
-							ui.TextField(c, &p.tradeFee.transfer, "过户费（%）", "0").
+						positionsFormColumn("过户费（%）", func() {
+							ui.TextField(&p.tradeFee.transfer, "过户费（%）", "0").
 								Mono().Grow(1)
 						})
 					})
 				} else {
-					typography.Caption(c, positionsFeeText(p.roundFeeOf(p.tradePair.code), p.fee)).
-						Color(c.Theme().MutedForeground)
+					typography.Caption(positionsFeeText(p.roundFeeOf(p.tradePair.code), p.fee)).
+						Color(ui.PageTheme().MutedForeground)
 				}
 			})
 
-			dialogError(c, p.trade.error)
+			dialogError(p.trade.error)
 		})
 	}, func() {
-		dialogFooter(c, dialogAction{label: domain.TradeTypeLabel(p.tradeType), run: p.submitTrade}, p.closeTrade)
+		dialogFooter(dialogAction{label: domain.TradeTypeLabel(p.tradeType), run: p.submitTrade}, p.closeTrade)
 	})
+	if isOpen {
+		// 建仓 is the only dialog that opens a stock: the others already know it.
+		// Run after the fields declared this frame: v0.7 writes the text a field
+		// received into its bound value while declaring, so resolving the pair
+		// before them would wait for a frame that an idle window no longer paints.
+		p.tradePair.ensure()
+	}
 }
 
 func (p *positionsPanel) lotsPlaceholder() string {
@@ -954,7 +962,7 @@ func (p *positionsPanel) lotsPlaceholder() string {
 	return "手数"
 }
 
-func (p *positionsPanel) tradeSummary(c ui.C) {
+func (p *positionsPanel) tradeSummary() {
 	amounts, lots, total := p.tradeAmounts()
 	buy := domain.IsBuy(p.tradeType)
 	instrument := domain.TradeInstrumentOf(strings.TrimSpace(p.tradePair.code))
@@ -973,60 +981,60 @@ func (p *positionsPanel) tradeSummary(c ui.C) {
 			totalText = money(total - feeTotal)
 		}
 	}
-	ui.Column(c).Gap(4).Children(func() {
-		positionsSummaryRow(c, "合计",
+	ui.Column().Gap(4).Children(func() {
+		positionsSummaryRow("合计",
 			fmt.Sprintf("%d 笔 · %d 手 · %s", len(amounts), lots, money(total)))
-		positionsSummaryRow(c, "预估费用", feeText)
+		positionsSummaryRow("预估费用", feeText)
 		label := "预计支出"
 		if !buy {
 			label = "预计到手"
 		}
-		ui.Row(c).FillWidth().Items(ui.Center).Children(func() {
-			typography.BodyStrong(c, label)
-			ui.Spacer(c)
-			typography.BodyStrong(c, totalText).Mono()
+		ui.Row().FillWidth().Items(ui.Center).Children(func() {
+			typography.BodyStrong(label)
+			ui.Spacer()
+			typography.BodyStrong(totalText).Mono()
 		})
 	})
 }
 
-func positionsSummaryRow(c ui.C, label, value string) {
-	ui.Row(c).FillWidth().Items(ui.Center).Children(func() {
-		typography.Caption(c, label)
-		ui.Spacer(c)
-		ui.Text(c, value).FontSize(typography.SizeBody).Mono()
+func positionsSummaryRow(label, value string) {
+	ui.Row().FillWidth().Items(ui.Center).Children(func() {
+		typography.Caption(label)
+		ui.Spacer()
+		ui.Text(value).FontSize(typography.SizeBody).Mono()
 	})
 }
 
-func (p *positionsPanel) tradeEditDialog(c ui.C) {
+func (p *positionsPanel) tradeEditDialog() {
 	if !p.tradeEdit.open {
 		return
 	}
-	ui.Modal(c, &p.tradeEdit.open, "编辑成交", ui.ModalSpec{Width: 420}, func() {
-		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
-			positionsFormField(c, "价格（元）", func() {
-				ui.TextField(c, &p.editPrice, "价格（元）", "0.00").Mono()
+	ui.Modal(&p.tradeEdit.open, "编辑成交", ui.ModalSpec{Width: 420}, func() {
+		ui.Column().FillWidth().Gap(layout.BlockGap).Children(func() {
+			positionsFormField("价格（元）", func() {
+				ui.TextField(&p.editPrice, "价格（元）", "0.00").Mono()
 			})
-			positionsFormField(c, "手数", func() {
-				ui.TextField(c, &p.editLots, "手数", "1").Mono()
+			positionsFormField("手数", func() {
+				ui.TextField(&p.editLots, "手数", "1").Mono()
 			})
-			dialogError(c, p.tradeEdit.error)
+			dialogError(p.tradeEdit.error)
 		})
 	}, func() {
-		dialogFooter(c, dialogAction{label: "保存", run: p.saveTradeEdit}, p.tradeEdit.close)
+		dialogFooter(dialogAction{label: "保存", run: p.saveTradeEdit}, p.tradeEdit.close)
 	})
 }
 
-func (p *positionsPanel) deleteDialog(c ui.C) {
+func (p *positionsPanel) deleteDialog() {
 	if !p.deleteOrder.open {
 		return
 	}
-	ui.Modal(c, &p.deleteOrder.open, "删除整笔委托", ui.ModalSpec{Width: 420}, func() {
-		ui.Column(c).Gap(layout.BlockGap).Children(func() {
-			typography.Body(c, "删除后持仓与资金会按重放结果回滚，确定继续？")
-			dialogError(c, p.deleteOrder.error)
+	ui.Modal(&p.deleteOrder.open, "删除整笔委托", ui.ModalSpec{Width: 420}, func() {
+		ui.Column().Gap(layout.BlockGap).Children(func() {
+			typography.Body("删除后持仓与资金会按重放结果回滚，确定继续？")
+			dialogError(p.deleteOrder.error)
 		})
 	}, func() {
-		dialogFooter(c, dialogAction{label: "删除", danger: true, run: p.confirmDeleteOrder}, p.deleteOrder.close)
+		dialogFooter(dialogAction{label: "删除", danger: true, run: p.confirmDeleteOrder}, p.deleteOrder.close)
 	})
 }
 
@@ -1053,11 +1061,11 @@ func (p *positionsPanel) beginNameRefresh(code string) {
 	p.refreshDone = ""
 }
 
-func (p *positionsPanel) ensureRefreshName(c ui.C) {
+func (p *positionsPanel) ensureRefreshName() {
 	if p.refreshKey == "" || p.refreshDone == p.refreshKey {
 		return
 	}
-	ui.Effect(c, p.refreshEffect, positionsNameRequest{
+	ui.Effect(p.refreshEffect, positionsNameRequest{
 		Key: p.refreshKey, Code: p.refreshCode, Mode: "refresh",
 	})
 	result, _, ok := p.refreshEffect.Take()
@@ -1576,14 +1584,14 @@ func positionsLots(text string) int {
 	return value
 }
 
-func positionsTextBlock(c ui.C, text string) {
-	ui.Column(c).Gap(6).Children(func() {
+func positionsTextBlock(text string) {
+	ui.Column().Gap(6).Children(func() {
 		for _, line := range strings.Split(text, "\n") {
 			if strings.TrimSpace(line) == "" {
-				ui.Spacer(c).Height(8)
+				ui.Spacer().Height(8)
 				continue
 			}
-			ui.Wrap(c, line).FontSize(typography.SizeBody)
+			ui.Wrap(line).FontSize(typography.SizeBody)
 		}
 	})
 }

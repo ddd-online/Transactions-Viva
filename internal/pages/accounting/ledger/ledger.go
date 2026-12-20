@@ -5,8 +5,6 @@
 package ledger
 
 import (
-	"github.com/vivaui/viva/ui"
-
 	"transactions/internal/components/selectbox"
 	"transactions/internal/domain"
 )
@@ -88,12 +86,12 @@ func (s *Store) Name(id string) string {
 
 // Picker is the 账本 Select shared by the accounting pages, at the leading edge
 // of their toolbar. It reports whether the user changed the active ledger.
-func Picker(c ui.C, store *Store) bool {
+func Picker(store *Store) bool {
 	if store == nil || len(store.ids) == 0 {
 		return false
 	}
 	store.pick = store.active
-	if !selectbox.Select(c, &store.pick, store.ids, store.Name).Label("账本").Changed() {
+	if !selectbox.Select(&store.pick, store.ids, store.Name).Label("账本").Changed() {
 		return false
 	}
 	return store.SetActive(store.pick)

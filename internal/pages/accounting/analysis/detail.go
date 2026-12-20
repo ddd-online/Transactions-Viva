@@ -42,7 +42,7 @@ const (
 // chartTable is the list under the plot: one row per curve that says what the
 // line is and what it adds up to, with its edit and delete commands. A pie has
 // no curves, so its table lists the slices with their amounts and shares.
-func (m *Model) chartTable(c ui.C, chart *domain.Chart) {
+func (m *Model) chartTable(chart *domain.Chart) {
 	// The table is as tall as the rows it holds, up to the height where it
 	// starts to scroll: a short list leaves the chart the room, and a long one
 	// never squeezes it below its minimum.
@@ -66,21 +66,21 @@ func (m *Model) chartTable(c ui.C, chart *domain.Chart) {
 		floorBody = emptyTableBody
 	}
 	floor := min(layout.SectionHeaderHeight+layout.TableHeaderHeight+floorBody, height)
-	ui.Column(c).FillWidth().Basis(height).MinHeight(floor).Shrink(1).Children(func() {
-		m.chartTableHead(c, chart)
+	ui.Column().FillWidth().Basis(height).MinHeight(floor).Shrink(1).Children(func() {
+		m.chartTableHead(chart)
 		// The header scrolls with its rows, so a window too narrow for the
 		// columns scrolls the table sideways instead of cutting one off.
 		minWidth := curveTableMinWidth
 		if chart.IsPreset {
 			minWidth = curveTableMinWidthPreset
 		}
-		m.pageScroll.Area(ui.Scroll(c).Grow(1).FillWidth().Sideways().Scrollbars()).Children(func() {
-			ui.Column(c).FillWidth().MinWidth(minWidth).Children(func() {
+		m.pageScroll.Area(ui.Scroll().Grow(1).FillWidth().Sideways().Scrollbars()).Children(func() {
+			ui.Column().FillWidth().MinWidth(minWidth).Children(func() {
 				if chart.ChartType == chartPie {
-					m.pieTable(c, chart)
+					m.pieTable(chart)
 					return
 				}
-				m.curveTable(c, chart)
+				m.curveTable(chart)
 			})
 		})
 	})
@@ -88,17 +88,17 @@ func (m *Model) chartTable(c ui.C, chart *domain.Chart) {
 
 // chartTableHead is the table's own header: what it lists, how many, and the
 // command that adds one more.
-func (m *Model) chartTableHead(c ui.C, chart *domain.Chart) {
+func (m *Model) chartTableHead(chart *domain.Chart) {
 	label, count := "曲线", len(m.lines)
 	if chart.ChartType == chartPie {
 		label, count = "分组", len(m.pieSlices)
 	}
-	layout.SectionHeader(c, 0).Children(func() {
-		typography.Section(c, label)
-		layout.SectionCount(c, strconv.Itoa(count))
-		ui.Spacer(c)
+	layout.SectionHeader(0).Children(func() {
+		typography.Section(label)
+		layout.SectionCount(strconv.Itoa(count))
+		ui.Spacer()
 		if chart.ChartType == chartLine && !chart.IsPreset {
-			if ui.Button(c, "添加曲线").Small().Secondary().Icon(icons.Plus).Clicked() {
+			if ui.Button("添加曲线").Small().Secondary().Icon(icons.Plus).Clicked() {
 				m.openLine(chart, -1)
 			}
 		}
@@ -108,76 +108,76 @@ func (m *Model) chartTableHead(c ui.C, chart *domain.Chart) {
 // curveTable is the line chart's series: a header row with the columns, then a
 // row per curve. The rows share the table with the chart above them, so the
 // page ends on the totals band instead of trailing into empty space.
-func (m *Model) curveTable(c ui.C, chart *domain.Chart) {
-	layout.TableHeader(c, layout.TableHeaderSpec{PadX: layout.BlockGap, Gap: layout.ColumnGap}, func(c ui.C) {
-		typography.Caption(c, "名称").Width(curveNameWidth)
+func (m *Model) curveTable(chart *domain.Chart) {
+	layout.TableHeader(layout.TableHeaderSpec{PadX: layout.BlockGap, Gap: layout.ColumnGap}, func() {
+		typography.Caption("名称").Width(curveNameWidth)
 		// The type column is centered: its header and the capsule under it sit
 		// in the middle of the same cell, so the column reads as one block.
-		ui.Row(c).Width(curveTypeWidth).Justify(ui.Center).Children(func() {
-			typography.Caption(c, "类型")
+		ui.Row().Width(curveTypeWidth).Justify(ui.Center).Children(func() {
+			typography.Caption("类型")
 		})
-		ui.Row(c).Width(curveOutlierWidth).Justify(ui.Center).Children(func() {
-			typography.Caption(c, "包含离群值")
+		ui.Row().Width(curveOutlierWidth).Justify(ui.Center).Children(func() {
+			typography.Caption("包含离群值")
 		})
-		typography.Caption(c, "条件").Grow(1).MinWidth(curveConditionMin)
-		ui.Row(c).Width(curveAmountWidth).Justify(ui.End).Children(func() {
-			typography.Caption(c, "合计")
+		typography.Caption("条件").Grow(1).MinWidth(curveConditionMin)
+		ui.Row().Width(curveAmountWidth).Justify(ui.End).Children(func() {
+			typography.Caption("合计")
 		})
 		// A preset has no commands, so it has no 操作 column at all. Keeping
 		// an empty cell there left a blank strip after 合计; without the
 		// column, 合计 is the rightmost column and sits on the table edge.
 		if !chart.IsPreset {
-			ui.Row(c).Width(curveActionWidth).Justify(ui.Center).Children(func() {
-				typography.Caption(c, "操作")
+			ui.Row().Width(curveActionWidth).Justify(ui.Center).Children(func() {
+				typography.Caption("操作")
 			})
 		}
 	})
 	if len(m.lines) == 0 {
-		ui.Row(c).FillWidth().Height(emptyTableBody).Pad(layout.Inset).
+		ui.Row().FillWidth().Height(emptyTableBody).Pad(layout.Inset).
 			Items(ui.Center).Children(func() {
-			typography.CaptionParagraph(c, "还没有曲线。加一条之后，这张表会写出它包含哪些记录、合计多少。", 2).Muted()
+			typography.CaptionParagraph("还没有曲线。加一条之后，这张表会写出它包含哪些记录、合计多少。", 2).Muted()
 		})
 		return
 	}
 	for index := range m.lines {
 		line := &m.lines[index]
-		c.KeyInt(index)
-		m.curveRow(c, chart, index, line)
+		ui.KeyInt(index)
+		m.curveRow(chart, index, line)
 	}
 }
 
 // curveRow is one curve of the line chart.
-func (m *Model) curveRow(c ui.C, chart *domain.Chart, index int, line *domain.ChartLine) {
-	theme := c.Theme()
-	ui.Row(c).Height(layout.RowHeight).FillWidth().
+func (m *Model) curveRow(chart *domain.Chart, index int, line *domain.ChartLine) {
+	theme := ui.PageTheme()
+	ui.Row().Height(layout.RowHeight).FillWidth().
 		PadX(layout.BlockGap).Gap(layout.ColumnGap).Items(ui.Center).
 		Radius(theme.Metrics.RadiusControl).Children(func() {
-		ui.Row(c).Width(curveNameWidth).Gap(layout.Gap).Items(ui.Center).Children(func() {
-			dot(c, seriesColor(*theme, index))
-			typography.Body(c, line.Label).Grow(1).Ellipsis()
+		ui.Row().Width(curveNameWidth).Gap(layout.Gap).Items(ui.Center).Children(func() {
+			dot(seriesColor(*theme, index))
+			typography.Body(line.Label).Grow(1).Ellipsis()
 		})
-		ui.Row(c).Width(curveTypeWidth).Justify(ui.Center).Children(func() {
-			kindChip(c, lineTypeLabel(line.TransactionType))
+		ui.Row().Width(curveTypeWidth).Justify(ui.Center).Children(func() {
+			kindChip(lineTypeLabel(line.TransactionType))
 		})
-		ui.Row(c).Width(curveOutlierWidth).Justify(ui.Center).Children(func() {
+		ui.Row().Width(curveOutlierWidth).Justify(ui.Center).Children(func() {
 			outlier := "否"
 			if line.IncludeOutlier {
 				outlier = "是"
 			}
-			typography.Body(c, outlier)
+			typography.Body(outlier)
 		})
-		typography.Caption(c, conditionSummary(*line)).Grow(1).
+		typography.Caption(conditionSummary(*line)).Grow(1).
 			MinWidth(curveConditionMin).Ellipsis()
-		ui.Row(c).Width(curveAmountWidth).Justify(ui.End).Children(func() {
-			typography.Body(c, domain.CentsToYuan(m.seriesTotal(index))).Mono()
+		ui.Row().Width(curveAmountWidth).Justify(ui.End).Children(func() {
+			typography.Body(domain.CentsToYuan(m.seriesTotal(index))).Mono()
 		})
 		if !chart.IsPreset {
-			ui.Row(c).Width(curveActionWidth).Gap(2).Justify(ui.Center).Children(func() {
-				if ui.Button(c, "编辑曲线 "+line.Label).Ghost().Small().Icon(icons.Pencil).
+			ui.Row().Width(curveActionWidth).Gap(2).Justify(ui.Center).Children(func() {
+				if ui.Button("编辑曲线 " + line.Label).Ghost().Small().Icon(icons.Pencil).
 					IconOnly().Tooltip("编辑曲线").Clicked() {
 					m.openLine(chart, index)
 				}
-				if ui.Button(c, "删除曲线 "+line.Label).Ghost().Small().Icon(icons.Trash2).
+				if ui.Button("删除曲线 " + line.Label).Ghost().Small().Icon(icons.Trash2).
 					IconOnly().Tooltip("删除曲线").Clicked() {
 					m.removeLine(chart, index)
 				}
@@ -188,41 +188,41 @@ func (m *Model) curveRow(c ui.C, chart *domain.Chart, index int, line *domain.Ch
 
 // pieTable lists the slices: the same colors the donut draws, what each one
 // adds up to, and its share of the total.
-func (m *Model) pieTable(c ui.C, chart *domain.Chart) {
-	theme := c.Theme()
+func (m *Model) pieTable(chart *domain.Chart) {
+	theme := ui.PageTheme()
 	// The first column is whatever the pie groups by, so the header can never
 	// disagree with the control in the page header.
 	groupColumn := groupLabel(chart.GroupField)
-	layout.TableHeader(c, layout.TableHeaderSpec{PadX: layout.BlockGap, Gap: layout.ColumnGap}, func(c ui.C) {
-		typography.Caption(c, groupColumn).Grow(1)
-		ui.Row(c).Width(curveAmountWidth).Justify(ui.End).Children(func() {
-			typography.Caption(c, "金额")
+	layout.TableHeader(layout.TableHeaderSpec{PadX: layout.BlockGap, Gap: layout.ColumnGap}, func() {
+		typography.Caption(groupColumn).Grow(1)
+		ui.Row().Width(curveAmountWidth).Justify(ui.End).Children(func() {
+			typography.Caption("金额")
 		})
-		ui.Row(c).Width(curveTypeWidth).Justify(ui.End).Children(func() {
-			typography.Caption(c, "占比")
+		ui.Row().Width(curveTypeWidth).Justify(ui.End).Children(func() {
+			typography.Caption("占比")
 		})
 	})
 	if len(m.pieSlices) == 0 {
-		ui.Row(c).FillWidth().Height(emptyTableBody).Pad(layout.Inset).
+		ui.Row().FillWidth().Height(emptyTableBody).Pad(layout.Inset).
 			Items(ui.Center).Children(func() {
-			typography.CaptionParagraph(c, pieEmptyDescription(m.pie, *m.selectedChart()), 3).Muted()
+			typography.CaptionParagraph(pieEmptyDescription(m.pie, *m.selectedChart()), 3).Muted()
 		})
 		return
 	}
 	for index, slice := range m.pieSlices {
-		c.KeyInt(index)
-		ui.Row(c).Height(layout.RowHeight).FillWidth().
+		ui.KeyInt(index)
+		ui.Row().Height(layout.RowHeight).FillWidth().
 			PadX(layout.BlockGap).Gap(layout.ColumnGap).Items(ui.Center).
 			Radius(theme.Metrics.RadiusControl).Children(func() {
-			ui.Row(c).Grow(1).Gap(layout.Gap).Items(ui.Center).Children(func() {
-				dot(c, pieColor(*theme, index))
-				typography.Body(c, slice.Label).Grow(1).Ellipsis()
+			ui.Row().Grow(1).Gap(layout.Gap).Items(ui.Center).Children(func() {
+				dot(pieColor(*theme, index))
+				typography.Body(slice.Label).Grow(1).Ellipsis()
 			})
-			ui.Row(c).Width(curveAmountWidth).Justify(ui.End).Children(func() {
-				typography.Body(c, domain.CentsToYuan(slice.Amount)).Mono()
+			ui.Row().Width(curveAmountWidth).Justify(ui.End).Children(func() {
+				typography.Body(domain.CentsToYuan(slice.Amount)).Mono()
 			})
-			ui.Row(c).Width(curveTypeWidth).Justify(ui.End).Children(func() {
-				typography.Caption(c, fmt.Sprintf("%.1f%%", m.sliceShare(index)))
+			ui.Row().Width(curveTypeWidth).Justify(ui.End).Children(func() {
+				typography.Caption(fmt.Sprintf("%.1f%%", m.sliceShare(index)))
 			})
 		})
 	}
@@ -230,23 +230,23 @@ func (m *Model) pieTable(c ui.C, chart *domain.Chart) {
 
 // footer is the band under the table: the range's totals, the same readout the
 // records page carries at its own bottom.
-func (m *Model) footer(c ui.C, chart *domain.Chart) {
-	theme := c.Theme()
-	layout.Footer(c, false, func() {
+func (m *Model) footer(chart *domain.Chart) {
+	theme := ui.PageTheme()
+	layout.Footer(false, func() {
 		if chart.ChartType == chartPie {
-			layout.Reading(c, "合计", domain.CentsToYuan(m.pie.Total), "", theme.Foreground)
+			layout.Reading("合计", domain.CentsToYuan(m.pie.Total), "", theme.Foreground)
 			if len(m.pieSlices) > 0 {
-				typography.Caption(c, fmt.Sprintf("共 %d 组", len(m.pieSlices)))
+				typography.Caption(fmt.Sprintf("共 %d 组", len(m.pieSlices)))
 			}
 			if m.pie.Total > m.pie.FilteredTotal {
-				ui.Spacer(c)
-				typography.Caption(c, "带多个标签的记录会分别计入每个标签")
+				ui.Spacer()
+				typography.Caption("带多个标签的记录会分别计入每个标签")
 			}
 			return
 		}
-		layout.Reading(c, domain.KindIncome.Label(), domain.CentsToYuan(m.stats.Income), "", theme.Success)
-		layout.Reading(c, domain.KindExpense.Label(), domain.CentsToYuan(m.stats.Expense), "", theme.Danger)
-		layout.Reading(c, domain.KindTransfer.Label(), domain.CentsToYuan(m.stats.Transfer), "",
+		layout.Reading(domain.KindIncome.Label(), domain.CentsToYuan(m.stats.Income), "", theme.Success)
+		layout.Reading(domain.KindExpense.Label(), domain.CentsToYuan(m.stats.Expense), "", theme.Danger)
+		layout.Reading(domain.KindTransfer.Label(), domain.CentsToYuan(m.stats.Transfer), "",
 			semantic.Kind(*theme, string(domain.KindTransfer)))
 	})
 }
@@ -270,9 +270,9 @@ func (m *Model) seriesTotal(index int) int64 {
 
 // kindChip is the transaction type of a curve. The table rows sit on the card,
 // so the capsule takes the muted fill the other chips on a card use.
-func kindChip(c ui.C, label string) {
-	theme := c.Theme()
-	ui.Text(c, label).FontSize(typography.SizeCaption).Color(theme.MutedForeground).
+func kindChip(label string) {
+	theme := ui.PageTheme()
+	ui.Text(label).FontSize(typography.SizeCaption).Color(theme.MutedForeground).
 		Background(theme.Muted).Radius(theme.Metrics.RadiusItem()).
 		PadX(6).PadY(1)
 }

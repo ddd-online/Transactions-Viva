@@ -3,8 +3,6 @@ package stock
 import (
 	"testing"
 
-	"github.com/vivaui/viva/ui"
-
 	"transactions/internal/domain"
 	"transactions/internal/pages/pagetest"
 )
@@ -36,8 +34,8 @@ func TestTradeTableWritesOneMoneyFace(t *testing.T) {
 		fixedTradeColumn(tradeColumnFee, 96),
 		fixedTradeColumn(tradeColumnActions, 56),
 	}
-	driver := pagetest.RunWith(t, func(c ui.C) {
-		tradeTable(c, tradeTableSpec{
+	driver := pagetest.RunWith(t, func() {
+		tradeTable(tradeTableSpec{
 			trades:  tradeTableTestTrades(),
 			columns: columns,
 			edit:    func(domain.StockTrade) {},
@@ -63,8 +61,8 @@ func TestTradeTableCashColumnIsSigned(t *testing.T) {
 		fixedTradeColumn(tradeColumnAmount, 120),
 		fixedTradeColumn(tradeColumnCash, 120),
 	}
-	driver := pagetest.RunWith(t, func(c ui.C) {
-		tradeTable(c, tradeTableSpec{trades: tradeTableTestTrades(), columns: columns})
+	driver := pagetest.RunWith(t, func() {
+		tradeTable(tradeTableSpec{trades: tradeTableTestTrades(), columns: columns})
 	}, pagetest.Options{Width: 520, Height: 240})
 
 	for _, want := range []string{"-¥1085.40", "¥1114.40"} {
@@ -83,8 +81,8 @@ func TestTradeTableHidesEditOnCloseFills(t *testing.T) {
 		TradeTime: 1_796_529_600,
 	}}
 	columns := []tradeColumnSpec{fixedTradeColumn(tradeColumnActions, 72)}
-	driver := pagetest.RunWith(t, func(c ui.C) {
-		tradeTable(c, tradeTableSpec{
+	driver := pagetest.RunWith(t, func() {
+		tradeTable(tradeTableSpec{
 			trades:   trades,
 			columns:  columns,
 			compact:  true,

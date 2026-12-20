@@ -72,7 +72,7 @@ func New() Field {
 // inside the same paint; the field owns the values and the page sets them with
 // SetValues when the draft changes outside the field (opening a record,
 // applying a template).
-func (f *Field) View(c ui.C, spec Spec) {
+func (f *Field) View(spec Spec) {
 	var options []string
 	if spec.Options != nil {
 		options = spec.Options()
@@ -96,22 +96,22 @@ func (f *Field) View(c ui.C, spec Spec) {
 
 	// These four are focus and input identities, so they come from the page's
 	// tree rather than the component's option scopes.
-	f.input = ui.ID(c)
-	f.trigger = ui.ID(c)
-	f.dismiss = ui.ID(c)
-	f.scope = ui.ID(c)
+	f.input = ui.ID()
+	f.trigger = ui.ID()
+	f.dismiss = ui.ID()
+	f.scope = ui.ID()
 
 	changed := false
 	// The page decides the layer: a dialog paints over the page, so its field
 	// and popup have to sit above the dialog's own layer.
-	ui.Slot(c).FillWidth().Height(c.Theme().Metrics.ControlHeight).Draw(func(d *ui.DrawContext) {
+	ui.Slot().FillWidth().Height(ui.PageTheme().Metrics.ControlHeight).Draw(func(d *ui.DrawContext) {
 		viva.PaintMultiSelect(d.Canvas, *d.Theme, d.Rect, &f.state, viva.MultiSelectOptions{
 			InputID: f.input, TriggerID: f.trigger,
 			DismissID: f.dismiss, Scope: f.scope,
 			OptionIDs: f.optionIDs, RemoveIDs: f.removeIDs,
 			Label: label, Placeholder: placeholder,
 			EmptyLabel: "没有匹配项", CreatePrefix: "创建：",
-			Viewport: c.Bounds(), Layer: dialogLayer,
+			Viewport: ui.PageBounds(), Layer: dialogLayer,
 			Disabled: f.disabled, MaxRows: maxRows,
 		})
 		if f.disabled {

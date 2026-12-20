@@ -34,7 +34,7 @@ type BackupResult struct {
 	Duration  time.Duration
 }
 
-func (m *Model) dataBackup(c ui.C, spec Spec) {
+func (m *Model) dataBackup(spec Spec) {
 	if !m.backupLoaded {
 		m.backupLoaded = true
 		m.backupError = ""
@@ -47,20 +47,20 @@ func (m *Model) dataBackup(c ui.C, spec Spec) {
 			}
 		}
 	}
-	controls.Page(c, &m.dataSection.scroll, "数据备份",
-		controls.GroupSpec{Title: "手动备份", Body: func() { m.backupManualGroup(c, spec) }},
-		controls.GroupSpec{Title: "备份设置", Body: func() { m.backupSettingsGroup(c, spec) }},
-		controls.GroupSpec{Title: "从备份恢复", Body: func() { m.backupRestoreGroup(c, spec) }},
-		controls.GroupSpec{Title: "最近工作空间", Body: func() { m.backupRecentGroup(c, spec) }},
+	controls.Page(&m.dataSection.scroll, "数据备份",
+		controls.GroupSpec{Title: "手动备份", Body: func() { m.backupManualGroup(spec) }},
+		controls.GroupSpec{Title: "备份设置", Body: func() { m.backupSettingsGroup(spec) }},
+		controls.GroupSpec{Title: "从备份恢复", Body: func() { m.backupRestoreGroup(spec) }},
+		controls.GroupSpec{Title: "最近工作空间", Body: func() { m.backupRecentGroup(spec) }},
 	)
 	if m.backupError != "" {
-		typography.Caption(c, m.backupError).Color(c.Theme().Danger)
+		typography.Caption(m.backupError).Color(ui.PageTheme().Danger)
 	}
 }
 
-func (m *Model) backupManualGroup(c ui.C, spec Spec) {
-	controls.Row(c, "备份当前工作空间", "数据库与图片资产，保留最近 2 份。", func() {
-		button := ui.Button(c, "立即备份").Secondary()
+func (m *Model) backupManualGroup(spec Spec) {
+	controls.Row("备份当前工作空间", "数据库与图片资产，保留最近 2 份。", func() {
+		button := ui.Button("立即备份").Secondary()
 		if spec.Data.BackupNow == nil || spec.Data.Workspace == "" {
 			button = button.Disabled(true)
 		}
@@ -74,45 +74,45 @@ func (m *Model) backupManualGroup(c ui.C, spec Spec) {
 // directory to the shell's file manager, which waits by pumping the window's
 // messages: their click runs after the click's paint (c.After), like the 更改
 // key's picker, so a nested repaint cannot end the frame the page is declaring.
-func (m *Model) backupSettingsGroup(c ui.C, spec Spec) {
-	controls.Row(c, "备份位置", spec.Data.Directory, func() {
-		change := ui.Button(c, "更改").Secondary()
+func (m *Model) backupSettingsGroup(spec Spec) {
+	controls.Row("备份位置", spec.Data.Directory, func() {
+		change := ui.Button("更改").Secondary()
 		if spec.Data.ChangeDir == nil {
 			change = change.Disabled(true)
 		}
 		if change.Clicked() {
 			pick := spec.Data.ChangeDir
-			c.After(func() {
+			ui.After(func() {
 				m.report("更改备份位置失败", pick)
 				m.backupLoaded = false
 			})
 		}
-		open := ui.Button(c, "打开").Secondary()
+		open := ui.Button("打开").Secondary()
 		if spec.Data.Directory == "" || spec.Data.Reveal == nil {
 			open = open.Disabled(true)
 		}
 		if open.Clicked() {
-			c.After(func() {
+			ui.After(func() {
 				m.report("打开备份位置失败", func() error { return spec.Data.Reveal(spec.Data.Directory) })
 			})
 		}
 	})
-	ui.Divider(c)
-	controls.Row(c, "工作空间目录", "", func() {
-		open := ui.Button(c, "打开").Secondary()
+	ui.Divider()
+	controls.Row("工作空间目录", "", func() {
+		open := ui.Button("打开").Secondary()
 		if spec.Data.Workspace == "" || spec.Data.Reveal == nil {
 			open = open.Disabled(true)
 		}
 		if open.Clicked() {
-			c.After(func() {
+			ui.After(func() {
 				m.report("打开工作空间失败", func() error { return spec.Data.Reveal(spec.Data.Workspace) })
 			})
 		}
 	})
-	ui.Divider(c)
-	controls.Row(c, "自动备份", "每天第一次打开时存一份只含数据库的快照，保留最近 2 份。", func() {
+	ui.Divider()
+	controls.Row("自动备份", "每天第一次打开时存一份只含数据库的快照，保留最近 2 份。", func() {
 		value := spec.Data.AutoBackup
-		control := ui.Switch(c, &value, "")
+		control := ui.Switch(&value, "")
 		if spec.Data.SetAutoBackup == nil {
 			control = control.Disabled(true)
 		}
@@ -122,15 +122,15 @@ func (m *Model) backupSettingsGroup(c ui.C, spec Spec) {
 	})
 }
 
-func (m *Model) backupRestoreGroup(c ui.C, spec Spec) {
-	controls.Row(c, "从文件恢复…", "选择已有的 transactions.db 或手动备份目录。", func() {
-		button := ui.Button(c, "选择文件").Secondary()
+func (m *Model) backupRestoreGroup(spec Spec) {
+	controls.Row("从文件恢复…", "选择已有的 transactions.db 或手动备份目录。", func() {
+		button := ui.Button("选择文件").Secondary()
 		if spec.Data.PickRestore == nil || spec.Data.Workspace == "" {
 			button = button.Disabled(true)
 		}
 		if button.Clicked() {
 			pick := spec.Data.PickRestore
-			c.After(func() {
+			ui.After(func() {
 				entry, ok, err := pick()
 				if err != nil {
 					m.toaster.Show(err.Error(), "", ui.ToastError)
@@ -142,32 +142,33 @@ func (m *Model) backupRestoreGroup(c ui.C, spec Spec) {
 			})
 		}
 	})
-	ui.Divider(c)
+	ui.Divider()
 	if len(m.backupEntries) == 0 {
-		controls.Row(c, "还没有备份", "点「立即备份」生成第一份；也可以从文件恢复。", nil)
+		controls.Row("还没有备份", "点「立即备份」生成第一份；也可以从文件恢复。", nil)
 		return
 	}
-	theme := c.Theme()
+	theme := ui.PageTheme()
 	metrics := theme.Metrics
 	for index, entry := range m.backupEntries {
 		if index > 0 {
-			ui.Divider(c)
+			ui.Divider()
 		}
 		entry := entry
-		ui.Row(c.Key("backup-" + entry.Path)).FillWidth().MinHeight(metrics.ControlHeight * 2).
+		ui.Key("backup-" + entry.Path)
+		ui.Row().FillWidth().MinHeight(metrics.ControlHeight * 2).
 			Shrink(0).PadX(metrics.PadSurface).Gap(metrics.GapItem * 2).
 			Items(ui.Center).Children(func() {
-			ui.Column(c).Grow(1).Gap(2).Children(func() {
-				ui.Row(c).FillWidth().Gap(6).Items(ui.Center).Children(func() {
+			ui.Column().Grow(1).Gap(2).Children(func() {
+				ui.Row().FillWidth().Gap(6).Items(ui.Center).Children(func() {
 					// The badges keep their width: a long file name ellipsizes
 					// instead, so "手动" and "含图片" are never cut in half on the
 					// 960 px window.
-					typography.Body(c, entry.Name).Grow(1).MinWidth(0).Ellipsis()
+					typography.Body(entry.Name).Grow(1).MinWidth(0).Ellipsis()
 					if label := backupKindLabel(entry.Kind); label != "" {
-						backupBadge(c, label)
+						backupBadge(label)
 					}
 					if entry.HasAssets {
-						backupBadge(c, "含图片")
+						backupBadge("含图片")
 					}
 				})
 				meta := fmt.Sprintf("%s · %s · 数据格式 v%d",
@@ -176,20 +177,20 @@ func (m *Model) backupRestoreGroup(c ui.C, spec Spec) {
 				// Two lines rather than an ellipsis: at the 960 px window the
 				// reading column is 469 px, and the schema version at the end of
 				// the line is the part a reader checks before restoring.
-				ui.Text(c, meta).FontSize(typography.SizeCaption).Mono().
+				ui.Text(meta).FontSize(typography.SizeCaption).Mono().
 					Color(theme.MutedForeground).MaxLines(2)
 				if !entry.Restorable && entry.Problem != "" {
-					typography.Caption(c, entry.Problem).Color(theme.Danger)
+					typography.Caption(entry.Problem).Color(theme.Danger)
 				}
 			})
 			if entry.Restorable {
-				if ui.Button(c, "恢复").Secondary().Small().Clicked() {
+				if ui.Button("恢复").Secondary().Small().Clicked() {
 					m.backupRestore, m.backupRestoreOn = entry, true
 				}
 			} else {
-				typography.Caption(c, "不可恢复").Muted()
+				typography.Caption("不可恢复").Muted()
 			}
-			remove := ui.Button(c, "删除").Secondary().Small()
+			remove := ui.Button("删除").Secondary().Small()
 			if spec.Data.Delete == nil {
 				remove = remove.Disabled(true)
 			}
@@ -200,22 +201,22 @@ func (m *Model) backupRestoreGroup(c ui.C, spec Spec) {
 	}
 }
 
-func (m *Model) backupRecentGroup(c ui.C, spec Spec) {
+func (m *Model) backupRecentGroup(spec Spec) {
 	if len(spec.Data.Recent) == 0 {
-		controls.Row(c, "还没有最近工作空间", "选择工作空间后会出现在这里。", nil)
+		controls.Row("还没有最近工作空间", "选择工作空间后会出现在这里。", nil)
 	} else {
 		for index, directory := range spec.Data.Recent {
 			if index > 0 {
-				ui.Divider(c)
+				ui.Divider()
 			}
 			directory := directory
 			current := sameDirectory(directory, spec.Data.Workspace)
-			c.Key("recent-" + directory)
-			controls.Row(c, filepath.Base(directory), directory, func() {
+			ui.Key("recent-" + directory)
+			controls.Row(filepath.Base(directory), directory, func() {
 				if current {
-					typography.Caption(c, "当前")
+					typography.Caption("当前")
 				} else {
-					button := ui.Button(c, "切换").Link()
+					button := ui.Button("切换").Link()
 					if spec.Data.OpenRecent == nil {
 						button = button.Disabled(true)
 					}
@@ -223,7 +224,7 @@ func (m *Model) backupRecentGroup(c ui.C, spec Spec) {
 						m.report("切换工作空间失败", func() error { return spec.Data.OpenRecent(directory) })
 					}
 				}
-				remove := ui.Button(c, "移除").Secondary().Small()
+				remove := ui.Button("移除").Secondary().Small()
 				if spec.Data.RemoveRecent == nil {
 					remove = remove.Disabled(true)
 				}
@@ -233,10 +234,10 @@ func (m *Model) backupRecentGroup(c ui.C, spec Spec) {
 			})
 		}
 	}
-	ui.Divider(c)
-	ui.Row(c).Height(c.Theme().Metrics.ControlHeight + 2*c.Theme().Metrics.GapItem).FillWidth().
-		PadX(c.Theme().Metrics.PadSurface).Items(ui.Center).Children(func() {
-		button := ui.Button(c, "选择工作空间…").Ghost()
+	ui.Divider()
+	ui.Row().Height(ui.PageTheme().Metrics.ControlHeight + 2*ui.PageTheme().Metrics.GapItem).FillWidth().
+		PadX(ui.PageTheme().Metrics.PadSurface).Items(ui.Center).Children(func() {
+		button := ui.Button("选择工作空间…").Ghost()
 		if spec.Data.PickWorkspace == nil {
 			button = button.Disabled(true)
 		}
@@ -244,7 +245,7 @@ func (m *Model) backupRecentGroup(c ui.C, spec Spec) {
 			// The picker is a native modal: opened during the paint, its message
 			// loop re-dispatches this very click, and the dialog opens twice.
 			pick := spec.Data.PickWorkspace
-			c.After(func() {
+			ui.After(func() {
 				m.report("打开工作空间失败", pick)
 				m.backupLoaded = false
 			})
@@ -266,26 +267,26 @@ func (m *Model) runManualBackup(spec Spec) {
 		result.Name, backupBytes(result.SizeBytes), result.Duration.Round(time.Millisecond)), "", ui.ToastSuccess)
 }
 
-func (m *Model) backupRestoreDialog(c ui.C, spec Spec) {
+func (m *Model) backupRestoreDialog(spec Spec) {
 	if !m.backupRestoreOn {
 		return
 	}
 	entry := m.backupRestore
-	ui.Modal(c, &m.backupRestoreOn, "恢复这份备份？", ui.ModalSpec{
+	ui.Modal(&m.backupRestoreOn, "恢复这份备份？", ui.ModalSpec{
 		Width:       460,
 		Description: "当前数据会先另存为恢复前备份，然后替换当前工作空间。恢复后工作空间会在当前窗口中重新打开。",
 	}, func() {
-		ui.Column(c).FillWidth().Gap(4).Children(func() {
-			typography.Body(c, entry.Name)
-			typography.Caption(c, time.Unix(entry.CreatedAt, 0).Format("2006-01-02 15:04:05")).
+		ui.Column().FillWidth().Gap(4).Children(func() {
+			typography.Body(entry.Name)
+			typography.Caption(time.Unix(entry.CreatedAt, 0).Format("2006-01-02 15:04:05")).
 				Mono()
-			typography.Caption(c, entry.Path).Mono().Ellipsis()
+			typography.Caption(entry.Path).Mono().Ellipsis()
 		})
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
+		if ui.Button("取消").Outline().Clicked() {
 			m.backupRestoreOn = false
 		}
-		if ui.Button(c, "恢复这份备份").Destructive().Clicked() {
+		if ui.Button("恢复这份备份").Danger().Clicked() {
 			if spec.Data.Restore == nil {
 				return
 			}
@@ -300,24 +301,24 @@ func (m *Model) backupRestoreDialog(c ui.C, spec Spec) {
 	})
 }
 
-func (m *Model) backupDeleteDialog(c ui.C, spec Spec) {
+func (m *Model) backupDeleteDialog(spec Spec) {
 	if !m.backupDeleteOn {
 		return
 	}
 	entry := m.backupDelete
-	ui.Modal(c, &m.backupDeleteOn, "删除这份备份？", ui.ModalSpec{
+	ui.Modal(&m.backupDeleteOn, "删除这份备份？", ui.ModalSpec{
 		Width:       460,
 		Description: "只删除这一份备份，不会影响当前工作空间。",
 	}, func() {
-		ui.Column(c).FillWidth().Gap(4).Children(func() {
-			typography.Body(c, entry.Name)
-			typography.Caption(c, entry.Path).Mono().Ellipsis()
+		ui.Column().FillWidth().Gap(4).Children(func() {
+			typography.Body(entry.Name)
+			typography.Caption(entry.Path).Mono().Ellipsis()
 		})
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
+		if ui.Button("取消").Outline().Clicked() {
 			m.backupDeleteOn = false
 		}
-		if ui.Button(c, "删除").Destructive().Clicked() {
+		if ui.Button("删除").Danger().Clicked() {
 			if spec.Data.Delete == nil {
 				return
 			}
@@ -344,9 +345,9 @@ func backupKindLabel(kind string) string {
 	return ""
 }
 
-func backupBadge(c ui.C, label string) {
-	theme := c.Theme()
-	ui.Text(c, label).FontSize(typography.SizeCaption).PadX(6).PadY(1).Radius(5.5).
+func backupBadge(label string) {
+	theme := ui.PageTheme()
+	ui.Text(label).FontSize(typography.SizeCaption).PadX(6).PadY(1).Radius(5.5).
 		Shrink(0).Background(theme.Muted).Color(theme.MutedForeground)
 }
 

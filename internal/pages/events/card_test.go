@@ -6,6 +6,7 @@ import (
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 
 	"transactions/internal/domain"
 )
@@ -20,7 +21,7 @@ func TestCardDeleteKeyWaitsForThePointer(t *testing.T) {
 		{Date: "2026-11-21", Title: "第二件事", Content: "第二件事"},
 	}
 	page := ui.NewPage(ui.PageConfig{View: m.View})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

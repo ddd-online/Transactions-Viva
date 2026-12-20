@@ -5,6 +5,7 @@ import (
 
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 
 	"transactions/internal/domain"
 )
@@ -103,7 +104,7 @@ func TestOpenRoundShowsTheRecordsPane(t *testing.T) {
 func recordsScreenTestDriver(t *testing.T, screen *recordsScreen) *app.Driver {
 	t.Helper()
 	page := ui.NewPage(ui.PageConfig{View: screen.View})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

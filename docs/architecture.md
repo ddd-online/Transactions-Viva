@@ -37,12 +37,12 @@ config 不依赖 UI；domain 不依赖 UI、数据库或操作系统；repositor
 功能页统一使用共享壳：
 
 ```go
-layout.Page(c, func(c ui.C) { /* toolbar */ }, func(c ui.C) { /* body */ })
+layout.Page(func() { /* toolbar */ }, func() { /* body */ })
 ```
 
 表头由 `layout.TableHeader` 绘制内缩圆角表头带；数据表不画表头与首行、表项之间的分隔线。
-页面状态在 `Model`，`View(c)` 只根据状态声明界面；点击处理在控件声明处完成，改变列表 / 打开
-原生对话框放到 `c.After`。
+页面状态在 `Model`，`View()` 只根据状态声明界面；点击处理在控件声明处完成，改变列表 / 打开
+原生对话框放到 `ui.After`。
 
 工作空间、股票账户、日记本、账本的选择器属于外壳 / 页面共享状态，不在页面里直接打开数据库。
 

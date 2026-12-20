@@ -52,32 +52,32 @@ func (s *accountScreen) active() string {
 
 // View declares the merged screen: the toolbar, then the chosen pane and only
 // that pane's dialogs.
-func (s *accountScreen) View(c ui.C) {
+func (s *accountScreen) View() {
 	if s.active() == "" || (s.overview.repo == nil && s.positions.repo == nil) {
-		emptyAccountPage(c)
+		emptyAccountPage()
 		return
 	}
-	layout.Page(c, s.toolbar, func(c ui.C) {
+	layout.Page(s.toolbar, func() {
 		if s.view == accountPositions {
-			s.positions.body(c)
+			s.positions.body()
 			return
 		}
-		s.overview.body(c)
+		s.overview.body()
 	})
 	if s.view == accountPositions {
-		s.positions.dialogs(c)
+		s.positions.dialogs()
 		return
 	}
-	s.overview.amountModal(c)
+	s.overview.amountModal()
 }
 
 // toolbar is the shared band: the account stays at the leading edge, the
 // 资产 / 持仓 switch follows it, and the trailing edge carries the action of
 // the pane on screen. A long account name wraps the band instead of pushing the
 // actions off it.
-func (s *accountScreen) toolbar(c ui.C) {
-	layout.FlowToolbar(c, func() {
-		if s.accounts.picker(c) {
+func (s *accountScreen) toolbar() {
+	layout.FlowToolbar(func() {
+		if s.accounts.picker() {
 			s.CloseOverlays()
 			if s.onChange != nil {
 				s.onChange()
@@ -87,27 +87,27 @@ func (s *accountScreen) toolbar(c ui.C) {
 		}
 		// The picker and the switch stay together: a wrapped toolbar must not
 		// separate the account from the pane looking at it.
-		ui.Divider(c).Height(24)
-		if ui.Choice(c, &s.view, accountViewValues[:], func(value accountView) string {
+		ui.Divider().Height(24)
+		if ui.Choice(&s.view, accountViewValues[:], func(value accountView) string {
 			return accountViewLabels[value]
 		}).Changed() {
 			// A dialog opened on the pane being left must not survive the switch.
 			s.CloseOverlays()
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 		switch s.view {
 		case accountPositions:
-			if ui.Button(c, "建仓").Clicked() {
+			if ui.Button("建仓").Clicked() {
 				s.positions.openTrade(domain.TradeOpen, nil)
 			}
 		default:
-			if ui.Button(c, "支取").Outline().Clicked() {
+			if ui.Button("支取").Outline().Clicked() {
 				s.overview.openAmount(actionWithdraw)
 			}
-			if ui.Button(c, "利息归本").Outline().Clicked() {
+			if ui.Button("利息归本").Outline().Clicked() {
 				s.overview.openAmount(actionInterest)
 			}
-			if ui.Button(c, "追加本金").Clicked() {
+			if ui.Button("追加本金").Clicked() {
 				s.overview.openAmount(actionPrincipal)
 			}
 		}

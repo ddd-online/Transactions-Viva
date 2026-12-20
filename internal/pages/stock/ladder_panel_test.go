@@ -9,6 +9,7 @@ import (
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 
 	"transactions/internal/domain"
 	"transactions/internal/ladderdoc"
@@ -41,10 +42,10 @@ func ladderTestDriver(t *testing.T, rungs []domain.StockLimitRung, width, height
 		Rungs:   rungs,
 	}
 	theme := ui.LightTheme()
-	page := ui.NewPage(ui.PageConfig{View: func(c ui.C) {
-		ui.Column(c).Fill().Children(func() { panel.rungs(c) })
+	page := ui.NewPage(ui.PageConfig{View: func() {
+		ui.Column().Fill().Children(func() { panel.rungs() })
 	}, Theme: &theme})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: width, Height: height}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: width, Height: height}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,12 +70,12 @@ func ladderTestLabelY(t *testing.T, driver *app.Driver, value string) (float32, 
 func TestLadderFirstFetchPaint(t *testing.T) {
 	panel := &ladderPanel{pending: true}
 	theme := ui.LightTheme()
-	page := ui.NewPage(ui.PageConfig{View: func(c ui.C) {
-		ui.Column(c).Fill().Children(func() {
-			panel.noticeState(c, "正在抓取涨停池…")
+	page := ui.NewPage(ui.PageConfig{View: func() {
+		ui.Column().Fill().Children(func() {
+			panel.noticeState("正在抓取涨停池…")
 		})
 	}, Theme: &theme})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 960, Height: 620}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 960, Height: 620}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,10 +104,10 @@ func TestLadderBoardsKeepTheirFullNames(t *testing.T) {
 		}}},
 	}
 	theme := ui.LightTheme()
-	page := ui.NewPage(ui.PageConfig{Theme: &theme, View: func(c ui.C) {
-		ui.Column(c).Fill().Children(func() { panel.boards(c) })
+	page := ui.NewPage(ui.PageConfig{Theme: &theme, View: func() {
+		ui.Column().Fill().Children(func() { panel.boards() })
 	}})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1200, Height: 200}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 1200, Height: 200}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,18 +128,18 @@ func TestLadderTagsCloseTheRowOnTheRight(t *testing.T) {
 		Name: "通化金马", Board: "化学制药", OneWord: true, OpenPct: &openPct,
 	}
 	theme := ui.LightTheme()
-	page := ui.NewPage(ui.PageConfig{Theme: &theme, View: func(c ui.C) {
-		ui.Column(c).Fill().Children(func() { panel.rowTags(c, row) })
+	page := ui.NewPage(ui.PageConfig{Theme: &theme, View: func() {
+		ui.Column().Fill().Children(func() { panel.rowTags(row) })
 	}})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 400, Height: 200}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 400, Height: 200}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(driver.Close)
 
 	bounds := map[string]gfx.Rect{}
-	for _, label := range driver.Snapshot().Labels {
-		bounds[label.Value] = label.Bounds
+	for _, text := range driver.Snapshot().Texts {
+		bounds[text.Value] = text.Bounds
 	}
 	board, boardOK := bounds["化学制药"]
 	tag, tagOK := bounds["开 +10.03%"]
@@ -240,8 +241,8 @@ func TestLadderFooterReadsTheDocument(t *testing.T) {
 	}
 	doc := ladderdoc.Build(panel.ladder)
 	theme := ui.LightTheme()
-	page := ui.NewPage(ui.PageConfig{View: func(c ui.C) { panel.footer(c) }, Theme: &theme})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1200, Height: 200}), nil)
+	page := ui.NewPage(ui.PageConfig{View: func() { panel.footer() }, Theme: &theme})
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 1200, Height: 200}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,11 +288,11 @@ func TestLadderExportReportsInAToast(t *testing.T) {
 			panel.setExporter(func(domain.StockLimitLadder) (string, error) { return tc.path, tc.err })
 
 			theme := ui.LightTheme()
-			page := ui.NewPage(ui.PageConfig{Theme: &theme, View: func(c ui.C) {
-				panel.ensureOpen(c)
-				ui.Toasts(c, panel.toaster)
+			page := ui.NewPage(ui.PageConfig{Theme: &theme, View: func() {
+				panel.ensureOpen()
+				ui.Toasts(panel.toaster)
 			}})
-			driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 960, Height: 620}), nil)
+			driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 960, Height: 620}), nil)
 			if err != nil {
 				t.Fatal(err)
 			}

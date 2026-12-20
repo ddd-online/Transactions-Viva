@@ -86,16 +86,16 @@ const (
 // Toolbar is the standard band above a page's content: one 56px row, the
 // page's horizontal inset, one control gap, and vertical centering for every
 // control in it.
-func Toolbar(c ui.C, contents func()) {
-	ui.Row(c).Height(ToolbarHeight).FillWidth().PadX(Inset).Gap(Gap).
+func Toolbar(contents func()) {
+	ui.Row().Height(ToolbarHeight).FillWidth().PadX(Inset).Gap(Gap).
 		Items(ui.Center).Children(contents)
 }
 
 // FlowToolbar is the wrapping variant for a toolbar whose controls do not fit
 // one line. It keeps the same height, inset and control gap; the second line
 // starts at the left edge because a Flow has no per-line cross alignment.
-func FlowToolbar(c ui.C, contents func()) {
-	ui.Flow(c).FillWidth().MinHeight(ToolbarHeight).PadX(Inset).PadY(6).
+func FlowToolbar(contents func()) {
+	ui.Flow().FillWidth().MinHeight(ToolbarHeight).PadX(Inset).PadY(6).
 		Gap(Gap).LineGap(Gap).Items(ui.Center).Children(contents)
 }
 
@@ -104,23 +104,23 @@ func FlowToolbar(c ui.C, contents func()) {
 // and the page's primary action keeps the trailing edge on the second. Use it
 // only below the width where Toolbar stops fitting; the extra row costs one
 // control height of content.
-func StackedToolbar(c ui.C, filters, actions func()) {
-	ui.Column(c).FillWidth().PadX(Inset).PadY(6).Gap(Gap).Children(func() {
-		ui.Flow(c).FillWidth().Gap(Gap).LineGap(Gap).Items(ui.Center).Children(filters)
-		ui.Row(c).FillWidth().Justify(ui.End).Items(ui.Center).Children(actions)
+func StackedToolbar(filters, actions func()) {
+	ui.Column().FillWidth().PadX(Inset).PadY(6).Gap(Gap).Children(func() {
+		ui.Flow().FillWidth().Gap(Gap).LineGap(Gap).Items(ui.Center).Children(filters)
+		ui.Row().FillWidth().Justify(ui.End).Items(ui.Center).Children(actions)
 	})
 }
 
 // Page is the common page shell: the toolbar at the top, a hairline, then the
 // main content taking the rest of the height. A page supplies its own toolbar
 // and body; dialogs stay after the shell and are declared by the page.
-func Page(c ui.C, toolbar, body func(ui.C)) {
-	ui.Column(c).Fill().Children(func() {
+func Page(toolbar, body func()) {
+	ui.Column().Fill().Children(func() {
 		if toolbar != nil {
-			toolbar(c)
-			ui.Divider(c)
+			toolbar()
+			ui.Divider()
 		}
-		body(c)
+		body()
 	})
 }
 
@@ -129,9 +129,9 @@ func Page(c ui.C, toolbar, body func(ui.C)) {
 // the tags categories, the stock positions and history, the event list, the
 // diary tree and the settings sections all use it; the shell's navigation is
 // a different, narrower column and does not.
-func Rail(c ui.C, width float32, body func(ui.C)) {
-	ui.Column(c).Width(width).MinWidth(width).Shrink(0).FillHeight().
-		Children(func() { body(c) })
+func Rail(width float32, body func()) {
+	ui.Column().Width(width).MinWidth(width).Shrink(0).FillHeight().
+		Children(func() { body() })
 }
 
 // SectionHeader is the 44px band that names a column of content: its title,
@@ -143,8 +143,8 @@ func Rail(c ui.C, width float32, body func(ui.C)) {
 // The caller declares the title and the actions inside it and appends the
 // clipping or shrinking its own column needs; a band nested inside content
 // that is already inset passes zero.
-func SectionHeader(c ui.C, padX float32) ui.Box {
-	return ui.Row(c).Height(SectionHeaderHeight).FillWidth().
+func SectionHeader(padX float32) ui.Box {
+	return ui.Row().Height(SectionHeaderHeight).FillWidth().
 		PadX(padX).Gap(Gap).Items(ui.Center)
 }
 
@@ -152,17 +152,17 @@ func SectionHeader(c ui.C, padX float32) ui.Box {
 // says how much of it there is: a Caption on the mono grid, so the counts line
 // up down every rail. It carries no pill: the band's title already names the
 // group, and a counted pill reads as a tag.
-func SectionCount(c ui.C, text string) ui.Box {
-	return typography.Caption(c, text).Mono()
+func SectionCount(text string) ui.Box {
+	return typography.Caption(text).Mono()
 }
 
 // ErrorBanner is a page's read error: one danger caption under the toolbar, at
 // the page's inset, wrapping rather than clipping. Every page that reads shows
 // the same band, so a failed read never moves content by a page-specific
 // amount.
-func ErrorBanner(c ui.C, message string) {
-	ui.Column(c).FillWidth().PadX(Inset).PadY(6).Children(func() {
-		typography.CaptionParagraph(c, message, 2).Color(c.Theme().Danger)
+func ErrorBanner(message string) {
+	ui.Column().FillWidth().PadX(Inset).PadY(6).Children(func() {
+		typography.CaptionParagraph(message, 2).Color(ui.PageTheme().Danger)
 	})
 }
 
@@ -178,12 +178,12 @@ type TableHeaderSpec struct {
 // TableHeader draws the shared inset header band: a rounded Muted surface set
 // in from the table by TableHeaderInsetX and TableHeaderInsetY, with the column
 // labels laid out on the full table width so header cells stay over their rows.
-func TableHeader(c ui.C, spec TableHeaderSpec, body func(ui.C)) {
+func TableHeader(spec TableHeaderSpec, body func()) {
 	height := spec.Height
 	if height <= 0 {
 		height = TableHeaderHeight
 	}
-	row := ui.Row(c).Height(height)
+	row := ui.Row().Height(height)
 	if spec.Width > 0 {
 		row = row.Width(spec.Width)
 	} else {
@@ -200,7 +200,7 @@ func TableHeader(c ui.C, spec TableHeaderSpec, body func(ui.C)) {
 				return
 			}
 			d.Canvas.Rounded(band, d.Theme.Metrics.RadiusItem(), d.Theme.Muted)
-		}).Children(func() { body(c) })
+		}).Children(func() { body() })
 }
 
 // TableRow is one row of a data table: the standard row height, the page's inset
@@ -212,9 +212,9 @@ func TableHeader(c ui.C, spec TableHeaderSpec, body func(ui.C)) {
 // chips) adds its own PadY; a row that is chosen paints its fill after this. A
 // row that cannot be clicked gives this fill a Hit or leaves TableRow out: the
 // wash follows the pointer only on a control.
-func TableRow(c ui.C, element ui.Box) ui.Box {
+func TableRow(element ui.Box) ui.Box {
 	return element.Height(RowHeight).PadX(Inset).Gap(ColumnGap).Items(ui.Center).
-		Hover(ui.Look{}.Background(c.Theme().Hover))
+		Hover(ui.Look{}.Background(ui.PageTheme().Hover))
 }
 
 // Footer is the 40px band under a table that carries its totals: the page's
@@ -227,8 +227,8 @@ func TableRow(c ui.C, element ui.Box) ui.Box {
 // draft state and its size) passes right false and declares a Spacer between the
 // two groups: the row is then spread across the band instead of gathering at its
 // leading edge, and every reading still keeps GroupGap.
-func Footer(c ui.C, right bool, body func()) {
-	row := ui.Row(c).Height(FooterHeight).FillWidth().
+func Footer(right bool, body func()) {
+	row := ui.Row().Height(FooterHeight).FillWidth().
 		PadX(Inset).Gap(GroupGap).Items(ui.Center)
 	if right {
 		row = row.Justify(ui.End)
@@ -240,13 +240,13 @@ func Footer(c ui.C, right bool, body func()) {
 // number on the mono grid in the same step, and an optional note after it. A
 // footer is chrome, so it keeps the caption size every footer uses; the number
 // that matters is already large in the table above.
-func Reading(c ui.C, label, value, note string, color gfx.Color) {
-	ui.Row(c).Gap(6).Items(ui.Center).Children(func() {
-		typography.Caption(c, label)
-		ui.Text(c, value).FontSize(typography.SizeCaption).Mono().
+func Reading(label, value, note string, color gfx.Color) {
+	ui.Row().Gap(6).Items(ui.Center).Children(func() {
+		typography.Caption(label)
+		ui.Text(value).FontSize(typography.SizeCaption).Mono().
 			Weight(gfx.WeightMedium).Color(color)
 		if note != "" {
-			typography.Caption(c, note).Ellipsis()
+			typography.Caption(note).Ellipsis()
 		}
 	})
 }
@@ -255,19 +255,19 @@ func Reading(c ui.C, label, value, note string, color gfx.Color) {
 // width and the steps between cells the shared ColumnGap and BlockGap. A short
 // last row keeps the cells it has at the same width, so a grid of six readings
 // leaves the same column lines as a full row.
-func MetricGrid(c ui.C, total, perRow int, cell func(ui.C, int)) {
+func MetricGrid(total, perRow int, cell func(int)) {
 	if perRow <= 0 {
 		perRow = 4
 	}
-	ui.Column(c).FillWidth().Gap(BlockGap).Children(func() {
+	ui.Column().FillWidth().Gap(BlockGap).Children(func() {
 		for start := 0; start < total; start += perRow {
-			ui.Row(c).FillWidth().Gap(ColumnGap).Items(ui.Start).Children(func() {
+			ui.Row().FillWidth().Gap(ColumnGap).Items(ui.Start).Children(func() {
 				for index := start; index < start+perRow; index++ {
 					if index >= total {
-						ui.Spacer(c).Grow(1).Basis(0)
+						ui.Spacer().Grow(1).Basis(0)
 						continue
 					}
-					cell(c, index)
+					cell(index)
 				}
 			})
 		}

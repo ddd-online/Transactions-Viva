@@ -495,7 +495,7 @@ var errNameFormKeepOpen = errors.New("")
 // dialog paints the shared form and returns true when a successful save closed
 // it, so the caller can show its own toast. The name and description are
 // trimmed before they are written.
-func (f *nameForm) dialog(c ui.C, labels nameFormLabels, save func(id, name, description string) error) bool {
+func (f *nameForm) dialog(labels nameFormLabels, save func(id, name, description string) error) bool {
 	if !f.open {
 		return false
 	}
@@ -506,25 +506,25 @@ func (f *nameForm) dialog(c ui.C, labels nameFormLabels, save func(id, name, des
 	// FormField reserves a description row and an error row this form does not
 	// use; pinning each field to the control's own two-row height keeps the
 	// dialog compact, as the record composer does.
-	fieldHeight := c.Theme().Metrics.ControlHeight * 2
+	fieldHeight := ui.PageTheme().Metrics.ControlHeight * 2
 	saved := false
-	ui.Modal(c, &f.open, title, ui.ModalSpec{Width: 420}, func() {
-		ui.Column(c).Children(func() {
-			ui.FormField(c, &f.nameField, "名称").Height(fieldHeight).Children(func() {
-				ui.TextField(c, &f.name, "名称", labels.NamePlaceholder).AutoFocus()
+	ui.Modal(&f.open, title, ui.ModalSpec{Width: 420}, func() {
+		ui.Column().Children(func() {
+			ui.FormField(&f.nameField, "名称").Height(fieldHeight).Children(func() {
+				ui.TextField(&f.name, "名称", labels.NamePlaceholder).AutoFocus()
 			})
-			ui.FormField(c, &f.descField, "描述").Height(fieldHeight).Children(func() {
-				ui.TextField(c, &f.description, "描述", labels.DescriptionPlaceholder)
+			ui.FormField(&f.descField, "描述").Height(fieldHeight).Children(func() {
+				ui.TextField(&f.description, "描述", labels.DescriptionPlaceholder)
 			})
 			if f.err != "" {
-				typography.Caption(c, f.err).Color(c.Theme().Danger)
+				typography.Caption(f.err).Color(ui.PageTheme().Danger)
 			}
 		})
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
+		if ui.Button("取消").Outline().Clicked() {
 			f.open = false
 		}
-		if ui.Button(c, submit).Clicked() {
+		if ui.Button(submit).Clicked() {
 			name := strings.TrimSpace(f.name)
 			if name == "" {
 				f.err = labels.EmptyError
@@ -616,7 +616,7 @@ func (m *Model) SetSnapshot(spec Spec) { m.spec = spec }
 func (m *Model) Section() string { return sectionOf(m.tab).key }
 
 // View declares the page: the category list, a divider and the chosen section.
-func (m *Model) View(c ui.C) {
+func (m *Model) View() {
 	m.drainUpdateResults()
 	spec := m.spec
 	// The slider shows the configured width whenever a snapshot arrives; a drag
@@ -631,56 +631,56 @@ func (m *Model) View(c ui.C) {
 		m.backupTab = m.tab
 		m.backupLoaded = false
 	}
-	ui.Row(c).Fill().Children(func() {
-		m.nav(c)
+	ui.Row().Fill().Children(func() {
+		m.nav()
 		// A vertical divider is a Divider in a Row.
-		ui.Divider(c)
-		m.page(c, sectionOf(m.tab), spec)
+		ui.Divider()
+		m.page(sectionOf(m.tab), spec)
 	})
 	switch m.tab {
 	case tabLedgers:
-		m.ledgerDialog(c, spec)
-		m.ledgerDeleteDialog(c, spec)
+		m.ledgerDialog(spec)
+		m.ledgerDeleteDialog(spec)
 	case tabStockSettings:
-		m.stockAccountDialog(c, spec)
-		m.stockAccountDeleteDialog(c, spec)
-		m.stockTemplateDialog(c, spec)
-		m.stockFeeDialog(c, spec)
-		m.stockOperationsDialog(c, spec)
-		m.stockArchiveDialog(c, spec)
-		m.stockResetDialog(c, spec)
+		m.stockAccountDialog(spec)
+		m.stockAccountDeleteDialog(spec)
+		m.stockTemplateDialog(spec)
+		m.stockFeeDialog(spec)
+		m.stockOperationsDialog(spec)
+		m.stockArchiveDialog(spec)
+		m.stockResetDialog(spec)
 	case tabDiary:
-		m.bookDialog(c, spec)
-		m.bookDeleteDialog(c, spec)
+		m.bookDialog(spec)
+		m.bookDeleteDialog(spec)
 	case tabData:
-		m.backupRestoreDialog(c, spec)
-		m.backupDeleteDialog(c, spec)
+		m.backupRestoreDialog(spec)
+		m.backupDeleteDialog(spec)
 	}
-	ui.Toasts(c, &m.toaster)
+	ui.Toasts(&m.toaster)
 }
 
 // nav is the category list: the panel's name over one row per section, the
 // chosen row filled and the others quiet.
-func (m *Model) nav(c ui.C) {
-	theme := c.Theme()
-	layout.Rail(c, navWidth, func(c ui.C) {
+func (m *Model) nav() {
+	theme := ui.PageTheme()
+	layout.Rail(navWidth, func() {
 		// The rail's own name starts on the same line as the section title in
 		// the reading column, so the two 20px titles read as one header row.
-		typography.Title(c, "设置").
+		typography.Title("设置").
 			MarginSides(layout.GroupGap+layout.Gap, layout.Gap, layout.BlockGap, layout.GroupGap)
-		ui.Scroll(c).Grow(1).Children(func() {
-			ui.Column(c).Gap(navEntrySpace).MarginBottom(8).Children(func() {
+		ui.Scroll().Grow(1).Children(func() {
+			ui.Column().Gap(navEntrySpace).MarginBottom(8).Children(func() {
 				for index := range sections {
 					entry := &sections[index]
 					active := m.tab == entry.tab
-					c.KeyInt(index)
-					row := ui.Row(c).Height(navEntryHigh).Shrink(0).MarginX(layout.BlockGap).
+					ui.KeyInt(index)
+					row := ui.Row().Height(navEntryHigh).Shrink(0).MarginX(layout.BlockGap).
 						PadSides(0, layout.Gap, 0, layout.BlockGap).Items(ui.Center).
 						Radius(theme.Metrics.RadiusControl)
 					if active {
 						row = row.Background(theme.Accent)
 					}
-					row = row.HitWith(ui.ID(c), entry.title,
+					row = row.HitWith(ui.ID(), entry.title,
 						gfx.HitOptions{Role: gfx.RoleMenuItem, Selected: active}).
 						Hover(ui.Look{}.Background(state.Hover(*theme))).
 						Focus(ui.Look{}.Ring(2, theme.Ring))
@@ -689,7 +689,7 @@ func (m *Model) nav(c ui.C) {
 						foreground = theme.AccentForeground
 					}
 					row.Children(func() {
-						typography.Body(c, entry.title).
+						typography.Body(entry.title).
 							Color(foreground).Grow(1).Ellipsis()
 					})
 					if row.Clicked() {
@@ -703,22 +703,22 @@ func (m *Model) nav(c ui.C) {
 
 // page is the chosen section: its title and its controls, in the section's own
 // scroll viewport.
-func (m *Model) page(c ui.C, entry section, spec Spec) {
+func (m *Model) page(entry section, spec Spec) {
 	switch entry.tab {
 	case tabGeneral:
-		m.general(c, spec)
+		m.general(spec)
 	case tabLedgers:
-		m.ledgers(c, spec)
+		m.ledgers(spec)
 	case tabStockSettings:
-		m.stockSettingsSection(c, spec)
+		m.stockSettingsSection(spec)
 	case tabDiary:
-		m.diaryConfig(c, spec)
+		m.diaryConfig(spec)
 	case tabNotes:
-		m.notesSettings(c, spec)
+		m.notesSettings(spec)
 	case tabData:
-		m.dataBackup(c, spec)
+		m.dataBackup(spec)
 	case tabAbout:
-		m.about(c, spec)
+		m.about(spec)
 	}
 }
 
@@ -728,37 +728,37 @@ func (m *Model) page(c ui.C, entry section, spec Spec) {
 // of their own; they act on the navigation rather than on a page of it, so they
 // belong beside the other things the application itself sets. The update proxy is
 // not here: it belongs to updating, so it is the second row of 关于软件's 更新 card.
-func (m *Model) general(c ui.C, spec Spec) {
-	controls.Page(c, &m.generalSection.scroll, "通用设置",
-		controls.GroupSpec{Title: "常规", Body: func() { m.generalPreferences(c, spec) }},
-		controls.GroupSpec{Title: "功能开关", Body: func() { m.featureSwitches(c, spec) }},
+func (m *Model) general(spec Spec) {
+	controls.Page(&m.generalSection.scroll, "通用设置",
+		controls.GroupSpec{Title: "常规", Body: func() { m.generalPreferences(spec) }},
+		controls.GroupSpec{Title: "功能开关", Body: func() { m.featureSwitches(spec) }},
 	)
 }
 
 // generalPreferences is 常规: the workspace, the appearance and the close
 // behavior.
-func (m *Model) generalPreferences(c ui.C, spec Spec) {
+func (m *Model) generalPreferences(spec Spec) {
 	trayNote := ""
 	if !spec.General.TrayAvailable {
 		trayNote = "当前系统没有可用的托盘，选「最小化到托盘」时关闭会直接退出。"
 	}
-	controls.Row(c, "工作空间", workspaceNote(spec.General.Workspace), func() {
-		if ui.Button(c, "切换").Secondary().Clicked() {
+	controls.Row("工作空间", workspaceNote(spec.General.Workspace), func() {
+		if ui.Button("切换").Secondary().Clicked() {
 			pick := spec.General.PickWorkspace
-			c.After(func() { m.report("打开工作空间失败", pick) })
+			ui.After(func() { m.report("打开工作空间失败", pick) })
 		}
 	})
-	ui.Divider(c)
-	controls.Row(c, "外观", "", func() {
+	ui.Divider()
+	controls.Row("外观", "", func() {
 		value := spec.General.Appearance
-		if ui.Choice(c, &value, appearanceOptions[:], appearanceLabel).Changed() {
+		if ui.Choice(&value, appearanceOptions[:], appearanceLabel).Changed() {
 			m.report("保存外观失败", func() error { return spec.General.SetAppearance(value) })
 		}
 	})
-	ui.Divider(c)
-	controls.Row(c, "关闭行为", trayNote, func() {
+	ui.Divider()
+	controls.Row("关闭行为", trayNote, func() {
 		value := spec.General.CloseBehavior
-		if ui.Choice(c, &value, closeBehaviorOptions[:], closeBehaviorLabel).Changed() {
+		if ui.Choice(&value, closeBehaviorOptions[:], closeBehaviorLabel).Changed() {
 			m.report("保存关闭行为失败", func() error { return spec.General.SetCloseBehavior(value) })
 		}
 	})
@@ -767,17 +767,17 @@ func (m *Model) generalPreferences(c ui.C, spec Spec) {
 // featureSwitches is 功能开关: one switch per optional feature. Turning one off
 // takes its section out of the navigation at once, which is why the group says
 // so rather than leaving the reader to discover it.
-func (m *Model) featureSwitches(c ui.C, spec Spec) {
+func (m *Model) featureSwitches(spec Spec) {
 	for index, entry := range featureRows {
 		if index > 0 {
-			ui.Divider(c)
+			ui.Divider()
 		}
 		entry := entry
-		controls.Row(c, entry.title, "", func() {
+		controls.Row(entry.title, "", func() {
 			on := spec.General.Features.Enabled(entry.key)
 			// The row's title already says what this switch is; the label
 			// stays for assistive technology and for the tests.
-			if ui.Switch(c, &on, "").Label(entry.title + "功能开关").Changed() {
+			if ui.Switch(&on, "").Label(entry.title + "功能开关").Changed() {
 				m.report("保存功能开关失败", func() error { return spec.General.SetFeature(entry.key, on) })
 			}
 		})
@@ -788,34 +788,34 @@ func (m *Model) featureSwitches(c ui.C, spec Spec) {
 // ledger with its description, an edit and a delete command, and 新增账本 as the
 // card's last row. A ledger the accounting pages are reading is marked 当前; the
 // last one cannot be deleted, because accounting always needs one to read.
-func (m *Model) ledgers(c ui.C, spec Spec) {
-	controls.Page(c, &m.ledgerSection.scroll, "账本管理", controls.GroupSpec{Body: func() { m.ledgerRows(c, spec) }})
+func (m *Model) ledgers(spec Spec) {
+	controls.Page(&m.ledgerSection.scroll, "账本管理", controls.GroupSpec{Body: func() { m.ledgerRows(spec) }})
 }
 
-func (m *Model) ledgerRows(c ui.C, spec Spec) {
-	theme := c.Theme()
+func (m *Model) ledgerRows(spec Spec) {
+	theme := ui.PageTheme()
 	metrics := theme.Metrics
 	if len(spec.Ledgers.List) == 0 {
-		controls.Row(c, "还没有账本", "打开工作空间后可以在这里新增、重命名或删除账本。", nil)
+		controls.Row("还没有账本", "打开工作空间后可以在这里新增、重命名或删除账本。", nil)
 		return
 	}
 	for index := range spec.Ledgers.List {
 		if index > 0 {
-			ui.Divider(c)
+			ui.Divider()
 		}
 		one := spec.Ledgers.List[index]
-		controls.Row(c, one.Name, describe(one.Description), func() {
+		controls.Row(one.Name, describe(one.Description), func() {
 			if spec.Ledgers.Active == one.ID {
-				typography.Caption(c, "当前")
+				typography.Caption("当前")
 			}
-			if ui.Button(c, "编辑账本 "+one.Name).Ghost().Icon(icons.Pencil).
+			if ui.Button("编辑账本 " + one.Name).Ghost().Icon(icons.Pencil).
 				IconOnly().Tooltip("编辑名称与描述").Clicked() {
 				m.openLedgerForm(spec, one.ID)
 			}
 			// The last ledger stays: a workspace without one would reopen on
 			// a fresh 默认账本, as if the deletion had failed.
 			last := len(spec.Ledgers.List) <= 1
-			remove := ui.Button(c, "删除账本 "+one.Name).Ghost().Icon(icons.Trash2).
+			remove := ui.Button("删除账本 " + one.Name).Ghost().Icon(icons.Trash2).
 				IconOnly().Disabled(last)
 			if last {
 				remove = remove.Tooltip("至少保留一个账本")
@@ -827,12 +827,12 @@ func (m *Model) ledgerRows(c ui.C, spec Spec) {
 			}
 		})
 	}
-	ui.Divider(c)
+	ui.Divider()
 	// The action row is a 32 px button with a gap around it: shorter than a
 	// settings row, because it acts on the list rather than setting it.
-	ui.Row(c).Height(metrics.ControlHeight + 2*metrics.GapItem).FillWidth().
+	ui.Row().Height(metrics.ControlHeight + 2*metrics.GapItem).FillWidth().
 		PadX(metrics.PadSurface).Items(ui.Center).Children(func() {
-		if ui.Button(c, "新增账本").Ghost().Icon(icons.Plus).Clicked() {
+		if ui.Button("新增账本").Ghost().Icon(icons.Plus).Clicked() {
 			m.openLedgerForm(spec, "")
 		}
 	})
@@ -851,9 +851,9 @@ func (m *Model) openLedgerForm(spec Spec, id string) {
 }
 
 // ledgerDialog is the shared 名称 + 描述 form for a ledger.
-func (m *Model) ledgerDialog(c ui.C, spec Spec) {
+func (m *Model) ledgerDialog(spec Spec) {
 	created := m.ledgerSection.form.id == ""
-	if m.ledgerSection.form.dialog(c, ledgerNameForm, func(id, name, description string) error {
+	if m.ledgerSection.form.dialog(ledgerNameForm, func(id, name, description string) error {
 		if id == "" {
 			if spec.Ledgers.Create == nil {
 				return errNameFormKeepOpen
@@ -874,18 +874,18 @@ func (m *Model) ledgerDialog(c ui.C, spec Spec) {
 }
 
 // ledgerDeleteDialog confirms the cascade before deleting a ledger.
-func (m *Model) ledgerDeleteDialog(c ui.C, spec Spec) {
+func (m *Model) ledgerDeleteDialog(spec Spec) {
 	if !m.ledgerSection.remove.open {
 		return
 	}
-	ui.Modal(c, &m.ledgerSection.remove.open, "删除账本「"+m.ledgerSection.remove.name+"」？", ui.ModalSpec{
+	ui.Modal(&m.ledgerSection.remove.open, "删除账本「"+m.ledgerSection.remove.name+"」？", ui.ModalSpec{
 		Width:       420,
 		Description: "记录、分类标签、模板与图表会一起删除，无法恢复。",
 	}, nil, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
+		if ui.Button("取消").Outline().Clicked() {
 			m.ledgerSection.remove.open = false
 		}
-		if ui.Button(c, "删除").Destructive().Clicked() {
+		if ui.Button("删除").Danger().Clicked() {
 			id := m.ledgerSection.remove.id
 			if spec.Ledgers.Delete == nil {
 				return
@@ -902,22 +902,22 @@ func (m *Model) ledgerDeleteDialog(c ui.C, spec Spec) {
 
 // stockAccounts is 设置 · 股票账户: a workspace-level list, managed exactly like
 // the ledger list. The stock toolbar's 账户 selector reads the same list.
-func (m *Model) stockAccountRows(c ui.C, spec Spec) {
-	theme := c.Theme()
+func (m *Model) stockAccountRows(spec Spec) {
+	theme := ui.PageTheme()
 	metrics := theme.Metrics
 	if len(spec.Stock.Accounts) == 0 {
-		controls.Row(c, "还没有股票账户", "打开股票页时会自动创建一个默认股票账户。", nil)
+		controls.Row("还没有股票账户", "打开股票页时会自动创建一个默认股票账户。", nil)
 	} else {
 		for index := range spec.Stock.Accounts {
 			if index > 0 {
-				ui.Divider(c)
+				ui.Divider()
 			}
 			one := spec.Stock.Accounts[index]
-			c.Key("stock-account-" + one.ID)
-			controls.Row(c, one.Name, describe(one.Description), func() {
+			ui.Key("stock-account-" + one.ID)
+			controls.Row(one.Name, describe(one.Description), func() {
 				if spec.Stock.Active == one.ID {
-					typography.Caption(c, "当前")
-				} else if ui.Button(c, "设为当前").Link().
+					typography.Caption("当前")
+				} else if ui.Button("设为当前").Link().
 					Tooltip("把「" + one.Name + "」设为股票页当前账户").Clicked() {
 					if spec.Stock.SetActive != nil {
 						if err := spec.Stock.SetActive(one.ID); err != nil {
@@ -925,12 +925,12 @@ func (m *Model) stockAccountRows(c ui.C, spec Spec) {
 						}
 					}
 				}
-				if ui.Button(c, "编辑股票账户 "+one.Name).Ghost().Icon(icons.Pencil).
+				if ui.Button("编辑股票账户 " + one.Name).Ghost().Icon(icons.Pencil).
 					IconOnly().Tooltip("编辑名称与描述").Clicked() {
 					m.openStockAccountForm(spec, one.ID)
 				}
 				last := len(spec.Stock.Accounts) <= 1
-				remove := ui.Button(c, "删除股票账户 "+one.Name).Ghost().Icon(icons.Trash2).
+				remove := ui.Button("删除股票账户 " + one.Name).Ghost().Icon(icons.Trash2).
 					IconOnly().Disabled(last)
 				if last {
 					remove = remove.Tooltip("至少保留一个股票账户")
@@ -942,11 +942,11 @@ func (m *Model) stockAccountRows(c ui.C, spec Spec) {
 				}
 			})
 		}
-		ui.Divider(c)
+		ui.Divider()
 	}
-	ui.Row(c).Height(metrics.ControlHeight + 2*metrics.GapItem).FillWidth().
+	ui.Row().Height(metrics.ControlHeight + 2*metrics.GapItem).FillWidth().
 		PadX(metrics.PadSurface).Items(ui.Center).Children(func() {
-		if ui.Button(c, "新增股票账户").Ghost().Icon(icons.Plus).Clicked() {
+		if ui.Button("新增股票账户").Ghost().Icon(icons.Plus).Clicked() {
 			m.openStockAccountForm(spec, "")
 		}
 	})
@@ -963,9 +963,9 @@ func (m *Model) openStockAccountForm(spec Spec, id string) {
 }
 
 // stockAccountDialog is the same shared form, worded for a stock account.
-func (m *Model) stockAccountDialog(c ui.C, spec Spec) {
+func (m *Model) stockAccountDialog(spec Spec) {
 	created := m.stock.form.id == ""
-	if m.stock.form.dialog(c, stockNameForm, func(id, name, description string) error {
+	if m.stock.form.dialog(stockNameForm, func(id, name, description string) error {
 		if id == "" {
 			if spec.Stock.Create == nil {
 				return errNameFormKeepOpen
@@ -985,18 +985,18 @@ func (m *Model) stockAccountDialog(c ui.C, spec Spec) {
 	}
 }
 
-func (m *Model) stockAccountDeleteDialog(c ui.C, spec Spec) {
+func (m *Model) stockAccountDeleteDialog(spec Spec) {
 	if !m.stock.remove.open {
 		return
 	}
-	ui.Modal(c, &m.stock.remove.open, "删除股票账户「"+m.stock.remove.name+"」？", ui.ModalSpec{
+	ui.Modal(&m.stock.remove.open, "删除股票账户「"+m.stock.remove.name+"」？", ui.ModalSpec{
 		Width:       420,
 		Description: "账户里的本金、资金记录、持仓、成交、轮次、复盘、心得、观察与观察笔记以及设置会一起删除，无法恢复。",
 	}, nil, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
+		if ui.Button("取消").Outline().Clicked() {
 			m.stock.remove.open = false
 		}
-		if ui.Button(c, "删除").Destructive().Clicked() {
+		if ui.Button("删除").Danger().Clicked() {
 			id := m.stock.remove.id
 			if spec.Stock.Delete == nil {
 				return
@@ -1021,19 +1021,19 @@ func workspaceNote(workspace string) string {
 // notesSettings is 笔记设置: how wide the note's page is. The measure belongs to
 // the 笔记 page; this section only chooses it, and the row says what the choice
 // does rather than naming a number the reader cannot see.
-func (m *Model) notesSettings(c ui.C, spec Spec) {
-	controls.Page(c, &m.notesSection.scroll, "笔记设置",
-		controls.GroupSpec{Title: "页面", Body: func() { m.notesPageRows(c, spec) }},
+func (m *Model) notesSettings(spec Spec) {
+	controls.Page(&m.notesSection.scroll, "笔记设置",
+		controls.GroupSpec{Title: "页面", Body: func() { m.notesPageRows(spec) }},
 	)
 }
 
 // notesPageRows is 页面: the mode, and the width slider the scaled mode owns. A4
 // has no width row — its width is the sheet's, not a number to choose.
-func (m *Model) notesPageRows(c ui.C, spec Spec) {
+func (m *Model) notesPageRows(spec Spec) {
 	page := spec.Notes.Page
-	controls.Row(c, "页面大小", "调整笔记页面的大小。", func() {
+	controls.Row("页面大小", "调整笔记页面的大小。", func() {
 		value := page.Mode
-		if ui.Choice(c, &value, notePageModes[:], notePageModeLabel).Changed() {
+		if ui.Choice(&value, notePageModes[:], notePageModeLabel).Changed() {
 			next := page
 			next.Mode = value
 			m.report("保存笔记页面大小失败", func() error { return spec.Notes.SetPageSize(next) })
@@ -1042,15 +1042,15 @@ func (m *Model) notesPageRows(c ui.C, spec Spec) {
 	if page.Mode != config.NotePageRatio {
 		return
 	}
-	ui.Divider(c)
-	controls.Row(c, "页面宽度", "页面居中，两边留出写作边距。", func() {
-		ui.Row(c).Gap(layout.Gap).Items(ui.Center).Children(func() {
-			if ui.Slider(c, &m.notesSection.scale).
+	ui.Divider()
+	controls.Row("页面宽度", "页面居中，两边留出写作边距。", func() {
+		ui.Row().Gap(layout.Gap).Items(ui.Center).Children(func() {
+			if ui.Slider(&m.notesSection.scale).
 				Range(config.NotesScaleMin, config.NotesScaleMax).Step(5).Width(160).
 				Label("页面宽度").Changed() {
 				m.notesSection.pending = true
 			}
-			typography.Caption(c, fmt.Sprintf("%d%%", int(m.notesSection.scale.Value))).
+			typography.Caption(fmt.Sprintf("%d%%", int(m.notesSection.scale.Value))).
 				Mono().Width(36).TextEnd()
 		})
 	})
@@ -1072,38 +1072,38 @@ func (m *Model) notesPageRows(c ui.C, spec Spec) {
 // Each command sits on the row that names it, the way 通用设置 puts 切换 beside
 // 工作空间: the icon-free buttons are quiet, and a finished batch reports itself
 // on the line under the card.
-func (m *Model) diaryConfig(c ui.C, spec Spec) {
-	controls.Page(c, &m.diarySection.scroll, "日记配置",
-		controls.GroupSpec{Title: "日记本", Body: func() { m.diaryBooks(c, spec) }},
-		controls.GroupSpec{Title: "导入导出", Body: func() { m.diaryTransfer(c, spec) }},
+func (m *Model) diaryConfig(spec Spec) {
+	controls.Page(&m.diarySection.scroll, "日记配置",
+		controls.GroupSpec{Title: "日记本", Body: func() { m.diaryBooks(spec) }},
+		controls.GroupSpec{Title: "导入导出", Body: func() { m.diaryTransfer(spec) }},
 	)
 }
 
 // diaryBooks is 日记本: the workspace's notebooks, one row each with its name,
 // its description and its commands, then 新建日记本. It follows 账本管理 exactly,
 // including the last-book rule: the diary page always needs one to show.
-func (m *Model) diaryBooks(c ui.C, spec Spec) {
-	theme := c.Theme()
+func (m *Model) diaryBooks(spec Spec) {
+	theme := ui.PageTheme()
 	metrics := theme.Metrics
 	if len(spec.Diary.Books) == 0 {
-		controls.Row(c, "还没有日记本", "打开工作空间后可以在这里新建、重命名或删除日记本。", nil)
+		controls.Row("还没有日记本", "打开工作空间后可以在这里新建、重命名或删除日记本。", nil)
 		return
 	}
 	for index := range spec.Diary.Books {
 		if index > 0 {
-			ui.Divider(c)
+			ui.Divider()
 		}
 		one := spec.Diary.Books[index]
-		controls.Row(c, one.Name, describe(one.Description), func() {
+		controls.Row(one.Name, describe(one.Description), func() {
 			if spec.Diary.Active == one.ID {
-				typography.Caption(c, "当前")
+				typography.Caption("当前")
 			}
-			if ui.Button(c, "编辑日记本 "+one.Name).Ghost().Icon(icons.Pencil).
+			if ui.Button("编辑日记本 " + one.Name).Ghost().Icon(icons.Pencil).
 				IconOnly().Tooltip("编辑名称与描述").Clicked() {
 				m.openBookForm(spec, one.ID)
 			}
 			last := len(spec.Diary.Books) <= 1
-			remove := ui.Button(c, "删除日记本 "+one.Name).Ghost().Icon(icons.Trash2).
+			remove := ui.Button("删除日记本 " + one.Name).Ghost().Icon(icons.Trash2).
 				IconOnly().Disabled(last)
 			if last {
 				remove = remove.Tooltip("至少保留一本日记本")
@@ -1115,10 +1115,10 @@ func (m *Model) diaryBooks(c ui.C, spec Spec) {
 			}
 		})
 	}
-	ui.Divider(c)
-	ui.Row(c).Height(metrics.ControlHeight + 2*metrics.GapItem).FillWidth().
+	ui.Divider()
+	ui.Row().Height(metrics.ControlHeight + 2*metrics.GapItem).FillWidth().
 		PadX(metrics.PadSurface).Items(ui.Center).Children(func() {
-		if ui.Button(c, "新建日记本").Ghost().Icon(icons.Plus).Clicked() {
+		if ui.Button("新建日记本").Ghost().Icon(icons.Plus).Clicked() {
 			m.openBookForm(spec, "")
 		}
 	})
@@ -1137,9 +1137,9 @@ func (m *Model) openBookForm(spec Spec, id string) {
 }
 
 // bookDialog is the shared 名称 + 描述 form, worded for a diary book.
-func (m *Model) bookDialog(c ui.C, spec Spec) {
+func (m *Model) bookDialog(spec Spec) {
 	created := m.diarySection.form.id == ""
-	if m.diarySection.form.dialog(c, bookNameForm, func(id, name, description string) error {
+	if m.diarySection.form.dialog(bookNameForm, func(id, name, description string) error {
 		if id == "" {
 			if spec.Diary.Create == nil {
 				return errNameFormKeepOpen
@@ -1160,18 +1160,18 @@ func (m *Model) bookDialog(c ui.C, spec Spec) {
 }
 
 // bookDeleteDialog confirms removing a book and every entry in it.
-func (m *Model) bookDeleteDialog(c ui.C, spec Spec) {
+func (m *Model) bookDeleteDialog(spec Spec) {
 	if !m.diarySection.remove.open {
 		return
 	}
-	ui.Modal(c, &m.diarySection.remove.open, "删除日记本「"+m.diarySection.remove.name+"」？", ui.ModalSpec{
+	ui.Modal(&m.diarySection.remove.open, "删除日记本「"+m.diarySection.remove.name+"」？", ui.ModalSpec{
 		Width:       420,
 		Description: "这本日记本里的所有日记会一起删除，无法恢复。",
 	}, nil, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
+		if ui.Button("取消").Outline().Clicked() {
 			m.diarySection.remove.open = false
 		}
-		if ui.Button(c, "删除").Destructive().Clicked() {
+		if ui.Button("删除").Danger().Clicked() {
 			id := m.diarySection.remove.id
 			if spec.Diary.Delete == nil {
 				return
@@ -1188,24 +1188,24 @@ func (m *Model) bookDeleteDialog(c ui.C, spec Spec) {
 
 // diaryTransfer is 导入导出: the batch import and the scoped export of the book
 // the 日记 page is showing.
-func (m *Model) diaryTransfer(c ui.C, spec Spec) {
+func (m *Model) diaryTransfer(spec Spec) {
 	ready := spec.Diary.Import != nil && spec.Diary.Export != nil
-	controls.Row(c, "导入日记", importNote(spec), func() {
-		button := ui.Button(c, "批量导入").Secondary().Disabled(!ready)
+	controls.Row("导入日记", importNote(spec), func() {
+		button := ui.Button("批量导入").Secondary().Disabled(!ready)
 		if button.Clicked() {
-			c.After(func() { m.importDiary(spec) })
+			ui.After(func() { m.importDiary(spec) })
 		}
 	})
-	ui.Divider(c)
-	controls.Row(c, "导出日记", exportNote(spec), func() {
-		button := ui.Button(c, "批量导出").Secondary().Disabled(!ready)
+	ui.Divider()
+	controls.Row("导出日记", exportNote(spec), func() {
+		button := ui.Button("批量导出").Secondary().Disabled(!ready)
 		if button.Clicked() {
-			c.After(func() { m.exportDiary(spec) })
+			ui.After(func() { m.exportDiary(spec) })
 		}
 	})
-	ui.Divider(c)
-	controls.Row(c, "导出范围", "", func() {
-		if ui.Choice(c, &m.diary.scope, domain.DiaryExportScopeNames[:],
+	ui.Divider()
+	controls.Row("导出范围", "", func() {
+		if ui.Choice(&m.diary.scope, domain.DiaryExportScopeNames[:],
 			domain.DiaryExportScope.Label).Changed() {
 			m.diary.status, m.diary.failure = "", ""
 			m.ensurePeriod()
@@ -1217,38 +1217,38 @@ func (m *Model) diaryTransfer(c ui.C, spec Spec) {
 		if m.diary.scope == domain.DiaryScopeMonth {
 			grain = datepicker.ByMonth
 		}
-		datepicker.Picker(c, &m.diary.pick, datepicker.Spec{
+		datepicker.Picker(&m.diary.pick, datepicker.Spec{
 			Label: "导出期间", Start: m.diary.period, Grain: grain,
-			CloseOnPick: true, Viewport: c.Bounds(),
+			CloseOnPick: true, Viewport: ui.PageBounds(),
 			OnRange: func(start, _ string) {
 				m.diary.period, m.diary.status, m.diary.failure = start, "", ""
 			},
 		})
 	})
 	if m.diary.status != "" || m.diary.failure != "" || !ready {
-		ui.Divider(c)
-		m.diaryResultRow(c, ready)
+		ui.Divider()
+		m.diaryResultRow(ready)
 	}
 }
 
 // diaryResultRow is the group's last row: what the last command did, or why the
 // two commands are unavailable. It belongs to the 导入导出 card rather than
 // floating under it, so a result reads as part of the group that produced it.
-func (m *Model) diaryResultRow(c ui.C, ready bool) {
-	theme := c.Theme()
+func (m *Model) diaryResultRow(ready bool) {
+	theme := ui.PageTheme()
 	metrics := theme.Metrics
-	ui.Row(c).Shrink(0).PadX(metrics.PadSurface).PadY(metrics.GapItem * 2).
+	ui.Row().Shrink(0).PadX(metrics.PadSurface).PadY(metrics.GapItem * 2).
 		Children(func() {
-			ui.Column(c).Grow(1).Children(func() {
+			ui.Column().Grow(1).Children(func() {
 				switch {
 				case !ready:
-					typography.Caption(c, "打开工作空间后才能导入 / 导出日记。").
+					typography.Caption("打开工作空间后才能导入 / 导出日记。").
 						Color(theme.MutedForeground)
 				case m.diary.status != "":
-					typography.Caption(c, m.diary.status).Color(theme.MutedForeground)
+					typography.Caption(m.diary.status).Color(theme.MutedForeground)
 				}
 				if m.diary.failure != "" {
-					typography.CaptionParagraph(c, m.diary.failure, 4).Color(theme.Danger)
+					typography.CaptionParagraph(m.diary.failure, 4).Color(theme.Danger)
 				}
 			})
 		})

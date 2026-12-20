@@ -71,25 +71,25 @@ func (m *Model) saveWindowBounds() {
 
 // closeModal is the 每次询问 prompt the close button raises. Escaping it or
 // pressing 取消 cancels the close; the pending allow is dropped.
-func (m *Model) closeModal(c ui.C) {
+func (m *Model) closeModal() {
 	if !m.closeAsk {
 		return
 	}
-	ui.Modal(c, &m.closeAsk, "关闭窗口", ui.ModalSpec{Width: 440}, func() {
+	ui.Modal(&m.closeAsk, "关闭窗口", ui.ModalSpec{Width: 440}, func() {
 		if m.trayOK {
-			typography.CaptionParagraph(c, "可在「设置 → 通用设置 → 关闭行为」里固定这个选择。", 2)
+			typography.CaptionParagraph("可在「设置 → 通用设置 → 关闭行为」里固定这个选择。", 2)
 		} else {
-			typography.CaptionParagraph(c, "当前系统没有托盘，关闭会直接退出。可在「设置 → 通用设置 → 关闭行为」里固定这个选择。", 3)
+			typography.CaptionParagraph("当前系统没有托盘，关闭会直接退出。可在「设置 → 通用设置 → 关闭行为」里固定这个选择。", 3)
 		}
 	}, func() {
-		if ui.Button(c, "取消").Secondary().Clicked() {
+		if ui.Button("取消").Secondary().Clicked() {
 			m.closeAsk, m.closeAllow = false, nil
 		}
-		if m.trayOK && ui.Button(c, "最小化到托盘").Secondary().Clicked() {
+		if m.trayOK && ui.Button("最小化到托盘").Secondary().Clicked() {
 			m.closeAsk, m.closeAllow = false, nil
 			m.hideToTray()
 		}
-		if ui.Button(c, "退出应用").Destructive().Clicked() {
+		if ui.Button("退出应用").Danger().Clicked() {
 			if allow := m.closeAllow; allow != nil {
 				m.closeAsk, m.closeAllow = false, nil
 				allow()

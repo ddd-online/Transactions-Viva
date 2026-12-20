@@ -8,6 +8,7 @@ import (
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 )
 
 // TestDayGrainYearArrowsSwitchAYear pins the pair of double chevrons beside the
@@ -16,9 +17,9 @@ import (
 func TestDayGrainYearArrowsSwitchAYear(t *testing.T) {
 	start, end := "2026-11-20", "2026-11-20"
 	state := NewState()
-	view := func(c ui.C) {
-		ui.Column(c).Fill().Children(func() {
-			Picker(c, &state, Spec{
+	view := func() {
+		ui.Column().Fill().Children(func() {
+			Picker(&state, Spec{
 				Label: "日期范围", Start: start, End: end,
 				Grain: ByDay, Grains: true, Periods: true,
 				Viewport: gfx.Rect{Width: 1200, Height: 800},
@@ -27,7 +28,7 @@ func TestDayGrainYearArrowsSwitchAYear(t *testing.T) {
 		})
 	}
 	page := ui.NewPage(ui.PageConfig{View: view})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,9 +58,9 @@ func TestDayGrainYearArrowsSwitchAYear(t *testing.T) {
 func TestDayCellPicksDate(t *testing.T) {
 	start := ""
 	state := NewState()
-	view := func(c ui.C) {
-		ui.Column(c).Fill().Children(func() {
-			Picker(c, &state, Spec{
+	view := func() {
+		ui.Column().Fill().Children(func() {
+			Picker(&state, Spec{
 				Label: "开始时间", Start: start, Grain: ByDay,
 				Placeholder: "不填", Fill: true, CloseOnPick: true,
 				Viewport: gfx.Rect{Width: 1200, Height: 800},
@@ -68,7 +69,7 @@ func TestDayCellPicksDate(t *testing.T) {
 		})
 	}
 	page := ui.NewPage(ui.PageConfig{View: view})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,10 +94,10 @@ func TestSingleDayPanelHasNoShortcuts(t *testing.T) {
 	open := func(t *testing.T, spec Spec, trigger string) *app.Driver {
 		t.Helper()
 		state := NewState()
-		page := ui.NewPage(ui.PageConfig{View: func(c ui.C) {
-			ui.Column(c).Fill().Children(func() { Picker(c, &state, spec) })
+		page := ui.NewPage(ui.PageConfig{View: func() {
+			ui.Column().Fill().Children(func() { Picker(&state, spec) })
 		}})
-		driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
+		driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -189,9 +190,9 @@ func TestMonthPeriodShiftKeepsTheSpan(t *testing.T) {
 func TestMinDateDisablesEarlierDays(t *testing.T) {
 	start := "2026-11-20"
 	state := NewState()
-	view := func(c ui.C) {
-		ui.Column(c).Fill().Children(func() {
-			Picker(c, &state, Spec{
+	view := func() {
+		ui.Column().Fill().Children(func() {
+			Picker(&state, Spec{
 				Label: "开始时间", Start: start, Grain: ByDay,
 				Fill: true, CloseOnPick: true,
 				MinDate:  "2026-11-18",
@@ -201,7 +202,7 @@ func TestMinDateDisablesEarlierDays(t *testing.T) {
 		})
 	}
 	page := ui.NewPage(ui.PageConfig{View: view})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

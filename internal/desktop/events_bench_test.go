@@ -9,6 +9,7 @@ import (
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 
 	"transactions/internal/domain"
 	"transactions/internal/pages/events"
@@ -44,7 +45,7 @@ func BenchmarkEventDetailPaint(b *testing.B) {
 				LoadImage: func(string) (gfx.Bitmap, error) { return bitmap, nil },
 			})
 			page := ui.NewPage(ui.PageConfig{Tree: &model.tree, View: model.page, Theme: &model.theme})
-			driver, err := app.NewDriver(ui.Configure(page, newConfig(model)), nil)
+			driver, err := app.NewDriver(desktop.Configure(page, newConfig(model)), nil)
 			if err != nil {
 				b.Fatal(err)
 			}

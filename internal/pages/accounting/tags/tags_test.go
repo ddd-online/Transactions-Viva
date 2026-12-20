@@ -7,6 +7,7 @@ import (
 
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 
 	"transactions/internal/domain"
 	"transactions/internal/store/storetest"
@@ -238,7 +239,7 @@ func TestLedgerSwitchClearsTheChosenCategory(t *testing.T) {
 func TestRowDeleteKeysWaitForThePointer(t *testing.T) {
 	m, _ := newTestModel(t)
 	page := ui.NewPage(ui.PageConfig{View: m.View})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

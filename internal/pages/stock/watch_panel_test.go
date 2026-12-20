@@ -12,6 +12,7 @@ import (
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 
 	"transactions/internal/components/layout"
 	"transactions/internal/domain"
@@ -265,7 +266,7 @@ func newWatchTestPanel(t *testing.T, repo *watchTestRepo) *watchPanel {
 func newWatchDriver(t *testing.T, p *watchPanel) *app.Driver {
 	t.Helper()
 	page := ui.NewPage(ui.PageConfig{View: p.View})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 749, Height: 580}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 749, Height: 580}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -381,7 +382,7 @@ func TestWatchHeldNameIsRedAndOpensItsPosition(t *testing.T) {
 
 	theme := ui.LightTheme()
 	page := ui.NewPage(ui.PageConfig{View: p.View, Theme: &theme})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 749, Height: 580}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 749, Height: 580}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -493,7 +494,9 @@ func TestWatchFillsTheCodeFromTheName(t *testing.T) {
 	pagetest.Click(t, driver, "添加观察")
 	pagetest.Click(t, driver, "股票名称")
 	driver.Type("茅台")
-	pagetest.Advance(t, driver, 50*time.Millisecond)
+	pagetest.Wait(t, driver, "the name to resolve to its code", func() bool {
+		return p.addPair.code == "600519"
+	})
 	if p.addPair.code != "600519" {
 		t.Fatalf("code = %q, want the one the name resolved to", p.addPair.code)
 	}

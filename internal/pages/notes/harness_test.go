@@ -667,7 +667,10 @@ func footerReading(t *testing.T, driver *app.Driver, label string) string {
 		if painted.Bounds.Y-line.Y > 2 || line.Y-painted.Bounds.Y > 2 {
 			continue
 		}
-		if painted.Bounds.X < line.X+line.Width-1 || painted.Bounds.X >= valueX {
+		// The painted label's glyph box may overlap its neighbour by a pixel or
+		// two: take the nearest text to its right rather than one past its
+		// measured right edge.
+		if painted.Bounds.X <= line.X || painted.Bounds.X >= valueX {
 			continue
 		}
 		value, valueX = painted.Value, painted.Bounds.X

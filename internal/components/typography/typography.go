@@ -42,61 +42,61 @@ const (
 )
 
 // Caption is a label. Muted: it is never the reading line.
-func Caption(c ui.C, value string) ui.Box {
-	return ui.Text(c, value).FontSize(SizeCaption).Color(c.Theme().MutedForeground)
+func Caption(value string) ui.Box {
+	return ui.Text(value).FontSize(SizeCaption).Color(ui.PageTheme().MutedForeground)
 }
 
 // CaptionMoney is a label that carries an amount, such as a section's 费用合计
 // or a note's 从高点回落. Mono, so the figure sits in the same face as the
 // column it summarizes even though the line also holds Chinese.
-func CaptionMoney(c ui.C, value string) ui.Box {
-	return ui.Text(c, value).FontSize(SizeCaption).Mono().
-		Color(c.Theme().MutedForeground)
+func CaptionMoney(value string) ui.Box {
+	return ui.Text(value).FontSize(SizeCaption).Mono().
+		Color(ui.PageTheme().MutedForeground)
 }
 
 // Body is the reading size.
-func Body(c ui.C, value string) ui.Box {
-	return ui.Text(c, value).FontSize(SizeBody)
+func Body(value string) ui.Box {
+	return ui.Text(value).FontSize(SizeBody)
 }
 
 // BodyStrong is the one strong line inside a block: a card's title, a group's
 // name, a total at the end of a form. Same size as Body, one weight up — the
 // hierarchy below Section, which names the block itself.
-func BodyStrong(c ui.C, value string) ui.Box {
-	return ui.Text(c, value).FontSize(SizeBody).Bold()
+func BodyStrong(value string) ui.Box {
+	return ui.Text(value).FontSize(SizeBody).Bold()
 }
 
 // Section names a region inside a page.
-func Section(c ui.C, value string) ui.Box {
-	return ui.Text(c, value).FontSize(SizeSection).Bold()
+func Section(value string) ui.Box {
+	return ui.Text(value).FontSize(SizeSection).Bold()
 }
 
 // Figure is a number a panel reads out: one cell of a metric grid, a ladder
 // rung's level. The same step as Section, in the money face — a figure is data,
 // never a heading, and the two never trade places.
-func Figure(c ui.C, value string) ui.Box {
-	return ui.Text(c, value).FontSize(SizeSection).Bold().Mono()
+func Figure(value string) ui.Box {
+	return ui.Text(value).FontSize(SizeSection).Bold().Mono()
 }
 
 // Title names the page itself.
-func Title(c ui.C, value string) ui.Box {
-	return ui.Text(c, value).FontSize(SizeTitle).Bold()
+func Title(value string) ui.Box {
+	return ui.Text(value).FontSize(SizeTitle).Bold()
 }
 
 // Metric is the one figure a panel leads with. It is money, so it is mono.
-func Metric(c ui.C, value string) ui.Box {
-	return ui.Text(c, value).FontSize(SizeMetric).Bold().Mono()
+func Metric(value string) ui.Box {
+	return ui.Text(value).FontSize(SizeMetric).Bold().Mono()
 }
 
 // CaptionParagraph is a caption that wraps, for a hint or an error that may be
 // longer than its column.
-func CaptionParagraph(c ui.C, value string, lines int) ui.Box {
-	return ui.Paragraph(c, value, lines).FontSize(SizeCaption).
-		Color(c.Theme().MutedForeground)
+func CaptionParagraph(value string, lines int) ui.Box {
+	return ui.Paragraph(value, lines).FontSize(SizeCaption).
+		Color(ui.PageTheme().MutedForeground)
 }
 
 // BodyParagraph is reading prose that wraps: the explanation on a gate card, a
 // settings section's lead.
-func BodyParagraph(c ui.C, value string, lines int) ui.Box {
-	return ui.Paragraph(c, value, lines).FontSize(SizeBody)
+func BodyParagraph(value string, lines int) ui.Box {
+	return ui.Paragraph(value, lines).FontSize(SizeBody)
 }

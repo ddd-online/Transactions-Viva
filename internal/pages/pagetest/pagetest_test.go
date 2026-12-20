@@ -9,8 +9,8 @@ import (
 
 func TestRunDrivesAPageWithoutTheShell(t *testing.T) {
 	clicked := 0
-	driver := Run(t, func(c ui.C) {
-		if ui.Button(c, "记一笔").Clicked() {
+	driver := Run(t, func() {
+		if ui.Button("记一笔").Clicked() {
 			clicked++
 		}
 	})

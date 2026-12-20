@@ -138,14 +138,14 @@ type Spec struct {
 //
 // It is built from the theme's own controls, so it looks like the buttons
 // beside it.
-func Picker(c ui.C, state *State, spec Spec) {
-	state.bind(c)
-	theme := c.Theme()
+func Picker(state *State, spec Spec) {
+	state.bind()
+	theme := ui.PageTheme()
 	metrics := theme.Metrics
-	ui.Row(c).Gap(metrics.GapItem).Items(ui.Center).Children(func() {
+	ui.Row().Gap(metrics.GapItem).Items(ui.Center).Children(func() {
 		if spec.Grains {
 			grain := spec.Grain
-			if ui.Choice(c, &grain, dateGrains[:], Grain.Name).Changed() {
+			if ui.Choice(&grain, dateGrains[:], Grain.Name).Changed() {
 				start, end := normalizeRange(spec.Start, spec.End, grain)
 				if spec.OnRange != nil && (start != spec.Start || end != spec.End) {
 					spec.OnRange(start, end)
@@ -156,11 +156,11 @@ func Picker(c ui.C, state *State, spec Spec) {
 			}
 		}
 		if spec.Periods {
-			if ui.Button(c, "上一周期").Ghost().Icon(icons.ChevronLeft).IconOnly().Clicked() {
+			if ui.Button("上一周期").Ghost().Icon(icons.ChevronLeft).IconOnly().Clicked() {
 				state.shift(spec, -1)
 			}
 		}
-		field := ui.Button(c, triggerText(spec)).Outline()
+		field := ui.Button(triggerText(spec)).Outline()
 		if !spec.NoIcon {
 			field = field.Icon(icons.Calendar)
 		}
@@ -169,14 +169,14 @@ func Picker(c ui.C, state *State, spec Spec) {
 		} else if spec.Width > 0 {
 			field = field.Width(spec.Width)
 		} else {
-			field = field.Width(fieldWidth(c.Canvas(), theme))
+			field = field.Width(fieldWidth(ui.Canvas(), theme))
 		}
 		if field.Clicked() {
 			state.toggle(spec.Start)
 		}
 		field.DrawOver(func(d *ui.DrawContext) { state.paint(d, spec, d.Rect) })
 		if spec.Periods {
-			if ui.Button(c, "下一周期").Ghost().Icon(icons.ChevronRight).IconOnly().Clicked() {
+			if ui.Button("下一周期").Ghost().Icon(icons.ChevronRight).IconOnly().Clicked() {
 				state.shift(spec, 1)
 			}
 		}
@@ -201,18 +201,18 @@ func fieldWidth(canvas *gfx.Canvas, theme *gfx.Theme) float32 {
 
 // bind names the panel's hit identities for this paint, including the grid
 // cells, so their button hits belong to the page tree.
-func (state *State) bind(c ui.C) {
-	state.dismiss = ui.ID(c)
-	state.panel = ui.ID(c)
-	state.prev = ui.ID(c)
-	state.next = ui.ID(c)
-	state.yearPrev = ui.ID(c)
-	state.yearNext = ui.ID(c)
+func (state *State) bind() {
+	state.dismiss = ui.ID()
+	state.panel = ui.ID()
+	state.prev = ui.ID()
+	state.next = ui.ID()
+	state.yearPrev = ui.ID()
+	state.yearNext = ui.ID()
 	for index := range state.presets {
-		state.presets[index] = ui.ID(c)
+		state.presets[index] = ui.ID()
 	}
 	for index := range state.cells {
-		state.cells[index] = ui.ID(c)
+		state.cells[index] = ui.ID()
 	}
 }
 
@@ -464,7 +464,7 @@ func (state *State) paintCell(canvas *gfx.Canvas, theme gfx.Theme, spec Spec,
 	case spec.Start != "" && spec.End != "" && from > spec.Start && to < spec.End:
 		button.Secondary(label)
 	case spec.Grain == ByDay && from == today:
-		button.Outline(label)
+		button.Outline().Default(label)
 	default:
 		button.Ghost(label)
 	}

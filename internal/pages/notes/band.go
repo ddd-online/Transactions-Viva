@@ -43,49 +43,49 @@ const (
 
 // editorBand is the strip under the title: the directory toggle, then the type
 // keys and the insert commands, then the note's own menu on the far edge.
-func (m *Model) editorBand(c ui.C) {
-	ui.Row(c).Height(layout.SectionHeaderHeight).FillWidth().PadX(layout.Inset).
+func (m *Model) editorBand() {
+	ui.Row().Height(layout.SectionHeaderHeight).FillWidth().PadX(layout.Inset).
 		Items(ui.Center).Children(func() {
-		m.railButton(c)
+		m.railButton()
 		// The note's menu reserves its dropdown's width on the trailing edge, so
 		// the band mirrors it here and the centred commands land on the band's
 		// own centre instead of 80px left of it. A narrow band skips the mirror:
 		// the room it would take is the room the keys need.
 		if m.showBlockCommands() {
-			ui.Spacer(c).Width(noteInfoWidth - bandControlHeight).Grow(0).Shrink(0)
+			ui.Spacer().Width(noteInfoWidth - bandControlHeight).Grow(0).Shrink(0)
 		}
 		// The commands are the band's middle: the toggle keeps the leading edge
 		// and the note's menu the trailing one, so the centred group sits on the
 		// band's own centre.
-		ui.Row(c).Grow(1).Basis(0).MinWidth(0).Items(ui.Center).
+		ui.Row().Grow(1).Basis(0).MinWidth(0).Items(ui.Center).
 			Justify(ui.Center).Children(func() {
-			m.linkButton(c)
+			m.linkButton()
 			// A narrow band drops the kind keys; the two text-mark keys stay, beside
 			// 链接 — the keys that act on a selection rather than on a block.
 			if !m.showBlockCommands() {
 				// A fixed gap, not a flexible one: a spacer that can grow eats the
 				// row's spare width and pushes 加粗 away from 链接.
-				ui.Spacer(c).Width(2).Grow(0).Shrink(0)
-				m.boldKey(c)
-				m.strikeKey(c)
+				ui.Spacer().Width(2).Grow(0).Shrink(0)
+				m.boldKey()
+				m.strikeKey()
 			}
 			// The link key acts on the selection while the rest insert a block,
 			// so one hairline always stands after it; with the type keys gone (a
 			// narrow editor) that hairline is what keeps 链接 and 加粗 from reading
 			// as two of the insert keys.
-			ui.Divider(c).Height(bandRuleHeight).MarginX(4)
+			ui.Divider().Height(bandRuleHeight).MarginX(4)
 			if m.showBlockCommands() {
-				m.blockCommands(c)
-				ui.Divider(c).Height(bandRuleHeight).MarginX(4)
+				m.blockCommands()
+				ui.Divider().Height(bandRuleHeight).MarginX(4)
 			}
-			ui.Row(c).Gap(2).Shrink(0).Items(ui.Center).Children(func() {
-				m.iconButton(c, "插入代码块", icons.Code, m.insertCodeBlock)
-				m.iconButton(c, "插入图片", icons.Image, m.pickPicture)
-				m.iconButton(c, "插入分隔线", icons.Minus, m.insertDivider)
-				m.listButtons(c)
+			ui.Row().Gap(2).Shrink(0).Items(ui.Center).Children(func() {
+				m.iconButton("插入代码块", icons.Code, m.insertCodeBlock)
+				m.iconButton("插入图片", icons.Image, m.pickPicture)
+				m.iconButton("插入分隔线", icons.Minus, m.insertDivider)
+				m.listButtons()
 			})
 		})
-		m.noteInfoButton(c)
+		m.noteInfoButton()
 	})
 }
 
@@ -117,13 +117,13 @@ const bandHeadingMenuWidth float32 = 5*bandControlHeight + 4*2 + 8
 // block is not convertible to prose, so the kind keys are disabled while the caret is
 // in one; the text-mark keys are disabled wherever no selection of words can carry
 // them.
-func (m *Model) blockCommands(c ui.C) {
+func (m *Model) blockCommands() {
 	locked := m.caretInCode()
-	ui.Row(c).Shrink(0).Gap(2).Items(ui.Center).Children(func() {
-		m.typeButton(c, bandTypeCommand, bandMarkSize, locked)
-		m.headingButton(c, locked)
-		m.boldKey(c)
-		m.strikeKey(c)
+	ui.Row().Shrink(0).Gap(2).Items(ui.Center).Children(func() {
+		m.typeButton(bandTypeCommand, bandMarkSize, locked)
+		m.headingButton(locked)
+		m.boldKey()
+		m.strikeKey()
 	})
 }
 
@@ -131,13 +131,13 @@ func (m *Model) blockCommands(c ui.C) {
 // it would set is the panel's business — and it wears the chosen kind's fill while
 // the caret is in a heading. The panel it opens is the five levels as icon keys, the
 // marks alone: the row has no room for names.
-func (m *Model) headingButton(c ui.C, disabled bool) {
-	theme := c.Theme()
+func (m *Model) headingButton(disabled bool) {
+	theme := ui.PageTheme()
 	level := m.caretHeadingLevel()
 	// The key wears one fixed H: the level it would set is the dropdown's business,
 	// so the band says "heading" rather than which one the caret happens to be in.
 	mark := icons.LetterH
-	button := ui.ButtonBase(c, "标题").Size(bandControlHeight, bandControlHeight).
+	button := ui.ButtonBase("标题").Size(bandControlHeight, bandControlHeight).
 		Radius(theme.Metrics.RadiusControl).
 		Hover(ui.Look{}.Background(state.Hover(*theme))).
 		Pressed(ui.Look{}.Background(state.Pressed(*theme))).
@@ -149,17 +149,17 @@ func (m *Model) headingButton(c ui.C, disabled bool) {
 			Pressed(ui.Look{}.Background(theme.Accent.Over(state.Pressed(*theme))))
 	}
 	button.Children(func() {
-		ui.Icon(c, mark).Size(bandMarkSize, bandMarkSize)
+		ui.Icon(mark).Size(bandMarkSize, bandMarkSize)
 	})
 	if button.Clicked() {
 		m.headingMenu = !m.headingMenu
 	}
-	ui.Menu(c, button, &m.headingMenu, func(items *ui.MenuItems) {
+	ui.Menu(button, &m.headingMenu, func(items *ui.MenuItems) {
 		items.WidthRange(bandHeadingMenuWidth, bandHeadingMenuWidth)
-		items.ContentPage(bandControlHeight, func(c ui.C, _ ui.Rect) {
-			ui.Row(c).FillWidth().FillHeight().Gap(2).Items(ui.Center).Children(func() {
+		items.ContentPage(bandControlHeight, func(_ ui.Rect) {
+			ui.Row().FillWidth().FillHeight().Gap(2).Items(ui.Center).Children(func() {
 				for _, command := range bandHeadingLevels {
-					m.headingChoice(c, command)
+					m.headingChoice(command)
 				}
 			})
 		})
@@ -168,9 +168,9 @@ func (m *Model) headingButton(c ui.C, disabled bool) {
 
 // headingChoice is one level in the dropdown: its mark alone, wearing the fill
 // while the caret's block is already that level.
-func (m *Model) headingChoice(c ui.C, command bodyCommand) {
-	theme := c.Theme()
-	button := ui.ButtonBase(c, command.label).Size(bandControlHeight, bandControlHeight).
+func (m *Model) headingChoice(command bodyCommand) {
+	theme := ui.PageTheme()
+	button := ui.ButtonBase(command.label).Size(bandControlHeight, bandControlHeight).
 		Radius(theme.Metrics.RadiusControl).
 		Hover(ui.Look{}.Background(state.Hover(*theme))).
 		Pressed(ui.Look{}.Background(state.Pressed(*theme))).
@@ -182,7 +182,7 @@ func (m *Model) headingChoice(c ui.C, command bodyCommand) {
 			Pressed(ui.Look{}.Background(theme.Accent.Over(state.Pressed(*theme))))
 	}
 	button.Children(func() {
-		ui.Icon(c, command.icon).Size(bandMarkSize, bandMarkSize)
+		ui.Icon(command.icon).Size(bandMarkSize, bandMarkSize)
 	})
 	if button.Clicked() {
 		m.setBlockType(command.kind, command.level)
@@ -214,10 +214,10 @@ var listCommands = []bodyCommand{
 // listButtons are the two list kinds, right of the insert commands. They turn the
 // caret's block into an item, wear the type keys' selected fill while it already
 // is one, and are disabled in a code block, which cannot become a list.
-func (m *Model) listButtons(c ui.C) {
+func (m *Model) listButtons() {
 	locked := m.caretInCode()
 	for _, command := range listCommands {
-		m.typeButton(c, command, bandMarkSize, locked)
+		m.typeButton(command, bandMarkSize, locked)
 	}
 }
 
@@ -232,15 +232,15 @@ func (m *Model) caretInCode() bool {
 
 // typeButton is one kind in the band's set. It turns the caret's block into that
 // kind and wears the selected fill while the block already is that kind.
-func (m *Model) typeButton(c ui.C, command bodyCommand, size float32, disabled bool) {
-	theme := c.Theme()
+func (m *Model) typeButton(command bodyCommand, size float32, disabled bool) {
+	theme := ui.PageTheme()
 	active := false
 	if index := m.caretBlock(); index >= 0 {
 		block := m.draft.blocks()[index]
 		active = block.Kind == command.kind &&
 			(command.kind != domain.NoteBlockHeading || block.Level == command.level)
 	}
-	button := ui.ButtonBase(c, command.label).Size(bandControlHeight, bandControlHeight).
+	button := ui.ButtonBase(command.label).Size(bandControlHeight, bandControlHeight).
 		Radius(theme.Metrics.RadiusControl).
 		Hover(ui.Look{}.Background(state.Hover(*theme))).
 		Pressed(ui.Look{}.Background(state.Pressed(*theme))).
@@ -254,7 +254,7 @@ func (m *Model) typeButton(c ui.C, command bodyCommand, size float32, disabled b
 			Pressed(ui.Look{}.Background(theme.Accent.Over(state.Pressed(*theme))))
 	}
 	button.Children(func() {
-		ui.Icon(c, command.icon).Size(size, size)
+		ui.Icon(command.icon).Size(size, size)
 	})
 	if button.Clicked() {
 		m.setBlockType(command.kind, command.level)
@@ -273,22 +273,22 @@ func (m *Model) setBlockType(kind string, level int) {
 // noteInfoButton is the note's own "…" at the band's trailing edge. Its dropdown
 // is metadata: two pairs of label and timestamp, quiet enough to read without
 // competing with the document.
-func (m *Model) noteInfoButton(c ui.C) {
+func (m *Model) noteInfoButton() {
 	// A Menu opens from its anchor's start edge, and the trigger sits on the
 	// band's end edge. The anchor is the same width as the menu and ends on the
 	// trigger's right edge, so the panel's right edge lands there too instead of
 	// running past it to the window.
-	anchor := ui.Row(c).Width(noteInfoWidth).Shrink(0).Justify(ui.End).
+	anchor := ui.Row().Width(noteInfoWidth).Shrink(0).Justify(ui.End).
 		Items(ui.Center).Children(func() {
-		button := m.iconButton(c, "笔记信息", icons.EllipsisVertical, func() {
+		button := m.iconButton("笔记信息", icons.EllipsisVertical, func() {
 			m.noteMenu = !m.noteMenu
 		})
 		if m.noteMenu {
 			// The trigger reads as on while its menu is open, as 搜索笔记 does.
-			button.Background(state.Selected(*c.Theme()))
+			button.Background(state.Selected(*ui.PageTheme()))
 		}
 	})
-	ui.Menu(c, anchor, &m.noteMenu, func(items *ui.MenuItems) {
+	ui.Menu(anchor, &m.noteMenu, func(items *ui.MenuItems) {
 		items.WidthRange(noteInfoWidth, noteInfoWidth)
 		node, ok := m.nodes[m.selected]
 		if !ok {
@@ -303,14 +303,14 @@ func (m *Model) noteInfoButton(c ui.C) {
 // row, not an item: there is nothing to choose, so the row does not light under
 // the pointer and the keyboard never stops on it.
 func noteInfoRow(items *ui.MenuItems, label string, at int64) {
-	items.ContentPage(noteInfoRowHeight, func(c ui.C, _ ui.Rect) {
+	items.ContentPage(noteInfoRowHeight, func(_ ui.Rect) {
 		// The menu's own padding is 4; another 4 puts the label on the same
 		// inset as a menu item's text, so the row reads as this menu's own.
-		ui.Row(c).FillWidth().FillHeight().PadX(4).Items(ui.Center).Children(func() {
-			typography.Caption(c, label).Shrink(0)
-			ui.Spacer(c)
-			ui.Text(c, noteInfoTime(at)).FontSize(typography.SizeBody).Mono().
-				Color(c.Theme().PopoverForeground).Shrink(0)
+		ui.Row().FillWidth().FillHeight().PadX(4).Items(ui.Center).Children(func() {
+			typography.Caption(label).Shrink(0)
+			ui.Spacer()
+			ui.Text(noteInfoTime(at)).FontSize(typography.SizeBody).Mono().
+				Color(ui.PageTheme().PopoverForeground).Shrink(0)
 		})
 	})
 }

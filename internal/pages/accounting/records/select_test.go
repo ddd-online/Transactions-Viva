@@ -8,6 +8,7 @@ import (
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/headless"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 
 	"transactions/internal/pages/pagetest"
 )
@@ -19,7 +20,7 @@ func TestPageSizeSelectOpensItsList(t *testing.T) {
 	m, _ := newTestModel(t)
 	theme := ui.LightTheme()
 	page := ui.NewPage(ui.PageConfig{View: m.View, Theme: &theme})
-	session, err := headless.Open(ui.Configure(page, app.Config{Width: 1200, Height: 800}), nil, headless.Options{Scale: 1})
+	session, err := headless.Open(desktop.Configure(page, app.Config{Width: 1200, Height: 800}), nil, headless.Options{Scale: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +48,7 @@ func TestRecordDialogSelectOpensItsList(t *testing.T) {
 	m, _ := newTestModel(t)
 	theme := ui.LightTheme()
 	page := ui.NewPage(ui.PageConfig{View: m.View, Theme: &theme})
-	session, err := headless.Open(ui.Configure(page, app.Config{Width: 1200, Height: 800}), nil, headless.Options{Scale: 1})
+	session, err := headless.Open(desktop.Configure(page, app.Config{Width: 1200, Height: 800}), nil, headless.Options{Scale: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

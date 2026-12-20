@@ -16,8 +16,8 @@ func TestBodyDrawsFieldsAndRows(t *testing.T) {
 	target.SetText("https://example.com")
 	anchor.SetText("这一段文字")
 	calls := map[string]int{}
-	driver := pagetest.Run(t, func(c ui.C) {
-		Body(c, Fields{Target: target, Anchor: anchor}, Actions{
+	driver := pagetest.Run(t, func() {
+		Body(Fields{Target: target, Anchor: anchor}, Actions{
 			CopyTarget: func() { calls["target"]++ },
 			CopyAnchor: func() { calls["anchor"]++ },
 			Cut:        func() { calls["cut"]++ },

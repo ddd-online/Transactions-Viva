@@ -13,8 +13,8 @@ import "github.com/vivaui/viva/ui"
 // Combo is ui.Combobox with the same entrance guard as Select, for the same
 // reason: the list's 8 px slide would otherwise be applied to everything painted
 // after the field.
-func Combo[T comparable](c ui.C, value *T, choices []T, nameOf func(T) string, label string) ui.Box {
-	box := ui.Combobox(c, value, choices, nameOf, label)
+func Combo[T comparable](value *T, choices []T, nameOf func(T) string, label string) ui.Box {
+	box := ui.Combobox(value, choices, nameOf, label)
 	if _, open := box.Popup(); open {
 		box.DrawOver(func(d *ui.DrawContext) { d.Canvas.EndPresence() })
 	}
@@ -38,8 +38,8 @@ func Combo[T comparable](c ui.C, value *T, choices []T, nameOf func(T) string, l
 // DrawOver runs once the select itself is painted, which is where the group
 // belongs; ending it there keeps the motion on the list and leaves the page
 // still. Remove this wrapper when the framework ends the group itself.
-func Select[T comparable](c ui.C, value *T, choices []T, label func(T) string) ui.Box {
-	box := ui.Select(c, value, choices, label)
+func Select[T comparable](value *T, choices []T, label func(T) string) ui.Box {
+	box := ui.Select(value, choices, label)
 	if len(choices) == 0 {
 		box = box.Disabled(true)
 	}

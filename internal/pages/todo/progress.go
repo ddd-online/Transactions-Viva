@@ -40,7 +40,7 @@ func (p *progressPanel) close() {
 	p.err = ""
 }
 
-func (m *Model) progressView(c ui.C) {
+func (m *Model) progressView() {
 	if !m.progress.open {
 		return
 	}
@@ -49,37 +49,37 @@ func (m *Model) progressView(c ui.C) {
 	if panel.item.Title != "" {
 		title = "进度 · " + panel.item.Title
 	}
-	ui.Modal(c, &panel.open, title, ui.ModalSpec{Width: 560}, func() {
-		ui.Column(c).FillWidth().Gap(10).Children(func() {
+	ui.Modal(&panel.open, title, ui.ModalSpec{Width: 560}, func() {
+		ui.Column().FillWidth().Gap(10).Children(func() {
 			meta := time.Unix(panel.item.CompletedAt, 0).Format("2006-01-02 15:04")
-			typography.Caption(c, panel.cardTitle+" · 完成于 "+meta).Mono()
+			typography.Caption(panel.cardTitle + " · 完成于 " + meta).Mono()
 			if len(panel.item.Progress) == 0 {
-				typography.Body(c, "这条事项没有进度记录。").Muted()
+				typography.Body("这条事项没有进度记录。").Muted()
 				return
 			}
-			ui.Column(c).FillWidth().Gap(2).Children(func() {
+			ui.Column().FillWidth().Gap(2).Children(func() {
 				deleted := false
 				for index := range panel.item.Progress {
 					if deleted {
 						break
 					}
 					line := &panel.item.Progress[index]
-					c.Key("progress-" + line.ID)
-					ui.Column(c).FillWidth().Gap(4).Children(func() {
-						ui.Row(c).FillWidth().Gap(8).Items(ui.Center).Children(func() {
-							check := ui.Row(c).Size(boardCheckWidth, boardCheckWidth).Shrink(0).Center().
+					ui.Key("progress-" + line.ID)
+					ui.Column().FillWidth().Gap(4).Children(func() {
+						ui.Row().FillWidth().Gap(8).Items(ui.Center).Children(func() {
+							check := ui.Row().Size(boardCheckWidth, boardCheckWidth).Shrink(0).Center().
 								Radius(boardCheckWidth/2).
-								HitWith(ui.ID(c), "勾选进度", gfx.HitOptions{
+								HitWith(ui.ID(), "勾选进度", gfx.HitOptions{
 									Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand,
-								}).Hover(ui.Look{}.Background(state.Hover(*c.Theme()))).
-								Focus(ui.Look{}.Ring(2, c.Theme().Ring))
+								}).Hover(ui.Look{}.Background(state.Hover(*ui.PageTheme()))).
+								Focus(ui.Look{}.Ring(2, ui.PageTheme().Ring))
 							check.Children(func() {
 								// The circle keeps its 16 px face; the box around it is the
 								// 24 px target the pointer and the keyboard aim at.
-								ui.Row(c).Size(16, 16).Shrink(0).Radius(8).
-									Border(1, c.Theme().Border).Center().Children(func() {
+								ui.Row().Size(16, 16).Shrink(0).Radius(8).
+									Border(1, ui.PageTheme().Border).Center().Children(func() {
 									if line.Done {
-										ui.Icon(c, icons.CircleCheck).Size(14, 14).Color(c.Theme().Success)
+										ui.Icon(icons.CircleCheck).Size(14, 14).Color(ui.PageTheme().Success)
 									}
 								})
 							})
@@ -92,32 +92,32 @@ func (m *Model) progressView(c ui.C) {
 								}
 							}
 							if panel.editID == line.ID {
-								ui.TextField(c, &panel.editText, "进度内容", "").Grow(1).AutoFocus()
-								if ui.Button(c, "保存").Small().Clicked() {
+								ui.TextField(&panel.editText, "进度内容", "").Grow(1).AutoFocus()
+								if ui.Button("保存").Small().Clicked() {
 									m.saveProgressEdit(panel, line)
 								}
-								if ui.Button(c, "取消").Small().Ghost().Clicked() {
+								if ui.Button("取消").Small().Ghost().Clicked() {
 									panel.editID, panel.editText = "", ""
 								}
 							} else {
 								// The record wraps instead of running under the time and the
 								// buttons: a progress line is a sentence, and a long one is
 								// exactly what a log is for.
-								text := typography.BodyParagraph(c, line.Content, 0).Grow(1).MinWidth(0)
+								text := typography.BodyParagraph(line.Content, 0).Grow(1).MinWidth(0)
 								if line.Done {
 									text.Muted()
 								}
 								// The time keeps its width: when the record wraps, a long
 								// unbreakable run in it takes the room first, and the time was
 								// the one being squeezed and cut off at the buttons.
-								typography.Caption(c, time.Unix(line.CreatedAt, 0).Format("01-02 15:04")).
+								typography.Caption(time.Unix(line.CreatedAt, 0).Format("01-02 15:04")).
 									Mono().Shrink(0)
-								if ui.Button(c, "编辑进度").Ghost().Icon(icons.Pencil).IconOnly().
+								if ui.Button("编辑进度").Ghost().Icon(icons.Pencil).IconOnly().
 									Tooltip("编辑").Clicked() {
 									panel.editID, panel.editText = line.ID, line.Content
 								}
 							}
-							if ui.Button(c, "删除进度").Ghost().Icon(icons.Trash2).IconOnly().
+							if ui.Button("删除进度").Ghost().Icon(icons.Trash2).IconOnly().
 								Tooltip("删除").Clicked() {
 								if err := m.todos.DeleteTodoProgress(m.context(), line.ID); err != nil {
 									panel.err = err.Error()
@@ -128,16 +128,16 @@ func (m *Model) progressView(c ui.C) {
 								}
 							}
 						})
-						ui.Divider(c)
+						ui.Divider()
 					})
 				}
 			})
 			if panel.err != "" {
-				typography.Caption(c, panel.err).Color(c.Theme().Danger)
+				typography.Caption(panel.err).Color(ui.PageTheme().Danger)
 			}
 		})
 	}, func() {
-		if ui.Button(c, "关闭").Outline().Clicked() {
+		if ui.Button("关闭").Outline().Clicked() {
 			panel.close()
 		}
 	})

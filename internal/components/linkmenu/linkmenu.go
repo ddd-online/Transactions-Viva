@@ -46,38 +46,38 @@ type Actions struct {
 }
 
 // Body declares the panel's content in the caller's popover.
-func Body(c ui.C, fields Fields, actions Actions) {
-	ui.Column(c).Gap(10).Children(func() {
-		fieldBlock(c, "链接", fields.Target, "复制链接", actions.CopyTarget)
-		fieldBlock(c, "锚文本", fields.Anchor, "复制锚文本", actions.CopyAnchor)
-		ui.Divider(c)
-		actionRow(c, "复制", icons.Copy, false, actions.CopyAnchor)
-		actionRow(c, "剪切", icons.Scissors, false, actions.Cut)
-		actionRow(c, "删除", icons.Trash2, true, actions.Delete)
-		toTextRow(c, actions.ToText)
+func Body(fields Fields, actions Actions) {
+	ui.Column().Gap(10).Children(func() {
+		fieldBlock("链接", fields.Target, "复制链接", actions.CopyTarget)
+		fieldBlock("锚文本", fields.Anchor, "复制锚文本", actions.CopyAnchor)
+		ui.Divider()
+		actionRow("复制", icons.Copy, false, actions.CopyAnchor)
+		actionRow("剪切", icons.Scissors, false, actions.Cut)
+		actionRow("删除", icons.Trash2, true, actions.Delete)
+		toTextRow(actions.ToText)
 	})
 }
 
 // fieldBlock is one label, its copy key and the field itself.
-func fieldBlock(c ui.C, label string, field *ui.Field, copyLabel string, copy func()) {
-	ui.Row(c).Gap(2).Items(ui.Center).Children(func() {
-		typography.Caption(c, label)
-		copyKey(c, copyLabel, copy)
+func fieldBlock(label string, field *ui.Field, copyLabel string, copy func()) {
+	ui.Row().Gap(2).Items(ui.Center).Children(func() {
+		typography.Caption(label)
+		copyKey(copyLabel, copy)
 	})
-	ui.TextField(c, field, label, "").FillWidth()
+	ui.TextField(field, label, "").FillWidth()
 }
 
 // copyKey is the small key beside a label: it copies that field's value.
-func copyKey(c ui.C, label string, action func()) {
-	theme := c.Theme()
-	key := ui.ButtonBase(c, label).Size(copyKeySize, copyKeySize).
+func copyKey(label string, action func()) {
+	theme := ui.PageTheme()
+	key := ui.ButtonBase(label).Size(copyKeySize, copyKeySize).
 		Radius(theme.Metrics.RadiusItem()).
 		Hover(ui.Look{}.Background(state.Hover(*theme))).
 		Pressed(ui.Look{}.Background(state.Pressed(*theme))).
 		Focus(ui.Look{}.Ring(2, theme.Ring)).
 		Tooltip(label).Shrink(0)
 	key.Children(func() {
-		ui.Icon(c, icons.Copy).Size(copyMarkSize, copyMarkSize).Color(theme.MutedForeground)
+		ui.Icon(icons.Copy).Size(copyMarkSize, copyMarkSize).Color(theme.MutedForeground)
 	})
 	if key.Clicked() {
 		action()
@@ -86,22 +86,22 @@ func copyKey(c ui.C, label string, action func()) {
 
 // actionRow is one full-width row: an icon, a name, and the whole row pressable.
 // A destructive row wears the danger colour, as every destructive row does.
-func actionRow(c ui.C, label string, icon gfx.Icon, destructive bool, action func()) {
-	theme := c.Theme()
+func actionRow(label string, icon gfx.Icon, destructive bool, action func()) {
+	theme := ui.PageTheme()
 	color := theme.Foreground
 	if destructive {
 		color = theme.Danger
 	}
-	row := ui.ButtonBase(c, label).FillWidth().Height(rowHeight).
+	row := ui.ButtonBase(label).FillWidth().Height(rowHeight).
 		Radius(theme.Metrics.RadiusItem()).PadX(6).
 		Hover(ui.Look{}.Background(state.Hover(*theme))).
 		Pressed(ui.Look{}.Background(state.Pressed(*theme))).
 		Focus(ui.Look{}.Ring(2, theme.Ring))
 	row.Children(func() {
-		ui.Row(c).FillWidth().Items(ui.Center).Gap(8).Children(func() {
-			ui.Icon(c, icon).Size(rowMarkSize, rowMarkSize).Color(color)
-			ui.Text(c, label).FontSize(typography.SizeBody).Color(color)
-			ui.Spacer(c)
+		ui.Row().FillWidth().Items(ui.Center).Gap(8).Children(func() {
+			ui.Icon(icon).Size(rowMarkSize, rowMarkSize).Color(color)
+			ui.Text(label).FontSize(typography.SizeBody).Color(color)
+			ui.Spacer()
 		})
 	})
 	if row.Clicked() {
@@ -114,19 +114,19 @@ func actionRow(c ui.C, label string, icon gfx.Icon, destructive bool, action fun
 // reverse: the link goes, the words stay. Its T is the full-size Type glyph: it
 // stands with the row's pictorial icons (copy, scissors, bin), not with the
 // H1–H5 marks the type menus use, so it keeps their size.
-func toTextRow(c ui.C, action func()) {
-	theme := c.Theme()
-	row := ui.ButtonBase(c, "转换为文本").FillWidth().Height(rowHeight).
+func toTextRow(action func()) {
+	theme := ui.PageTheme()
+	row := ui.ButtonBase("转换为文本").FillWidth().Height(rowHeight).
 		Radius(theme.Metrics.RadiusItem()).PadX(6).
 		Hover(ui.Look{}.Background(state.Hover(*theme))).
 		Pressed(ui.Look{}.Background(state.Pressed(*theme))).
 		Focus(ui.Look{}.Ring(2, theme.Ring))
 	row.Children(func() {
-		ui.Row(c).FillWidth().Items(ui.Center).Gap(8).Children(func() {
-			ui.Icon(c, icons.Type).Size(rowMarkSize, rowMarkSize).Color(theme.Foreground)
-			ui.Text(c, "转换为").FontSize(typography.SizeBody).Color(theme.Foreground)
-			ui.Text(c, "文本").FontSize(typography.SizeBody).Color(theme.Foreground).Bold()
-			ui.Spacer(c)
+		ui.Row().FillWidth().Items(ui.Center).Gap(8).Children(func() {
+			ui.Icon(icons.Type).Size(rowMarkSize, rowMarkSize).Color(theme.Foreground)
+			ui.Text("转换为").FontSize(typography.SizeBody).Color(theme.Foreground)
+			ui.Text("文本").FontSize(typography.SizeBody).Color(theme.Foreground).Bold()
+			ui.Spacer()
 		})
 	})
 	if row.Clicked() {

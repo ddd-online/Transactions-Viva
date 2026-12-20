@@ -5,6 +5,7 @@ import (
 
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 )
 
 // TestSnapshotIsWhatThePagePaints: the page paints the last snapshot the shell
@@ -13,7 +14,7 @@ func TestSnapshotIsWhatThePagePaints(t *testing.T) {
 	model := New()
 	model.SetSnapshot(Spec{General: GeneralSection{Workspace: "/one"}})
 	page := ui.NewPage(ui.PageConfig{View: model.View})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +51,7 @@ func TestSectionDialogsStayInTheirSection(t *testing.T) {
 	model := New()
 	model.SetSnapshot(Spec{})
 	page := ui.NewPage(ui.PageConfig{View: model.View})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

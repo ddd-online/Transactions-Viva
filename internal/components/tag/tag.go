@@ -32,24 +32,24 @@ const (
 
 // Chip is one tag: Viva's compact tag, taking its own width from its label, so
 // callers put it in a Flow or a Row.
-func Chip(c ui.C, label string) ui.Box {
-	return vivatag.View(c, label, vivatag.Spec{Size: vivaTagSize}).Box
+func Chip(label string) ui.Box {
+	return vivatag.View(label, vivatag.Spec{Size: vivaTagSize}).Box
 }
 
 // List draws as many tags as fit in width on one line. Tags that do not fit
 // become a single "+N" tag, so a narrow column still says how many the record
 // carries; the editor shows their names. With no tags it draws the table's empty
 // dash, the same em dash every table uses for a missing value.
-func List(c ui.C, labels []string, width float32) {
-	theme := c.Theme()
+func List(labels []string, width float32) {
+	theme := ui.PageTheme()
 	if len(labels) == 0 {
 		// The dash keeps the column's width. A cell that shrinks to its glyph
 		// would pull the next column left, and one row without tags would break
 		// the table's grid.
-		ui.Text(c, "—").Width(width).FontSize(typography.SizeBody).Color(theme.MutedForeground)
+		ui.Text("—").Width(width).FontSize(typography.SizeBody).Color(theme.MutedForeground)
 		return
 	}
-	canvas := c.Canvas()
+	canvas := ui.Canvas()
 	metrics := theme.Metrics
 	widths := make([]float32, len(labels))
 	for index, label := range labels {
@@ -60,12 +60,12 @@ func List(c ui.C, labels []string, width float32) {
 	shown := fit(widths, width, func(hidden int) float32 {
 		return chipWidth(canvas, metrics, fmt.Sprintf("+%d", hidden))
 	})
-	ui.Row(c).Width(width).Gap(chipGap).Items(ui.Center).Clip().Children(func() {
+	ui.Row().Width(width).Gap(chipGap).Items(ui.Center).Clip().Children(func() {
 		for _, label := range labels[:shown] {
-			Chip(c, label)
+			Chip(label)
 		}
 		if hidden := len(labels) - shown; hidden > 0 {
-			Chip(c, fmt.Sprintf("+%d", hidden))
+			Chip(fmt.Sprintf("+%d", hidden))
 		}
 	})
 }

@@ -41,12 +41,12 @@ var imageScaleChoices = []float64{0.25, 0.3, 0.5, 0.75, 1}
 // imageContextMenu declares the picture's menu as a Viva context menu at the point
 // the secondary press landed, the way the "/" menu hangs from the caret. It is
 // declared after the body, so the press that opens it never reaches the text.
-func (m *Model) imageContextMenu(c ui.C, body ui.Box) {
+func (m *Model) imageContextMenu(body ui.Box) {
 	if !m.imageMenu.open {
 		return
 	}
 	block := m.imageMenu.block
-	ui.ContextMenuAt(c, body, &m.imageMenu.open, m.imageMenu.at, func(items *ui.MenuItems) {
+	ui.ContextMenuAt(body, &m.imageMenu.open, m.imageMenu.at, func(items *ui.MenuItems) {
 		items.Sub("缩放大小", func(sizes *ui.MenuItems) {
 			current := m.imageFraction(block)
 			for _, fraction := range imageScaleChoices {
@@ -240,19 +240,19 @@ func (m *Model) lightboxPicture() imageviewer.Picture {
 // lightboxView opens the viewer on the picture the page holds. The dialog is
 // sized to the picture, nine tenths of the window at most, and the decoding runs
 // off the paint.
-func (m *Model) lightboxView(c ui.C) {
+func (m *Model) lightboxView() {
 	if m.lightbox.path != "" {
 		if bitmap, ok := m.noteImages[m.lightbox.path]; ok && bitmap.Width > 0 {
 			m.lightbox.bitmap = bitmap
 		} else {
-			ui.Effect(c, m.lightboxEffect, m.lightboxKey())
+			ui.Effect(m.lightboxEffect, m.lightboxKey())
 			if bitmap, err, ok := m.lightboxEffect.Take(); ok && err == nil && bitmap.Width > 0 {
 				m.lightbox.bitmap = bitmap
 			}
 		}
 		m.viewer.Show(m.lightboxPicture())
 	}
-	if !m.viewer.View(c, imageviewer.Spec{Title: "笔记图片", Label: "笔记图片预览"}) {
+	if !m.viewer.View(imageviewer.Spec{Title: "笔记图片", Label: "笔记图片预览"}) {
 		// The dialog closed itself: Escape, a press on the dim, or the close.
 		m.lightbox = lightbox{}
 	}

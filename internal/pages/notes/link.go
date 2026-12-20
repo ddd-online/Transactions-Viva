@@ -322,7 +322,7 @@ func (m *Model) openLinkAt(block, link int) {
 // is the text marks alone. The bar itself is the shared floating toolbar; the page
 // only says where the selection is and which keys it has. While the link's popup is
 // open the bar's surface stays declared and empty.
-func (m *Model) markBar(c ui.C) {
+func (m *Model) markBar() {
 	bold := m.canMark()
 	link := m.canMakeLink()
 	show := bold || link
@@ -343,7 +343,7 @@ func (m *Model) markBar(c ui.C) {
 		keys = append(keys, floatingbar.Item{Label: "删除线", Icon: icons.Strikethrough,
 			Action: func() { m.toggleMark(domain.MarkStrike) }})
 	}
-	floatingbar.Show(c, floatingbar.Spec{Anchor: anchor, Viewport: m.bodyPane, Visible: show && !m.linkEditor.open}, keys)
+	floatingbar.Show(floatingbar.Spec{Anchor: anchor, Viewport: m.bodyPane, Visible: show && !m.linkEditor.open}, keys)
 }
 
 // selectionAnchor is the selection's box in window pixels: from the first line's
@@ -395,14 +395,14 @@ func (m *Model) selectionPoints() (gfx.Point, gfx.Point, bool) {
 
 // linkPopup draws the editing popup: the two fields, the actions that act on the
 // link, and 取消 / 确定.
-func (m *Model) linkPopup(c ui.C) {
+func (m *Model) linkPopup() {
 	if !m.linkEditor.open {
 		return
 	}
-	anchor := m.linkAnchorBox(c)
-	ui.Popover(c, anchor, &m.linkEditor.open, ui.PopoverSpec{Width: linkPopupWidth, Align: ui.Start, Offset: 4},
+	anchor := m.linkAnchorBox()
+	ui.Popover(anchor, &m.linkEditor.open, ui.PopoverSpec{Width: linkPopupWidth, Align: ui.Start, Offset: 4},
 		func() {
-			m.linkEditorBody(c)
+			m.linkEditorBody()
 		})
 	if !m.linkEditor.open {
 		m.focusBody = true
@@ -411,20 +411,19 @@ func (m *Model) linkPopup(c ui.C) {
 
 // linkAnchorBox is the invisible box the popup hangs from, placed at the
 // selection.
-func (m *Model) linkAnchorBox(c ui.C) ui.Box {
+func (m *Model) linkAnchorBox() ui.Box {
 	var anchor ui.Box
 	rect := m.linkPopupAnchorRect()
-	ui.Overlay(c, ui.OverlaySpec{Band: ui.LayerPaneChrome, Bounds: rect}).Children(func() {
-		anchor = ui.Row(c).FillWidth().FillHeight()
+	ui.Overlay(ui.OverlaySpec{Band: ui.LayerPaneChrome, Bounds: rect}).Children(func() {
+		anchor = ui.Row().FillWidth().FillHeight()
 	})
 	return anchor
 }
 
 // linkEditorBody is the panel the right-click opens: the shared link menu, wired
 // to this note's fields and actions.
-func (m *Model) linkEditorBody(c ui.C) {
-	linkmenu.Body(c,
-		linkmenu.Fields{Target: &m.linkEditor.target, Anchor: &m.linkEditor.anchor},
+func (m *Model) linkEditorBody() {
+	linkmenu.Body(linkmenu.Fields{Target: &m.linkEditor.target, Anchor: &m.linkEditor.anchor},
 		linkmenu.Actions{
 			CopyTarget: m.linkCopyTarget,
 			CopyAnchor: m.linkCopyAnchor,
@@ -436,11 +435,11 @@ func (m *Model) linkEditorBody(c ui.C) {
 
 // linkButton is the band's 链接 key: it stands left of the paragraph keys and is
 // disabled until the caret holds a selection one block can link.
-func (m *Model) linkButton(c ui.C) {
-	theme := c.Theme()
+func (m *Model) linkButton() {
+	theme := ui.PageTheme()
 	enabled := m.canMakeLink()
 	const label = "链接"
-	button := ui.ButtonBase(c, label).Size(bandControlHeight, bandControlHeight).
+	button := ui.ButtonBase(label).Size(bandControlHeight, bandControlHeight).
 		Radius(theme.Metrics.RadiusControl).
 		Hover(ui.Look{}.Background(state.Hover(*theme))).
 		Pressed(ui.Look{}.Background(state.Pressed(*theme))).
@@ -450,7 +449,7 @@ func (m *Model) linkButton(c ui.C) {
 		// A key without work to do takes the secondary ink: the recipe dims what it
 		// paints itself, not a mark the page hands it, so the page says it — at full
 		// strength, so the glyph reads as unavailable instead of washing out.
-		mark := ui.Icon(c, icons.Link).Size(linkMarkSize, linkMarkSize)
+		mark := ui.Icon(icons.Link).Size(linkMarkSize, linkMarkSize)
 		if !enabled {
 			mark = mark.Color(theme.MutedForeground)
 		}

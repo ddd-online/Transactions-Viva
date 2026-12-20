@@ -175,10 +175,10 @@ func (b *blockColumn) PlaceHeight(ctx *ui.LayoutContext, bounds gfx.Rect) {
 // blockGrip is one block's grip: the button in the gutter that opens the block's
 // commands and drags the block to another place. It is the drag's source, so a
 // press that does not move is a click, and a press that moves moves the block.
-func (m *Model) blockGrip(c ui.C, block int) {
-	theme := c.Theme()
-	c.Key("note-block-grip-" + strconv.Itoa(block))
-	grip := ui.ButtonBase(c, "块操作").Size(gripSize, gripSize).
+func (m *Model) blockGrip(block int) {
+	theme := ui.PageTheme()
+	ui.Key("note-block-grip-" + strconv.Itoa(block))
+	grip := ui.ButtonBase("块操作").Size(gripSize, gripSize).
 		Radius(gripRadius).
 		Background(theme.Hover).
 		Hover(ui.Look{}.Background(state.Selected(*theme))).
@@ -199,7 +199,7 @@ func (m *Model) blockGrip(c ui.C, block int) {
 				mark = icons.ListOrdered
 			}
 		}
-		ui.Icon(c, mark).Size(gripMarkSize, gripMarkSize).
+		ui.Icon(mark).Size(gripMarkSize, gripMarkSize).
 			Color(theme.MutedForeground)
 	})
 	grip.DragSource(&m.blockDrag)
@@ -209,7 +209,7 @@ func (m *Model) blockGrip(c ui.C, block int) {
 	// The grip lights the block it belongs to: the handle says a block can be
 	// dragged, and the band behind the block says which block that is (painted in
 	// drawBody, which runs after this declaration).
-	if c.Canvas().Hovered() == m.gripID {
+	if ui.Canvas().Hovered() == m.gripID {
 		m.gripHover = block
 	}
 	if grip.Clicked() {
@@ -217,8 +217,8 @@ func (m *Model) blockGrip(c ui.C, block int) {
 	}
 	// Under the grip, as the tree's row actions open under their button: the list
 	// is the block's commands, and it leaves the block it commands in sight.
-	ui.Menu(c, grip, &m.blockMenu.open, func(items *ui.MenuItems) {
-		m.blockMenuItems(c, items, block)
+	ui.Menu(grip, &m.blockMenu.open, func(items *ui.MenuItems) {
+		m.blockMenuItems(items, block)
 	})
 }
 
@@ -232,7 +232,7 @@ func (m *Model) blockGrip(c ui.C, block int) {
 // says which level it is, its block menu writes it out, and the band's key is the
 // caret's kind rather than the hovered block's. When a narrow window takes the mark
 // away, nothing is left unexplained — it is simply one less echo.
-func (m *Model) headingMark(c ui.C, block int) {
+func (m *Model) headingMark(block int) {
 	if block < 0 || block >= len(m.draft.blocks()) {
 		return
 	}
@@ -246,8 +246,8 @@ func (m *Model) headingMark(c ui.C, block int) {
 	if _, offset := m.bodyColumn(m.bodyPane.Width); offset < gripGap+gripSize+headingMarkGap+headingMarkSize {
 		return
 	}
-	ui.Icon(c, headingIcon(heading.Level)).Size(headingMarkSize, headingMarkSize).
-		Color(c.Theme().MutedForeground)
+	ui.Icon(headingIcon(heading.Level)).Size(headingMarkSize, headingMarkSize).
+		Color(ui.PageTheme().MutedForeground)
 }
 
 // headingIcons are the marks of the five heading levels: the glyphs both block
@@ -319,7 +319,7 @@ func (m *Model) paintBlockWash(canvas *gfx.Canvas, theme *ui.Theme, column, offs
 // converted, declares its own list here from m.draft.blocks()[block].Kind. The menu is
 // grouped the way the tree's row menu is: what the block becomes, what is put at
 // it, then what is taken away — and the last one is the only destructive row.
-func (m *Model) blockMenuItems(c ui.C, items *ui.MenuItems, block int) {
+func (m *Model) blockMenuItems(items *ui.MenuItems, block int) {
 	if block >= 0 && block < len(m.draft.blocks()) &&
 		m.draft.blocks()[block].Kind == domain.NoteBlockCode {
 		m.codeBlockMenu(items, block)
@@ -336,7 +336,7 @@ func (m *Model) blockMenuItems(c ui.C, items *ui.MenuItems, block int) {
 			item = item.Destructive()
 		}
 		if item.Clicked() {
-			m.chooseBlockMenu(c, block, command)
+			m.chooseBlockMenu(block, command)
 			return
 		}
 	}
@@ -346,16 +346,16 @@ func (m *Model) blockMenuItems(c ui.C, items *ui.MenuItems, block int) {
 // caret is in: a heading is one chord from the keyboard exactly where the menu
 // says it is. Every paint declares them all, and Shortcut reports the one this
 // paint delivers.
-func (m *Model) blockShortcuts(c ui.C) {
+func (m *Model) blockShortcuts() {
 	if m.draft.editor() == nil {
 		return
 	}
 	for _, command := range gripCommands {
-		if command.modifiers == 0 || !ui.Shortcut(c, command.modifiers, command.key) {
+		if command.modifiers == 0 || !ui.Shortcut(command.modifiers, command.key) {
 			continue
 		}
 		block, _ := m.draft.position(m.draft.editor().ByteOffset(m.draft.editor().Caret()))
-		m.chooseBlockMenu(c, block, command)
+		m.chooseBlockMenu(block, command)
 		return
 	}
 }
@@ -399,12 +399,12 @@ func (m *Model) openBlockMenu(block int) {
 }
 
 // chooseBlockMenu runs one command of the block menu on the block it belongs to.
-func (m *Model) chooseBlockMenu(c ui.C, block int, item bodyCommand) {
+func (m *Model) chooseBlockMenu(block int, item bodyCommand) {
 	m.blockMenu.open = false
 	// The chosen row closes the menu, and the keyboard goes with its rows: the
 	// paint after this one gives it back to the note (see View). That paint has to
 	// be asked for: closing a menu asks for none of its own.
-	c.After(func() { m.focusBody = true })
+	ui.After(func() { m.focusBody = true })
 	m.applyBlockCommand(block, item)
 }
 

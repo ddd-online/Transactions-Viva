@@ -22,22 +22,22 @@ const subItemIndent = float32(26)
 // painted in the shell's tone, like the title bar above it: the chrome is one
 // color and the workspace card is the only other surface, so the two never meet
 // at a seam in the top-left corner.
-func (m *Model) sidebar(c ui.C) {
-	theme := c.Theme()
+func (m *Model) sidebar() {
+	theme := ui.PageTheme()
 	metrics := theme.Metrics
 	gap := metrics.GapItem / 2
-	ui.Column(c).Width(sidebarWidth).MinWidth(sidebarWidth).Shrink(0).FillHeight().
+	ui.Column().Width(sidebarWidth).MinWidth(sidebarWidth).Shrink(0).FillHeight().
 		Background(theme.Muted).Pad(metrics.GapItem).Gap(gap).Children(func() {
 		// The sections scroll when the window is too short for them; the
 		// settings entry stays against the bottom edge.
-		ui.Scroll(c).Grow(1).Children(func() {
-			ui.Column(c).FillWidth().Gap(gap).Children(func() {
-				m.navList(c)
+		ui.Scroll().Grow(1).Children(func() {
+			ui.Column().FillWidth().Gap(gap).Children(func() {
+				m.navList()
 			})
 		})
 		current := m.section == SectionSettings
 		settingsEntry := sectionEntryOf(SectionSettings)
-		settings := m.navRow(c, len(railEntries()), settingsEntry.label,
+		settings := m.navRow(len(railEntries()), settingsEntry.label,
 			settingsEntry.icon, current, current)
 		if settings.Clicked() {
 			m.openSection(SectionSettings)
@@ -47,8 +47,8 @@ func (m *Model) sidebar(c ui.C) {
 
 // navList declares the rail's sections and the sub-functions of the one that is
 // expanded.
-func (m *Model) navList(c ui.C) {
-	metrics := c.Theme().Metrics
+func (m *Model) navList() {
+	metrics := ui.PageTheme().Metrics
 	gap := metrics.GapItem / 2
 	for _, entry := range railEntries() {
 		if !m.sectionEnabled(entry.section) {
@@ -60,7 +60,7 @@ func (m *Model) navList(c ui.C) {
 		// filled as the page it opens.
 		current := m.section == entry.section
 		filled := current && len(m.pageFor(entry.section).Tabs()) == 0
-		row := m.navRow(c, int(entry.section), entry.label, entry.icon, current, filled)
+		row := m.navRow(int(entry.section), entry.label, entry.icon, current, filled)
 		if row.Clicked() {
 			m.openSection(entry.section)
 		}
@@ -77,11 +77,11 @@ func (m *Model) navList(c ui.C) {
 		section, selected := entry.section, m.pageFor(entry.section).Tab()
 		// The list is keyed apart from the rows and the settings entry, so
 		// opening another section does not hand its state to this column.
-		c.KeyInt(len(railEntries())*2 + int(section))
-		ui.Column(c).Gap(gap).PadY(metrics.GapItem / 4).
+		ui.KeyInt(len(railEntries())*2 + int(section))
+		ui.Column().Gap(gap).PadY(metrics.GapItem / 4).
 			MarginLeft(subItemIndent).Children(func() {
 			for tabIndex, label := range labels {
-				sub := m.navSubRow(c, tabIndex, label, tabIndex == selected)
+				sub := m.navSubRow(tabIndex, label, tabIndex == selected)
 				if sub.Clicked() {
 					m.openTab(section, tabIndex)
 				}
@@ -96,14 +96,14 @@ func (m *Model) navList(c ui.C) {
 // the current section even when a selected child carries the fill, which is
 // what a screen reader hears. The caller reads Clicked from the row it
 // declared, so the paint itself changes no state.
-func (m *Model) navRow(c ui.C, key int, label string, icon gfx.Icon, active, filled bool) ui.Box {
-	theme := c.Theme()
+func (m *Model) navRow(key int, label string, icon gfx.Icon, active, filled bool) ui.Box {
+	theme := ui.PageTheme()
 	metrics := theme.Metrics
-	c.KeyInt(key)
-	row := ui.Row(c).Height(metrics.ControlHeight).FillWidth().
+	ui.KeyInt(key)
+	row := ui.Row().Height(metrics.ControlHeight).FillWidth().
 		PadX(metrics.GapItem).Gap(metrics.GapItem).Items(ui.Center).
 		Radius(metrics.RadiusItem()).
-		HitWith(ui.ID(c), label, gfx.HitOptions{Role: gfx.RoleMenuItem, Selected: active}).
+		HitWith(ui.ID(), label, gfx.HitOptions{Role: gfx.RoleMenuItem, Selected: active}).
 		Hover(ui.Look{}.Background(state.Hover(*theme))).
 		Pressed(ui.Look{}.Background(state.Pressed(*theme))).
 		Focus(ui.Look{}.Ring(3, theme.Ring))
@@ -115,24 +115,24 @@ func (m *Model) navRow(c ui.C, key int, label string, icon gfx.Icon, active, fil
 		foreground = theme.AccentForeground
 	}
 	row.Children(func() {
-		ui.Icon(c, icon).Color(foreground)
+		ui.Icon(icon).Color(foreground)
 		// The fill and the ink carry the active state: a half weight would
 		// read as no weight change at all on a Chinese face.
-		typography.Body(c, label).Color(foreground)
+		typography.Body(label).Color(foreground)
 	})
 	return row
 }
 
 // navSubRow is one sub-function row: shorter than a section row and without an
 // icon, but the same highlight and interaction.
-func (m *Model) navSubRow(c ui.C, key int, label string, active bool) ui.Box {
-	theme := c.Theme()
+func (m *Model) navSubRow(key int, label string, active bool) ui.Box {
+	theme := ui.PageTheme()
 	metrics := theme.Metrics
-	c.KeyInt(key)
-	row := ui.Row(c).Height(metrics.ControlHeight-4).FillWidth().
+	ui.KeyInt(key)
+	row := ui.Row().Height(metrics.ControlHeight-4).FillWidth().
 		PadX(metrics.GapItem).Items(ui.Center).
 		Radius(metrics.RadiusItem()).
-		HitWith(ui.ID(c), label, gfx.HitOptions{Role: gfx.RoleMenuItem, Selected: active}).
+		HitWith(ui.ID(), label, gfx.HitOptions{Role: gfx.RoleMenuItem, Selected: active}).
 		Hover(ui.Look{}.Background(state.Hover(*theme))).
 		Pressed(ui.Look{}.Background(state.Pressed(*theme))).
 		Focus(ui.Look{}.Ring(3, theme.Ring))
@@ -144,7 +144,7 @@ func (m *Model) navSubRow(c ui.C, key int, label string, active bool) ui.Box {
 		foreground = theme.AccentForeground
 	}
 	row.Children(func() {
-		typography.Body(c, label).Color(foreground)
+		typography.Body(label).Color(foreground)
 	})
 	return row
 }

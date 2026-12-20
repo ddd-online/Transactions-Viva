@@ -8,6 +8,7 @@ import (
 
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 
 	"transactions/internal/domain"
 	"transactions/internal/repository"
@@ -57,7 +58,7 @@ func TestRecordsPagePaintsAReadFailure(t *testing.T) {
 
 	theme := ui.LightTheme()
 	page := ui.NewPage(ui.PageConfig{View: m.View, Theme: &theme})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 1200, Height: 800}), nil)
 	if err != nil {
 		t.Fatalf("NewDriver: %v", err)
 	}

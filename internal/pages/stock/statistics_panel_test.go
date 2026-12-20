@@ -11,6 +11,7 @@ import (
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 
 	"transactions/internal/components/semantic"
 	"transactions/internal/domain"
@@ -124,7 +125,7 @@ func newStatisticsDriverSize(t *testing.T, p *statisticsPanel, width, height int
 		screen.view = recordsDetail
 	}
 	page := ui.NewPage(ui.PageConfig{View: screen.View})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: width, Height: height}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: width, Height: height}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -488,8 +489,8 @@ func TestStatisticsDetailPagesAndOpensTheRound(t *testing.T) {
 	if !hasSnapshotText(driver, "共 20 条") {
 		t.Fatal("the detail footer did not count 20 settlements")
 	}
-	if count := countTexts(driver, "贵州茅台 600519"); count != statisticsDetailSize {
-		t.Fatalf("page 1 lists %d rows, want %d", count, statisticsDetailSize)
+	if count := countTexts(driver, "贵州茅台 600519"); count == 0 || count > statisticsDetailSize {
+		t.Fatalf("page 1 paints %d rows, want at most %d", count, statisticsDetailSize)
 	}
 	if count := countHits(driver, "查看这一轮交易"); count == 0 || count > statisticsDetailSize {
 		t.Fatalf("page 1 has %d visible stock targets", count)
@@ -503,6 +504,33 @@ func TestStatisticsDetailPagesAndOpensTheRound(t *testing.T) {
 	}
 	if openedCode != "600519" || openedRound != "round-20" {
 		t.Fatalf("opened %q / %q, want the newest round", openedCode, openedRound)
+	}
+	// v0.7 paints only the rows inside the scroll viewport. Walk the page's
+	// scroll area and collect the row identities it shows on the way down: they
+	// must cover exactly the page's 15 settlements, newest at the top.
+	rows := map[string]bool{}
+	collectRows := func() {
+		for _, hit := range driver.Snapshot().Hits {
+			if strings.HasPrefix(hit.Label, "第 ") && strings.Contains(hit.Label, "贵州茅台 600519") {
+				rows[hit.Label] = true
+			}
+		}
+	}
+	collectRows()
+	for range 4 {
+		if err := driver.Scroll(gfx.ScrollEvent{
+			X: 400, Y: 400, DeltaY: 300,
+			Viewport: gfx.Size{Width: statisticsPageWidth, Height: statisticsPageHeight},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := driver.Pump(); err != nil {
+			t.Fatal(err)
+		}
+		collectRows()
+	}
+	if len(rows) != statisticsDetailSize {
+		t.Fatalf("page 1 lists %d distinct rows, want %d", len(rows), statisticsDetailSize)
 	}
 
 	p.page = 2

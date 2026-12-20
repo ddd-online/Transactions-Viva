@@ -5,7 +5,6 @@ import (
 
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/text"
-	"github.com/vivaui/viva/ui"
 
 	"transactions/internal/components/tagpicker"
 	"transactions/internal/domain"
@@ -16,14 +15,14 @@ import (
 // visible in the field and in the popup even when the category no longer offers
 // it: the shared field keeps its selected values, so the edit can remove them
 // rather than silently dropping them.
-func (m *Model) tagField(c ui.C) {
+func (m *Model) tagField() {
 	options := m.lineTagOptions()
 	disabled := len(options) == 0 && len(m.form.lineTags) == 0
 	placeholder := ""
 	if disabled {
 		placeholder = "该类型下暂无标签"
 	}
-	m.tagSelect.View(c, tagpicker.Spec{
+	m.tagSelect.View(tagpicker.Spec{
 		Label: "曲线标签", Placeholder: placeholder, MaxRows: 5,
 		Options:  func() []string { return options },
 		Disabled: disabled,

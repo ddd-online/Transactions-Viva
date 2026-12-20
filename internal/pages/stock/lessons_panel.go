@@ -169,40 +169,40 @@ func (p *lessonsPanel) Key(event gfx.KeyEvent) gfx.EventResult {
 	return p.pageScroll.Key(event)
 }
 
-func (p *lessonsPanel) View(c ui.C) {
+func (p *lessonsPanel) View() {
 	if p.repo == nil || p.active() == "" {
-		emptyAccountPage(c)
+		emptyAccountPage()
 		return
 	}
-	layout.Page(c, p.toolbar, func(c ui.C) {
+	layout.Page(p.toolbar, func() {
 		if p.errorMessage != "" {
-			layout.ErrorBanner(c, p.errorMessage)
+			layout.ErrorBanner(p.errorMessage)
 		}
 		if len(p.lessons) == 0 {
 			if p.errorMessage == "" {
-				emptystate.Page(c, &icons.Pencil, "暂无心得",
+				emptystate.Page(&icons.Pencil, "暂无心得",
 					"点右上角「新建心得」，记下这一轮的判断与教训。", nil)
 			} else {
-				ui.Spacer(c).Grow(1)
+				ui.Spacer().Grow(1)
 			}
 			return
 		}
-		ui.Column(c).Grow(1).Children(func() {
-			p.tableHeader(c)
-			p.pageScroll.Area(ui.Scroll(c).Grow(1)).Children(func() {
+		ui.Column().Grow(1).Children(func() {
+			p.tableHeader()
+			p.pageScroll.Area(ui.Scroll().Grow(1)).Children(func() {
 				for index := range p.lessons {
-					p.lessonRow(c, &p.lessons[index])
+					p.lessonRow(&p.lessons[index])
 				}
 			})
 		})
 	})
-	p.formModal(c)
-	p.deleteModal(c)
+	p.formModal()
+	p.deleteModal()
 }
 
-func (p *lessonsPanel) toolbar(c ui.C) {
-	layout.Toolbar(c, func() {
-		if p.accounts.picker(c) {
+func (p *lessonsPanel) toolbar() {
+	layout.Toolbar(func() {
+		if p.accounts.picker() {
 			p.CloseOverlays()
 			p.editingID, p.text, p.stockCode, p.roundID = "", "", "", ""
 			p.sourceLocked, p.sourceMissing = false, false
@@ -213,39 +213,39 @@ func (p *lessonsPanel) toolbar(c ui.C) {
 				p.Reload()
 			}
 		}
-		ui.Spacer(c)
-		if ui.Button(c, "新建心得").Icon(icons.Plus).Clicked() {
+		ui.Spacer()
+		if ui.Button("新建心得").Icon(icons.Plus).Clicked() {
 			p.openNew()
 		}
 	})
 }
 
-func (p *lessonsPanel) tableHeader(c ui.C) {
-	layout.TableHeader(c, layout.TableHeaderSpec{PadX: layout.Inset, Gap: layout.ColumnGap}, func(c ui.C) {
-		typography.Caption(c, "心得").Grow(1)
-		typography.Caption(c, "关联交易").Width(lessonSourceWidth)
+func (p *lessonsPanel) tableHeader() {
+	layout.TableHeader(layout.TableHeaderSpec{PadX: layout.Inset, Gap: layout.ColumnGap}, func() {
+		typography.Caption("心得").Grow(1)
+		typography.Caption("关联交易").Width(lessonSourceWidth)
 	})
 }
 
-func (p *lessonsPanel) lessonRow(c ui.C, lesson *domain.StockLesson) {
-	theme := c.Theme()
-	c.Key(lesson.ID)
+func (p *lessonsPanel) lessonRow(lesson *domain.StockLesson) {
+	theme := ui.PageTheme()
+	ui.Key(lesson.ID)
 	// The wash and the ring are how the row says it takes the pointer and the
 	// keyboard: its commands are behind a right click, so the hover is the only
 	// hint there is, and a focused row must show it has the keyboard.
-	row := ui.Row(c).MinHeight(layout.RowHeight).FillWidth().PadX(layout.Inset).
+	row := ui.Row().MinHeight(layout.RowHeight).FillWidth().PadX(layout.Inset).
 		Gap(layout.ColumnGap).Items(ui.Center).
-		Hit(ui.ID(c), lessonName(lesson)).
+		Hit(ui.ID(), lessonName(lesson)).
 		Hover(ui.Look{}.Background(theme.Hover)).
 		Focus(ui.Look{}.Ring(2, theme.Ring))
 	row.Children(func() {
-		ui.Text(c, lesson.Text).FontSize(typography.SizeBody).
+		ui.Text(lesson.Text).FontSize(typography.SizeBody).
 			Basis(0).Grow(1).MinWidth(0).MaxLines(2)
-		p.sourceCell(c, lesson)
+		p.sourceCell(lesson)
 	})
 	// The row's commands are its context menu, as the 记录 and 待办 tables do: the
 	// table keeps no 操作 column, and the words get its width.
-	ui.ContextMenu(c, row, func(items *ui.MenuItems) {
+	ui.ContextMenu(row, func(items *ui.MenuItems) {
 		if items.Item("编辑心得").Clicked() {
 			p.openEdit(lesson)
 		}
@@ -272,21 +272,21 @@ func lessonName(lesson *domain.StockLesson) string {
 	return string(runes)
 }
 
-func (p *lessonsPanel) sourceCell(c ui.C, lesson *domain.StockLesson) {
-	theme := c.Theme()
-	ui.Column(c).Width(lessonSourceWidth).MinWidth(lessonSourceWidth).Shrink(0).
+func (p *lessonsPanel) sourceCell(lesson *domain.StockLesson) {
+	theme := ui.PageTheme()
+	ui.Column().Width(lessonSourceWidth).MinWidth(lessonSourceWidth).Shrink(0).
 		Gap(2).Children(func() {
 		if lesson.RoundID == "" {
-			typography.Body(c, "未关联交易轮次").Muted().Ellipsis()
+			typography.Body("未关联交易轮次").Muted().Ellipsis()
 			return
 		}
-		ui.Row(c).FillWidth().Gap(6).Items(ui.Center).Children(func() {
-			typography.Body(c, historyStockTitle(lesson.StockName, lesson.StockCode)).
+		ui.Row().FillWidth().Gap(6).Items(ui.Center).Children(func() {
+			typography.Body(historyStockTitle(lesson.StockName, lesson.StockCode)).
 				MaxWidth(160).Ellipsis().Shrink(1).MinWidth(0)
-			typography.Caption(c, "第 "+strconv.Itoa(lesson.RoundNo)+" 轮").Shrink(0)
+			typography.Caption("第 " + strconv.Itoa(lesson.RoundNo) + " 轮").Shrink(0)
 		})
 		if !lesson.SourceAvailable {
-			typography.Caption(c, "来源轮次已删除").
+			typography.Caption("来源轮次已删除").
 				Color(semantic.Outlier(*theme))
 		}
 	})
@@ -471,35 +471,35 @@ func (p *lessonsPanel) roundPlaceholder(rounds int) string {
 	return "选择轮次"
 }
 
-func (p *lessonsPanel) formModal(c ui.C) {
+func (p *lessonsPanel) formModal() {
 	if !p.form.open {
 		return
 	}
-	theme := c.Theme()
+	theme := ui.PageTheme()
 	title := "新建心得"
 	if p.editingID != "" {
 		title = "编辑心得"
 	}
 	stockCodes, stockLabels := p.stockChoices()
-	ui.Modal(c, &p.form.open, title, ui.ModalSpec{Width: 560}, func() {
-		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
-			ui.Column(c).Gap(4).Children(func() {
-				typography.Caption(c, "心得")
-				ui.TextField(c, &p.text, "心得",
+	ui.Modal(&p.form.open, title, ui.ModalSpec{Width: 560}, func() {
+		ui.Column().FillWidth().Gap(layout.BlockGap).Children(func() {
+			ui.Column().Gap(4).Children(func() {
+				typography.Caption("心得")
+				ui.TextField(&p.text, "心得",
 					"例如：按计划止损，没有追高").AutoFocus()
 				count := utf8.RuneCountInString(p.text)
 				color := theme.MutedForeground
 				if count > lessonTextLimit {
 					color = theme.Danger
 				}
-				typography.Caption(c, fmt.Sprintf("%d/%d", count, lessonTextLimit)).Color(color)
+				typography.Caption(fmt.Sprintf("%d/%d", count, lessonTextLimit)).Color(color)
 			})
-			ui.Column(c).Gap(4).Children(func() {
-				typography.Caption(c, "股票")
+			ui.Column().Gap(4).Children(func() {
+				typography.Caption("股票")
 				// A Combobox, not a Select: the account can have dozens of
 				// stocks, and the list is searched by name or code instead of
 				// being scrolled through as a menu taller than the dialog.
-				if selectbox.Combo(c, &p.stockCode, stockCodes,
+				if selectbox.Combo(&p.stockCode, stockCodes,
 					func(code string) string { return stockLabels[code] }, "股票").
 					FillWidth().
 					Placeholder(p.stockPlaceholder()).
@@ -508,48 +508,48 @@ func (p *lessonsPanel) formModal(c ui.C) {
 					p.sourceMissing = false
 				}
 			})
-			ui.Column(c).Gap(4).Children(func() {
+			ui.Column().Gap(4).Children(func() {
 				roundCodes, roundLabels := p.roundChoices()
-				typography.Caption(c, "交易轮次")
-				if selectbox.Select(c, &p.roundID, roundCodes,
+				typography.Caption("交易轮次")
+				if selectbox.Select(&p.roundID, roundCodes,
 					func(id string) string { return roundLabels[id] }).
 					Placeholder(p.roundPlaceholder(len(roundCodes))).Label("交易轮次").
 					Disabled(p.sourceLocked || p.stockCode == "" || len(roundCodes) == 0).Changed() {
 					p.sourceMissing = false
 				}
 				if !p.sourceLocked && p.roundID != "" {
-					if ui.Button(c, "解除关联").Ghost().Small().Clicked() {
+					if ui.Button("解除关联").Ghost().Small().Clicked() {
 						p.stockCode, p.roundID = "", ""
 						p.sourceMissing = false
 					}
 				}
 			})
 			if p.sourceMissing {
-				typography.Caption(c, "原关联的交易轮次已被删除，保存将解除关联。").
+				typography.Caption("原关联的交易轮次已被删除，保存将解除关联。").
 					Color(semantic.Outlier(*theme))
 			}
-			dialogError(c, p.form.error)
+			dialogError(p.form.error)
 		})
 	}, func() {
 		action := "创建"
 		if p.editingID != "" {
 			action = "保存"
 		}
-		dialogFooter(c, dialogAction{label: action, run: p.saveForm}, p.form.close)
+		dialogFooter(dialogAction{label: action, run: p.saveForm}, p.form.close)
 	})
 }
 
-func (p *lessonsPanel) deleteModal(c ui.C) {
+func (p *lessonsPanel) deleteModal() {
 	if !p.deleteLesson.open {
 		return
 	}
-	ui.Modal(c, &p.deleteLesson.open, "删除这条心得？", ui.ModalSpec{
+	ui.Modal(&p.deleteLesson.open, "删除这条心得？", ui.ModalSpec{
 		Width:       380,
 		Description: "关联的交易轮次不会被删除。",
 	}, func() {
-		typography.Caption(c, p.deleteText).MaxLines(2)
+		typography.Caption(p.deleteText).MaxLines(2)
 	}, func() {
-		dialogFooter(c, dialogAction{label: "删除", danger: true, run: p.confirmDelete}, p.deleteLesson.close)
+		dialogFooter(dialogAction{label: "删除", danger: true, run: p.confirmDelete}, p.deleteLesson.close)
 	})
 }
 

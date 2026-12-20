@@ -289,38 +289,38 @@ func recordFromEntry(entry repository.RecordEntry) record {
 }
 
 // View declares the records page.
-func (m *Model) View(c ui.C) {
-	m.bounds = c.Bounds()
+func (m *Model) View() {
+	m.bounds = ui.PageBounds()
 	if m.rangeStale {
 		m.rangeStale = false
 		m.Reload()
 	}
-	layout.Page(c, m.toolbar, func(c ui.C) {
-		m.table(c)
+	layout.Page(m.toolbar, func() {
+		m.table()
 		if len(m.shown) > 0 {
-			m.pager(c)
+			m.pager()
 		}
-		ui.Divider(c)
-		m.footer(c)
+		ui.Divider()
+		m.footer()
 	})
-	m.form.View(c, m.formSpec)
-	m.deleteView(c)
+	m.form.View(m.formSpec)
+	m.deleteView()
 }
 
 // toolbar is the page's actions, laid out like the page's filter bar: the
 // time range on the left, and the sort beside the primary action on the right.
-func (m *Model) toolbar(c ui.C) {
+func (m *Model) toolbar() {
 	filters := func() {
-		if ledger.Picker(c, m.ledgers) && m.onLedgerChanged != nil {
+		if ledger.Picker(m.ledgers) && m.onLedgerChanged != nil {
 			m.onLedgerChanged()
 		}
 		// The same divider the tags and templates toolbars use: the ledger
 		// selector stands apart from the page's own controls.
-		ui.Divider(c).Height(24)
-		if ui.Button(c, "今天").Outline().Clicked() {
+		ui.Divider().Height(24)
+		if ui.Button("今天").Outline().Clicked() {
 			m.setRange(todayDate(), todayDate(), datepicker.ByDay)
 		}
-		datepicker.Picker(c, &m.rangePick, datepicker.Spec{
+		datepicker.Picker(&m.rangePick, datepicker.Spec{
 			Label: "选择时间范围", Start: m.rangeStart, End: m.rangeEnd,
 			Grain: m.rangeGrain, Grains: true, Periods: true, Viewport: m.bounds,
 			OnGrain: func(grain datepicker.Grain) {
@@ -332,7 +332,7 @@ func (m *Model) toolbar(c ui.C) {
 		})
 	}
 	actions := func() {
-		if ui.Button(c, "记一笔").Icon(icons.Plus).Clicked() {
+		if ui.Button("记一笔").Icon(icons.Plus).Clicked() {
 			m.openComposer()
 		}
 	}
@@ -340,13 +340,13 @@ func (m *Model) toolbar(c ui.C) {
 	// the widest date range any grain can hold, so this toolbar is the widest
 	// in the application: at the minimum window the primary action moves to a
 	// second row instead of sliding under the next-period arrow.
-	if c.Bounds().Width < recordsToolbarSingleRowWidth {
-		layout.StackedToolbar(c, filters, actions)
+	if ui.PageBounds().Width < recordsToolbarSingleRowWidth {
+		layout.StackedToolbar(filters, actions)
 		return
 	}
-	layout.Toolbar(c, func() {
+	layout.Toolbar(func() {
 		filters()
-		ui.Spacer(c)
+		ui.Spacer()
 		actions()
 	})
 }
@@ -359,18 +359,18 @@ const recordsToolbarSingleRowWidth float32 = 1020
 // sortHeader is a column title with a square sort button beside it. The
 // button cycles the column: none, descending, ascending. Columns sort in the
 // order they were chosen, so the first one clicked is the primary sort.
-func (m *Model) sortHeader(c ui.C, label string, field sortField, width float32, end bool) {
-	row := ui.Row(c).Width(width).Height(layout.TableHeaderHeight).Items(ui.Center).Gap(4)
+func (m *Model) sortHeader(label string, field sortField, width float32, end bool) {
+	row := ui.Row().Width(width).Height(layout.TableHeaderHeight).Items(ui.Center).Gap(4)
 	if end {
 		row = row.Justify(ui.End)
 	}
 	row.Children(func() {
 		if end {
-			m.sortButton(c, label, field)
+			m.sortButton(label, field)
 		}
-		typography.Caption(c, label)
+		typography.Caption(label)
 		if !end {
-			m.sortButton(c, label, field)
+			m.sortButton(label, field)
 		}
 	})
 }
@@ -378,8 +378,8 @@ func (m *Model) sortHeader(c ui.C, label string, field sortField, width float32,
 // sortButton is the square button of a sortable column: a neutral up/down icon
 // while the column is off, a direction icon in the primary color on an active
 // tint once it sorts.
-func (m *Model) sortButton(c ui.C, label string, field sortField) {
-	theme := c.Theme()
+func (m *Model) sortButton(label string, field sortField) {
+	theme := ui.PageTheme()
 	desc, rank := m.sortState(field)
 	glyph, color := icons.ArrowUpDown, theme.MutedForeground
 	switch {
@@ -389,9 +389,9 @@ func (m *Model) sortButton(c ui.C, label string, field sortField) {
 	default:
 		glyph, color = icons.ArrowDownNarrowWide, theme.Primary
 	}
-	button := ui.Row(c).Size(24, 24).Items(ui.Center).Justify(ui.Center).
+	button := ui.Row().Size(24, 24).Items(ui.Center).Justify(ui.Center).
 		Radius(theme.Metrics.RadiusItem()).
-		HitWith(ui.ID(c), "按"+label+"排序", gfx.HitOptions{
+		HitWith(ui.ID(), "按"+label+"排序", gfx.HitOptions{
 			Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand,
 			Hint: "点击切换：不排序 / 降序 / 升序",
 		}).
@@ -405,7 +405,7 @@ func (m *Model) sortButton(c ui.C, label string, field sortField) {
 			Pressed(ui.Look{}.Background(state.PrimaryPressed(*theme)))
 	}
 	button.Children(func() {
-		ui.Icon(c, glyph).Size(14, 14).Color(color)
+		ui.Icon(glyph).Size(14, 14).Color(color)
 	})
 	if button.Clicked() {
 		m.cycleSort(field)
@@ -454,25 +454,25 @@ func (m *Model) applySort() {
 }
 
 // table is the column header and the scrolling rows.
-func (m *Model) table(c ui.C) {
-	ui.Column(c).Grow(1).FillWidth().Children(func() {
-		layout.TableHeader(c, layout.TableHeaderSpec{PadX: layout.Inset, Gap: layout.ColumnGap}, func(c ui.C) {
-			m.sortHeader(c, "日期", sortDate, recordDateWidth, false)
-			typography.Caption(c, "类型").Width(recordTypeWidth)
-			typography.Caption(c, "分类").Width(recordCategoryWidth).TextCenter()
-			typography.Caption(c, "标签").Width(recordTagsWidth)
-			typography.Caption(c, "描述").Grow(1).MinWidth(recordDescriptionMin)
-			typography.Caption(c, "标记").Width(recordMarksWidth).TextCenter()
-			m.sortHeader(c, "金额", sortAmount, recordAmountWidth, true)
+func (m *Model) table() {
+	ui.Column().Grow(1).FillWidth().Children(func() {
+		layout.TableHeader(layout.TableHeaderSpec{PadX: layout.Inset, Gap: layout.ColumnGap}, func() {
+			m.sortHeader("日期", sortDate, recordDateWidth, false)
+			typography.Caption("类型").Width(recordTypeWidth)
+			typography.Caption("分类").Width(recordCategoryWidth).TextCenter()
+			typography.Caption("标签").Width(recordTagsWidth)
+			typography.Caption("描述").Grow(1).MinWidth(recordDescriptionMin)
+			typography.Caption("标记").Width(recordMarksWidth).TextCenter()
+			m.sortHeader("金额", sortAmount, recordAmountWidth, true)
 		})
 		if len(m.shown) == 0 {
-			m.empty(c)
+			m.empty()
 			return
 		}
 		m.page = min(max(m.page, 1), m.pageCount())
 		m.pageStart = (m.page - 1) * m.pageSize
 		end := min(m.pageStart+m.pageSize, len(m.shown))
-		ui.List(c, &m.list, end-m.pageStart, m.row).Label("记录").Grow(1)
+		ui.List(&m.list, end-m.pageStart, m.row).Label("记录").Grow(1)
 	})
 }
 
@@ -480,42 +480,42 @@ func (m *Model) table(c ui.C) {
 // the signed amount.
 func (m *Model) row(r ui.ListRow) {
 	rec := &m.shown[m.pageStart+r.Index]
-	theme := r.C.Theme()
-	r.Element = layout.FocusRing(r.C, layout.TableRow(r.C, r.Element), r.Focused())
+	theme := ui.PageTheme()
+	r.Element = layout.FocusRing(layout.TableRow(r.Element), r.Focused())
 	if r.Selected() {
 		r.Element.Background(theme.Accent)
 	}
 
-	typography.Body(r.C, rec.at.Format("01-02")).Width(recordDateWidth).Ellipsis()
+	typography.Body(rec.at.Format("01-02")).Width(recordDateWidth).Ellipsis()
 
 	color := kindColor(*theme, rec.kind)
-	typography.Body(r.C, kindLabel(rec.kind)).Width(recordTypeWidth).Color(color)
-	typography.Body(r.C, rec.category).Width(recordCategoryWidth).TextCenter().Ellipsis()
+	typography.Body(kindLabel(rec.kind)).Width(recordTypeWidth).Color(color)
+	typography.Body(rec.category).Width(recordCategoryWidth).TextCenter().Ellipsis()
 
-	tag.List(r.C, rec.tags, recordTagsWidth)
+	tag.List(rec.tags, recordTagsWidth)
 
 	description := rec.description
 	if description == "" {
 		description = "—"
 	}
-	typography.Body(r.C, description).Grow(1).MinWidth(recordDescriptionMin).Ellipsis()
-	ui.Row(r.C).Width(recordMarksWidth).Items(ui.Center).Justify(ui.Center).Gap(6).
+	typography.Body(description).Grow(1).MinWidth(recordDescriptionMin).Ellipsis()
+	ui.Row().Width(recordMarksWidth).Items(ui.Center).Justify(ui.Center).Gap(6).
 		Children(func() {
 			if rec.outlier {
 				mark := outlierColor(*theme)
-				typography.Caption(r.C, "离群值").Color(mark).
+				typography.Caption("离群值").Color(mark).
 					Background(semantic.Tint(mark)).PadSides(1, 6, 1, 6).Radius(4)
 			}
 			if rec.keyEventDate != "" {
-				ui.Text(r.C, "★").FontSize(typography.SizeCaption).Color(outlierColor(*theme))
+				ui.Text("★").FontSize(typography.SizeCaption).Color(outlierColor(*theme))
 			}
 		})
-	typography.Body(r.C, rec.signedAmount()).Width(recordAmountWidth).TextEnd().Mono().
+	typography.Body(rec.signedAmount()).Width(recordAmountWidth).TextEnd().Mono().
 		Color(color)
 
 	// The operation column's three actions live on the row's context menu.
 	id := rec.id
-	ui.ContextMenu(r.C, r.Element, func(menu *ui.MenuItems) {
+	ui.ContextMenu(r.Element, func(menu *ui.MenuItems) {
 		if menu.Item("编辑记录").Clicked() {
 			m.openEdit(id)
 		}
@@ -566,15 +566,15 @@ func (m *Model) rowName(i int) string {
 
 // empty is what the content area says when the time range matches nothing: the
 // page's empty state, with the actions the page offers underneath it.
-func (m *Model) empty(c ui.C) {
-	emptystate.Page(c, &icons.Wallet, "这个时间范围里没有记录", "换个时间范围，或直接记一笔。", func() {
-		if ui.Button(c, "上月").Secondary().Clicked() {
+func (m *Model) empty() {
+	emptystate.Page(&icons.Wallet, "这个时间范围里没有记录", "换个时间范围，或直接记一笔。", func() {
+		if ui.Button("上月").Secondary().Clicked() {
 			m.lastMonth()
 		}
-		if ui.Button(c, "今年").Secondary().Clicked() {
+		if ui.Button("今年").Secondary().Clicked() {
 			m.thisYear()
 		}
-		if ui.Button(c, "记一笔").Clicked() {
+		if ui.Button("记一笔").Clicked() {
 			m.openComposer()
 		}
 	})
@@ -603,25 +603,25 @@ func (m *Model) thisYear() {
 }
 
 // footer is the records' 收入 / 支出 / 转账 summary and the visible row count.
-func (m *Model) footer(c ui.C) {
-	theme := c.Theme()
-	layout.Footer(c, false, func() {
-		layout.Reading(c, domain.KindIncome.Label(), domain.CentsToYuan(m.stats[0]), "",
+func (m *Model) footer() {
+	theme := ui.PageTheme()
+	layout.Footer(false, func() {
+		layout.Reading(domain.KindIncome.Label(), domain.CentsToYuan(m.stats[0]), "",
 			kindColor(*theme, kindIncome))
-		layout.Reading(c, domain.KindExpense.Label(), domain.CentsToYuan(m.stats[1]), "",
+		layout.Reading(domain.KindExpense.Label(), domain.CentsToYuan(m.stats[1]), "",
 			kindColor(*theme, kindExpense))
-		layout.Reading(c, domain.KindTransfer.Label(), domain.CentsToYuan(m.stats[2]), "",
+		layout.Reading(domain.KindTransfer.Label(), domain.CentsToYuan(m.stats[2]), "",
 			kindColor(*theme, kindTransfer))
-		ui.Spacer(c)
+		ui.Spacer()
 		if m.notice != "" {
-			typography.Caption(c, m.notice).MaxWidth(560).Ellipsis()
+			typography.Caption(m.notice).MaxWidth(560).Ellipsis()
 		}
 	})
 }
 
 // pager is the shared pagination bar: total, page-size select and Viva pages.
-func (m *Model) pager(c ui.C) {
-	pagination.Bar(c, pagination.Spec{
+func (m *Model) pager() {
+	pagination.Bar(pagination.Spec{
 		Total: len(m.shown),
 		Page:  m.page,
 		Size:  &m.pageSize,

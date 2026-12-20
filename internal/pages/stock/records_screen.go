@@ -67,35 +67,35 @@ func (s *recordsScreen) syncStats() {
 
 // View declares the merged screen: the toolbar, then the chosen pane and only
 // that pane's dialogs.
-func (s *recordsScreen) View(c ui.C) {
+func (s *recordsScreen) View() {
 	if s.active() == "" || (s.history.repo == nil && s.stats.repo == nil) {
-		emptyAccountPage(c)
+		emptyAccountPage()
 		return
 	}
 	// The statistics pane's month picker floats over the page, so its viewport
 	// is the page's own area, read from the declaration still in progress.
-	s.stats.bounds = c.Bounds()
+	s.stats.bounds = ui.PageBounds()
 	s.syncStats()
-	layout.Page(c, s.toolbar, func(c ui.C) {
+	layout.Page(s.toolbar, func() {
 		if s.statistics() {
-			s.stats.body(c)
+			s.stats.body()
 			return
 		}
-		s.history.body(c)
+		s.history.body()
 	})
 	if s.view == recordsHistory {
-		s.history.dialogs(c)
+		s.history.dialogs()
 	}
 }
 
 // toolbar is the shared band: the account and the 记录 / 统计 / 明细 switch stay
 // at the leading edge, and the statistics filters sit at the trailing edge.
-func (s *recordsScreen) toolbar(c ui.C) {
+func (s *recordsScreen) toolbar() {
 	contents := func() {
 		// The account and the switch stay together: a wrapped toolbar must not
 		// separate the account from the pane looking at it.
-		ui.Row(c).Gap(layout.Gap).Items(ui.Center).Children(func() {
-			if s.accounts.picker(c) {
+		ui.Row().Gap(layout.Gap).Items(ui.Center).Children(func() {
+			if s.accounts.picker() {
 				s.CloseOverlays()
 				s.history.resetForAccount()
 				if s.onChange != nil {
@@ -104,8 +104,8 @@ func (s *recordsScreen) toolbar(c ui.C) {
 					s.Reload()
 				}
 			}
-			ui.Divider(c).Height(24)
-			if ui.Choice(c, &s.view, recordsViewValues[:], func(value recordsView) string {
+			ui.Divider().Height(24)
+			if ui.Choice(&s.view, recordsViewValues[:], func(value recordsView) string {
 				return recordsViewLabels[value]
 			}).Changed() {
 				// A dialog or picker opened on the pane being left must not
@@ -117,15 +117,15 @@ func (s *recordsScreen) toolbar(c ui.C) {
 		if !s.statistics() {
 			return
 		}
-		s.stats.filters(c)
+		s.stats.filters()
 	}
 	// Below this width the statistics pane's controls do not fit one line;
 	// the flow keeps the same height and wraps them.
-	if c.Bounds().Width >= 1100 {
-		layout.Toolbar(c, contents)
+	if ui.PageBounds().Width >= 1100 {
+		layout.Toolbar(contents)
 		return
 	}
-	layout.FlowToolbar(c, contents)
+	layout.FlowToolbar(contents)
 }
 
 // Reload rereads both panes, so the one behind the switch is current when it is

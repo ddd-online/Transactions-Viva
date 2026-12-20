@@ -14,10 +14,10 @@ import (
 //
 // The body is the group's content, usually a Card or the odd header; an empty
 // name is a group with content only (a card of rows under the page title).
-func Section(c ui.C, title string, body func()) {
-	ui.Column(c).FillWidth().Shrink(0).Gap(layout.Gap).Children(func() {
+func Section(title string, body func()) {
+	ui.Column().FillWidth().Shrink(0).Gap(layout.Gap).Children(func() {
 		if title != "" {
-			typography.Section(c, title)
+			typography.Section(title)
 		}
 		body()
 	})
@@ -29,16 +29,16 @@ func Section(c ui.C, title string, body func()) {
 //
 // The caller declares the rows and the dividers between them, so a row can hold
 // any control without this component guessing.
-func Group(c ui.C, title string, rows func()) {
-	Section(c, title, func() { Card(c, rows) })
+func Group(title string, rows func()) {
+	Section(title, func() { Card(rows) })
 }
 
 // Card is the bordered surface of a settings card without its title: the rows
 // a page shows under its own heading (账本管理) use it directly, so every card
 // in the panel has the same chrome as the titled ones.
-func Card(c ui.C, rows func()) {
-	theme := c.Theme()
-	ui.Column(c).FillWidth().Background(theme.Card).
+func Card(rows func()) {
+	theme := ui.PageTheme()
+	ui.Column().FillWidth().Background(theme.Card).
 		Radius(theme.Metrics.RadiusSurface).Border(1, theme.Border).
 		Children(rows)
 }
@@ -49,27 +49,27 @@ func Card(c ui.C, rows func()) {
 //
 // The row is two control heights tall and grows when an explanation needs more
 // than the two lines it is limited to.
-func Row(c ui.C, title, description string, control func()) {
-	theme := c.Theme()
+func Row(title, description string, control func()) {
+	theme := ui.PageTheme()
 	metrics := theme.Metrics
-	ui.Row(c).MinHeight(metrics.ControlHeight * 2).Shrink(0).PadX(metrics.PadSurface).
+	ui.Row().MinHeight(metrics.ControlHeight * 2).Shrink(0).PadX(metrics.PadSurface).
 		Gap(metrics.GapItem * 2).Items(ui.Center).Children(func() {
-		ui.Column(c).Grow(1).Children(func() {
+		ui.Column().Grow(1).Children(func() {
 			// No half weight: on a Chinese face 500 draws as 400, so a row's
 			// name would look like its explanation. The name is the row's
 			// only unbounded text (a ledger can be named anything), so it
 			// keeps one line and ends with … instead of running into the
 			// control on the right.
-			typography.Body(c, title).FillWidth().Ellipsis()
+			typography.Body(title).FillWidth().Ellipsis()
 			if description != "" {
-				typography.CaptionParagraph(c, description, 2)
+				typography.CaptionParagraph(description, 2)
 			}
 		})
 		if control != nil {
 			// The control area can hmore than one control (a ledger row's
 			// 当前 mark beside its edit and delete buttons), so its parts keep
 			// the row's item gap instead of touching.
-			ui.Row(c).Shrink(0).Items(ui.Center).Justify(ui.End).
+			ui.Row().Shrink(0).Items(ui.Center).Justify(ui.End).
 				Gap(metrics.GapItem).Children(control)
 		}
 	})

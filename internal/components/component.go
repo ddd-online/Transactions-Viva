@@ -3,8 +3,8 @@
 // one page uses belongs in that page's controls subpackage instead
 // (internal/pages/<page>/controls).
 //
-// A component here is an ordinary page function — func Name(c ui.C, ...) ui.Box
-// — and never owns a ui.C, Box or goroutine past the paint.
+// A component here is an ordinary page function — func Name(...) ui.Box —
+// and never owns a Box or goroutine past the paint.
 package components
 
 import (
@@ -23,23 +23,23 @@ import (
 //
 // The diary rail and the notes page both keep their commands this way, so the two
 // headers cannot drift apart.
-func IconKey(c ui.C, label string, icon gfx.Icon, action func()) ui.Box {
-	return IconKeySized(c, label, icon, 16, action)
+func IconKey(label string, icon gfx.Icon, action func()) ui.Box {
+	return IconKeySized(label, icon, 16, action)
 }
 
 // IconKeySized is IconKey with a mark of its own size: a glyph that fills its box
 // corner to corner reads a size larger than the rest of the set, so it takes one
 // step down.
-func IconKeySized(c ui.C, label string, icon gfx.Icon, size float32, action func()) ui.Box {
-	theme := c.Theme()
-	button := ui.ButtonBase(c, label).Size(28, 28).
+func IconKeySized(label string, icon gfx.Icon, size float32, action func()) ui.Box {
+	theme := ui.PageTheme()
+	button := ui.ButtonBase(label).Size(28, 28).
 		Radius(theme.Metrics.RadiusControl).
 		Hover(ui.Look{}.Background(state.Hover(*theme))).
 		Pressed(ui.Look{}.Background(state.Pressed(*theme))).
 		Focus(ui.Look{}.Ring(2, theme.Ring)).
 		Tooltip(label)
 	button.Children(func() {
-		ui.Icon(c, icon).Size(size, size)
+		ui.Icon(icon).Size(size, size)
 	})
 	if button.Clicked() {
 		action()
@@ -50,10 +50,10 @@ func IconKeySized(c ui.C, label string, icon gfx.Icon, size float32, action func
 // Pending is the honest state of a screen whose structure exists but whose
 // content has not been implemented yet. It names what will live there, so the
 // scaffold never pretends to be existing data.
-func Pending(c ui.C, title, note string) {
-	metrics := c.Theme().Metrics
-	ui.Column(c).Grow(1).FillWidth().Pad(metrics.PadSurface * 2).Gap(metrics.GapItem).Center().Children(func() {
-		typography.Title(c, title).TextCenter()
-		typography.BodyParagraph(c, note, 4).Muted().TextCenter()
+func Pending(title, note string) {
+	metrics := ui.PageTheme().Metrics
+	ui.Column().Grow(1).FillWidth().Pad(metrics.PadSurface * 2).Gap(metrics.GapItem).Center().Children(func() {
+		typography.Title(title).TextCenter()
+		typography.BodyParagraph(note, 4).Muted().TextCenter()
 	})
 }

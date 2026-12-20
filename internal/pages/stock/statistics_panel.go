@@ -284,23 +284,23 @@ func (p *statisticsPanel) Key(event gfx.KeyEvent) gfx.EventResult {
 // body declares the statistics pane under the merged 记录 screen's toolbar: the
 // eight settlement cards over the curve, or the detail table, as the screen's
 // 统计 / 明细 switch chose.
-func (p *statisticsPanel) body(c ui.C) {
+func (p *statisticsPanel) body() {
 	if p.repo == nil || p.active() == "" {
-		emptyAccountPage(c)
+		emptyAccountPage()
 		return
 	}
 	if p.errorMessage != "" {
-		layout.ErrorBanner(c, p.errorMessage)
+		layout.ErrorBanner(p.errorMessage)
 	}
 	if len(p.stats.Points) == 0 {
-		p.empty(c)
+		p.empty()
 		return
 	}
 	if p.view == statisticsDetail {
-		p.detail(c)
+		p.detail()
 		return
 	}
-	p.summary(c)
+	p.summary()
 }
 
 // clearHover drops the curve's hovered point, as leaving the 统计 pane does.
@@ -311,18 +311,18 @@ func (p *statisticsPanel) clearHover() {
 
 // filters are the pane's own controls on the toolbar's trailing edge: how the
 // settlements are narrowed and grouped.
-func (p *statisticsPanel) filters(c ui.C) {
+func (p *statisticsPanel) filters() {
 	// The account and the switches stay left; the settlement filters sit at the
 	// right edge of the toolbar.
-	ui.Spacer(c)
-	if ui.Choice(c, &p.rangeMode, statisticsRangeValues[:], func(value statisticsRange) string {
+	ui.Spacer()
+	if ui.Choice(&p.rangeMode, statisticsRangeValues[:], func(value statisticsRange) string {
 		return statisticsRangeLabels[value]
 	}).Changed() {
 		p.filterChanged()
 	}
 	switch p.rangeMode {
 	case statisticsRangeTime:
-		datepicker.Picker(c, &p.rangePick, datepicker.Spec{
+		datepicker.Picker(&p.rangePick, datepicker.Spec{
 			Label: "统计月份范围", Start: p.startDate, End: p.endDate,
 			Grain: datepicker.ByMonth, Periods: true, Width: 210,
 			Placeholder: "全部月份", Viewport: p.bounds,
@@ -332,19 +332,19 @@ func (p *statisticsPanel) filters(c ui.C) {
 			},
 		})
 	case statisticsRangeRecent:
-		if ui.TextField(c, &p.recentText, "最近 N 笔", "N").
+		if ui.TextField(&p.recentText, "最近 N 笔", "N").
 			Width(statisticsRecentWidth).Mono().Submitted() {
 			p.applyRecent()
 		}
 	}
 	// The two selects wrap together: a narrow toolbar should leave a
 	// balanced second row, not one orphaned control at its left edge.
-	ui.Row(c).Gap(layout.Gap).Items(ui.Center).Children(func() {
+	ui.Row().Gap(layout.Gap).Items(ui.Center).Children(func() {
 		// The detail table is always per settlement: the grouping only changes
 		// the curve, so the control is only shown where it does something.
 		if p.view == statisticsSummary {
 			p.strategyPick = p.strategy
-			if selectbox.Select(c, &p.strategyPick, statisticsStrategyValues[:], func(value domain.StockStatisticsStrategy) string {
+			if selectbox.Select(&p.strategyPick, statisticsStrategyValues[:], func(value domain.StockStatisticsStrategy) string {
 				if value == domain.StockStatisticsGrouped {
 					return "分组统计"
 				}
@@ -356,7 +356,7 @@ func (p *statisticsPanel) filters(c ui.C) {
 		}
 		p.tagPick = p.tag
 		choices := append([]string{""}, p.tagOptions...)
-		if selectbox.Select(c, &p.tagPick, choices, func(value string) string {
+		if selectbox.Select(&p.tagPick, choices, func(value string) string {
 			if value == "" {
 				return "全部标签"
 			}
@@ -388,29 +388,29 @@ func (p *statisticsPanel) applyRecent() {
 
 // empty is the one empty state both panes share; it fills the room below the
 // toolbar so the icon and sentence are centered in the page.
-func (p *statisticsPanel) empty(c ui.C) {
-	emptystate.Page(c, &icons.ChartCandlestick, "暂无已结算的轮次", "", nil)
+func (p *statisticsPanel) empty() {
+	emptystate.Page(&icons.ChartCandlestick, "暂无已结算的轮次", "", nil)
 }
 
 // summary is the cards and the curve, in a page that scrolls when the window
 // is shorter than the content.
-func (p *statisticsPanel) summary(c ui.C) {
-	fill := c.Bounds().Height >= 800
+func (p *statisticsPanel) summary() {
+	fill := ui.PageBounds().Height >= 800
 	content := func() {
-		typography.Section(c, "结算统计")
-		p.cards(c)
-		p.chartSection(c, fill)
+		typography.Section("结算统计")
+		p.cards()
+		p.chartSection(fill)
 	}
 	if !fill {
-		p.pageScroll.Area(ui.Scroll(c).Grow(1)).Children(func() {
-			ui.Column(c).FillWidth().PadX(layout.Inset).PadY(layout.BlockGap).
+		p.pageScroll.Area(ui.Scroll().Grow(1)).Children(func() {
+			ui.Column().FillWidth().PadX(layout.Inset).PadY(layout.BlockGap).
 				Gap(layout.GroupGap).Children(content)
 		})
 		return
 	}
 	// The chart fills what the cards leave, so a tall window has no blank
 	// strip under the curve.
-	ui.Column(c).Grow(1).FillWidth().PadX(layout.Inset).PadY(layout.BlockGap).
+	ui.Column().Grow(1).FillWidth().PadX(layout.Inset).PadY(layout.BlockGap).
 		Gap(layout.GroupGap).Children(content)
 }
 
@@ -437,12 +437,12 @@ func (p *statisticsPanel) latest() (domain.StockStatisticsPoint, bool) {
 // cards are the eight readings. All of them read the same point: the last one
 // of the selected series, so a range or strategy switch changes all eight
 // together.
-func (p *statisticsPanel) cards(c ui.C) {
+func (p *statisticsPanel) cards() {
 	latest, ok := p.latest()
 	if !ok {
 		return
 	}
-	theme := c.Theme()
+	theme := ui.PageTheme()
 	pnlLabel := "已实现盈亏"
 	if p.strategy == domain.StockStatisticsGrouped {
 		pnlLabel = "分组盈亏"
@@ -473,9 +473,9 @@ func (p *statisticsPanel) cards(c ui.C) {
 			statPercent(latest.MaxDrawdownPct), "从高点回落 " + money(latest.MaxDrawdown),
 			true, nil},
 	}
-	layout.MetricGrid(c, len(cards), 4, func(c ui.C, index int) {
+	layout.MetricGrid(len(cards), 4, func(index int) {
 		card := cards[index]
-		p.card(c, card.label, card.hint, card.value, card.caption, card.amount, card.color)
+		p.card(card.label, card.hint, card.value, card.caption, card.amount, card.color)
 	})
 }
 
@@ -483,19 +483,19 @@ func (p *statisticsPanel) cards(c ui.C) {
 // optional caption. The width is fixed so the Flow can fit four in a row. The
 // hint hangs on the card's own pointer region (not on the label): a hint that
 // needs no click must not add eight tab stops to the page.
-func (p *statisticsPanel) card(c ui.C, label, hint, value, caption string, amount bool, color *gfx.Color) {
+func (p *statisticsPanel) card(label, hint, value, caption string, amount bool, color *gfx.Color) {
 	var id gfx.ID
 	if hint != "" {
-		id = ui.ID(c)
+		id = ui.ID()
 	}
-	column := ui.Column(c).Grow(1).Basis(0).Gap(4)
+	column := ui.Column().Grow(1).Basis(0).Gap(4)
 	if hint != "" {
 		column = column.HitWith(id, label, gfx.HitOptions{SkipFocus: true}).
 			Tooltip(hint)
 	}
 	column.Children(func() {
-		typography.Caption(c, label)
-		figure := typography.Figure(c, value).Ellipsis()
+		typography.Caption(label)
+		figure := typography.Figure(value).Ellipsis()
 		if color != nil {
 			figure.Color(*color)
 		}
@@ -503,30 +503,30 @@ func (p *statisticsPanel) card(c ui.C, label, hint, value, caption string, amoun
 			// A note that carries an amount keeps the money face, so the
 			// figure sits in the same face as the card above it.
 			if amount {
-				typography.CaptionMoney(c, caption).MaxLines(2)
+				typography.CaptionMoney(caption).MaxLines(2)
 			} else {
-				typography.Caption(c, caption).MaxLines(2)
+				typography.Caption(caption).MaxLines(2)
 			}
 		}
 	})
 }
 
 // chartSection is the 统计曲线 block: the metric switch above Viva's area chart.
-func (p *statisticsPanel) chartSection(c ui.C, fill bool) {
+func (p *statisticsPanel) chartSection(fill bool) {
 	points := p.chartPoints()
 	if len(points) == 0 {
 		return
 	}
-	theme := c.Theme()
-	section := ui.Column(c).Gap(layout.BlockGap)
+	theme := ui.PageTheme()
+	section := ui.Column().Gap(layout.BlockGap)
 	if fill {
 		section = section.Grow(1)
 	}
 	section.Children(func() {
-		ui.Row(c).FillWidth().Gap(layout.Gap).Items(ui.Center).Children(func() {
-			typography.Section(c, "统计曲线")
-			ui.Spacer(c)
-			if ui.Choice(c, &p.metric, statisticsMetricValues[:], func(metric domain.StockMetric) string {
+		ui.Row().FillWidth().Gap(layout.Gap).Items(ui.Center).Children(func() {
+			typography.Section("统计曲线")
+			ui.Spacer()
+			if ui.Choice(&p.metric, statisticsMetricValues[:], func(metric domain.StockMetric) string {
 				return statisticsMetricLabel(metric, p.strategy)
 			}).Changed() {
 				p.chartState.Clear()
@@ -534,8 +534,8 @@ func (p *statisticsPanel) chartSection(c ui.C, fill bool) {
 				p.chartVersion++
 			}
 		})
-		p.chartHit = ui.ID(c)
-		card := ui.Row(c).FillWidth()
+		p.chartHit = ui.ID()
+		card := ui.Row().FillWidth()
 		if fill {
 			// The card takes the height the summary leaves and the whole width;
 			// the plot stretches inside it with its own 12 px inset. A time
@@ -547,7 +547,7 @@ func (p *statisticsPanel) chartSection(c ui.C, fill bool) {
 		}
 		card.Radius(theme.Metrics.RadiusSurface).Border(1, theme.Border).
 			Background(theme.Card).Children(func() {
-			ui.Slot(c).Fill().Draw(p.drawChart)
+			ui.Slot().Fill().Draw(p.drawChart)
 		})
 	})
 }
@@ -819,30 +819,30 @@ func detailTableSize(available float32) (table float32, widths [detailColumnCoun
 }
 
 // detail is the newest-first table of every settlement, 15 rows a page.
-func (p *statisticsPanel) detail(c ui.C) {
+func (p *statisticsPanel) detail() {
 	rows := p.detailRows
 	pages := max((len(rows)+statisticsDetailSize-1)/statisticsDetailSize, 1)
 	page := min(max(p.page, 1), pages)
 	start := (page - 1) * statisticsDetailSize
 	end := min(start+statisticsDetailSize, len(rows))
-	ui.Column(c).Grow(1).FillWidth().Children(func() {
+	ui.Column().Grow(1).FillWidth().Children(func() {
 		// The table is its own scroll area: rows scroll vertically, the 13
 		// columns scroll sideways at the minimum window width, and the pagination
 		// stays on the page's bottom edge. The viewport width, not the window,
 		// decides how far the stock column stretches, so the last column ends at
 		// the scroll edge instead of under the page padding.
-		area := ui.Scroll(c).Grow(1).Sideways().Scrollbars()
+		area := ui.Scroll().Grow(1).Sideways().Scrollbars()
 		tableWidth, widths := detailTableSize(area.ScrollState().ViewportWidth)
 		area.Children(func() {
-			ui.Column(c).Width(tableWidth).Children(func() {
-				p.detailHeader(c, tableWidth, widths)
+			ui.Column().Width(tableWidth).Children(func() {
+				p.detailHeader(tableWidth, widths)
 				for index := start; index < end; index++ {
-					p.detailRow(c, rows[index], tableWidth, widths)
+					p.detailRow(rows[index], tableWidth, widths)
 				}
 			})
 		})
-		ui.Divider(c)
-		pagination.Bar(c, pagination.Spec{
+		ui.Divider()
+		pagination.Bar(pagination.Spec{
 			Total: len(rows), Page: page, Size: &p.detailSize,
 			PageSizes: []int{statisticsDetailSize},
 			OnPage: func(next int) {
@@ -852,14 +852,14 @@ func (p *statisticsPanel) detail(c ui.C) {
 	})
 }
 
-func (p *statisticsPanel) detailHeader(c ui.C, tableWidth float32, widths [detailColumnCount]float32) {
+func (p *statisticsPanel) detailHeader(tableWidth float32, widths [detailColumnCount]float32) {
 	headers := [...]string{
 		"建仓", "清仓", "股票", "标签", "盈亏", "累计", "胜负", "胜率",
 		"平均盈利", "平均亏损", "盈亏比", "期望值", "回撤",
 	}
-	layout.TableHeader(c, layout.TableHeaderSpec{Width: tableWidth, PadX: detailPadX, Gap: detailGap}, func(c ui.C) {
+	layout.TableHeader(layout.TableHeaderSpec{Width: tableWidth, PadX: detailPadX, Gap: detailGap}, func() {
 		for index, header := range headers {
-			cell := typography.Caption(c, header).Width(widths[index]).Ellipsis()
+			cell := typography.Caption(header).Width(widths[index]).Ellipsis()
 			switch index {
 			case detailOpened, detailClosed, detailTag:
 				cell.TextCenter()
@@ -870,52 +870,53 @@ func (p *statisticsPanel) detailHeader(c ui.C, tableWidth float32, widths [detai
 	})
 }
 
-func (p *statisticsPanel) detailRow(c ui.C, point domain.StockStatisticsPoint, tableWidth float32, widths [detailColumnCount]float32) {
-	theme := c.Theme()
-	row := ui.Row(c.KeyInt(point.Sequence)).Height(layout.RowHeight).
+func (p *statisticsPanel) detailRow(point domain.StockStatisticsPoint, tableWidth float32, widths [detailColumnCount]float32) {
+	theme := ui.PageTheme()
+	ui.KeyInt(point.Sequence)
+	row := ui.Row().Height(layout.RowHeight).
 		Width(tableWidth).PadX(detailPadX).Gap(detailGap).Items(ui.Center)
 	// The row needs an identity before a right click can open its menu: the
 	// commands belong to the settlement, not to one cell of it.
-	row = row.Hit(ui.ID(c), "第 "+strconv.Itoa(point.Sequence)+" 笔 · "+
+	row = row.Hit(ui.ID(), "第 "+strconv.Itoa(point.Sequence)+" 笔 · "+
 		strings.TrimSpace(point.StockName+" "+point.StockCode))
-	stockMenu(c, row, point.StockCode, point.StockName, p.watched, p.addWatch, p.toaster)
+	stockMenu(row, point.StockCode, point.StockName, p.watched, p.addWatch, p.toaster)
 	row.Children(func() {
-		detailDate(c, point.OpenedAt, widths[detailOpened])
-		detailDate(c, point.ClosedAt, widths[detailClosed])
-		p.detailStock(c, point, widths[detailStock])
+		detailDate(point.OpenedAt, widths[detailOpened])
+		detailDate(point.ClosedAt, widths[detailClosed])
+		p.detailStock(point, widths[detailStock])
 		tag := point.Tag
 		if tag == "" {
 			tag = "—"
 		}
-		ui.Text(c, tag).FontSize(typography.SizeBody).Muted().
+		ui.Text(tag).FontSize(typography.SizeBody).Muted().
 			Width(widths[detailTag]).TextCenter().Ellipsis()
-		detailMoney(c, point.Pnl, widths[detailPnl], statColor(*theme, point.Pnl))
-		detailMoney(c, point.TotalPnl, widths[detailTotal], nil)
-		ui.Text(c, winLossText(point)).FontSize(typography.SizeCaption).
+		detailMoney(point.Pnl, widths[detailPnl], statColor(*theme, point.Pnl))
+		detailMoney(point.TotalPnl, widths[detailTotal], nil)
+		ui.Text(winLossText(point)).FontSize(typography.SizeCaption).
 			Width(widths[detailWinLoss]).TextEnd().Ellipsis()
-		ui.Text(c, statPercent(point.WinRate)).FontSize(typography.SizeBody).Mono().
+		ui.Text(statPercent(point.WinRate)).FontSize(typography.SizeBody).Mono().
 			Width(widths[detailWinRate]).TextEnd()
 		if point.AvgWin > 0 {
 			color := semantic.Expense(*theme)
-			detailMoney(c, point.AvgWin, widths[detailAvgWin], &color)
+			detailMoney(point.AvgWin, widths[detailAvgWin], &color)
 		} else {
-			detailDash(c, widths[detailAvgWin])
+			detailDash(widths[detailAvgWin])
 		}
 		if point.AvgLoss > 0 {
 			color := semantic.Income(*theme)
-			detailMoneyText(c, signedMoney(-point.AvgLoss), widths[detailAvgLoss], &color)
+			detailMoneyText(signedMoney(-point.AvgLoss), widths[detailAvgLoss], &color)
 		} else {
-			detailDash(c, widths[detailAvgLoss])
+			detailDash(widths[detailAvgLoss])
 		}
-		ui.Text(c, ratioText(point.PnlRatio)).FontSize(typography.SizeBody).Mono().
+		ui.Text(ratioText(point.PnlRatio)).FontSize(typography.SizeBody).Mono().
 			Width(widths[detailRatio]).TextEnd()
-		detailMoney(c, point.Expectancy, widths[detailExpectancy],
+		detailMoney(point.Expectancy, widths[detailExpectancy],
 			statColor(*theme, point.Expectancy))
-		ui.Column(c).Width(widths[detailDrawdown]).Gap(0).Items(ui.End).
+		ui.Column().Width(widths[detailDrawdown]).Gap(0).Items(ui.End).
 			Children(func() {
-				ui.Text(c, statPercent(point.MaxDrawdownPct)).FontSize(typography.SizeCaption).
+				ui.Text(statPercent(point.MaxDrawdownPct)).FontSize(typography.SizeCaption).
 					Mono().Color(semantic.Income(*theme))
-				ui.Text(c, money(point.MaxDrawdown)).FontSize(typography.SizeCaption).
+				ui.Text(money(point.MaxDrawdown)).FontSize(typography.SizeCaption).
 					Mono().Color(semantic.Income(*theme))
 			})
 	})
@@ -923,49 +924,49 @@ func (p *statisticsPanel) detailRow(c ui.C, point domain.StockStatisticsPoint, t
 
 // detailStock is the one cell that does something: it opens the round on the
 // 记录 screen when the section has wired that jump.
-func (p *statisticsPanel) detailStock(c ui.C, point domain.StockStatisticsPoint, width float32) {
+func (p *statisticsPanel) detailStock(point domain.StockStatisticsPoint, width float32) {
 	label := strings.TrimSpace(point.StockName + " " + point.StockCode)
 	clickable := point.RoundID != "" && p.onOpenRound != nil
 	var id gfx.ID
 	if clickable {
 		// ui.ID names the next element, so it is asked for before the text.
-		id = ui.ID(c)
+		id = ui.ID()
 	}
-	cell := ui.Text(c, label).FontSize(typography.SizeBody).
+	cell := ui.Text(label).FontSize(typography.SizeBody).
 		Width(width).TextEnd().Ellipsis()
 	if !clickable {
 		return
 	}
-	cell.Color(c.Theme().Primary)
+	cell.Color(ui.PageTheme().Primary)
 	cell.HitWith(id, "查看这一轮交易", gfx.HitOptions{Cursor: gfx.PointerCursorHand}).
-		Focus(ui.Look{}.Ring(2, c.Theme().Ring))
+		Focus(ui.Look{}.Ring(2, ui.PageTheme().Ring))
 	if cell.Clicked() {
 		code, roundID := point.StockCode, point.RoundID
-		c.After(func() { p.onOpenRound(code, roundID) })
+		ui.After(func() { p.onOpenRound(code, roundID) })
 	}
 }
 
 // ---------------- formatting ----------------
 
-func detailDate(c ui.C, at int64, width float32) {
-	ui.Text(c, statDate(at)).FontSize(typography.SizeCaption).Mono().
+func detailDate(at int64, width float32) {
+	ui.Text(statDate(at)).FontSize(typography.SizeCaption).Mono().
 		Width(width).TextCenter()
 }
 
-func detailMoney(c ui.C, cents int64, width float32, color *gfx.Color) {
-	detailMoneyText(c, money(cents), width, color)
+func detailMoney(cents int64, width float32, color *gfx.Color) {
+	detailMoneyText(money(cents), width, color)
 }
 
-func detailMoneyText(c ui.C, text string, width float32, color *gfx.Color) {
-	cell := ui.Text(c, text).FontSize(typography.SizeBody).Mono().
+func detailMoneyText(text string, width float32, color *gfx.Color) {
+	cell := ui.Text(text).FontSize(typography.SizeBody).Mono().
 		Width(width).TextEnd()
 	if color != nil {
 		cell.Color(*color)
 	}
 }
 
-func detailDash(c ui.C, width float32) {
-	ui.Text(c, "—").FontSize(typography.SizeBody).Mono().Width(width).TextEnd()
+func detailDash(width float32) {
+	ui.Text("—").FontSize(typography.SizeBody).Mono().Width(width).TextEnd()
 }
 
 // statDate is a settlement time as the app's local date.

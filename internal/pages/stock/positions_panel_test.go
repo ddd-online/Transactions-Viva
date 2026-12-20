@@ -9,6 +9,7 @@ import (
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 
 	"transactions/internal/components/layout"
 	"transactions/internal/domain"
@@ -215,11 +216,11 @@ func positionsTestDriverSize(t *testing.T, panel *positionsPanel, width, height 
 	// screen's toolbar (账户 / 资产 / 持仓 / 建仓) with the positions body.
 	screen := newAccountScreen(newAccountPanel(panel.accounts, panel.feed), panel)
 	screen.view = accountPositions
-	page := ui.NewPage(ui.PageConfig{View: func(c ui.C) {
-		screen.View(c)
-		ui.Toasts(c, panel.toaster)
+	page := ui.NewPage(ui.PageConfig{View: func() {
+		screen.View()
+		ui.Toasts(panel.toaster)
 	}})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: width, Height: height}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: width, Height: height}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -371,7 +372,9 @@ func TestPositionsFillsTheCodeFromTheName(t *testing.T) {
 
 	positionsTestClick(t, driver, "建仓")
 	positionsTestType(t, driver, "股票名称", "贵州茅台")
-	pagetest.Advance(t, driver, 50*time.Millisecond)
+	pagetest.Wait(t, driver, "the name to resolve to its code", func() bool {
+		return panel.tradePair.code == "600519"
+	})
 	if panel.tradePair.code != "600519" {
 		t.Fatalf("code = %q, want the one the name resolved to", panel.tradePair.code)
 	}

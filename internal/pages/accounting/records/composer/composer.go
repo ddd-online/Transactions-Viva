@@ -126,71 +126,71 @@ func (state *State) Close() {
 }
 
 // View declares the dialog while it is open.
-func (state *State) View(c ui.C, spec Spec) {
+func (state *State) View(spec Spec) {
 	title := "新增记录"
 	if state.draft.EditingID != "" {
 		title = "编辑记录"
 	}
-	ui.Modal(c, &state.open, title, ui.ModalSpec{Width: 640}, func() {
-		ui.Column(c).FillWidth().Gap(14).Children(func() {
-			state.templateField(c, spec)
-			ui.Row(c).Gap(12).Children(func() {
-				state.formField(c, &state.fields.date, "日期", func() {
-					datepicker.Picker(c, &state.datePick,
-						state.dateSpec("日期", "YYYY-MM-DD", &state.draft.Date, c.Bounds()))
+	ui.Modal(&state.open, title, ui.ModalSpec{Width: 640}, func() {
+		ui.Column().FillWidth().Gap(14).Children(func() {
+			state.templateField(spec)
+			ui.Row().Gap(12).Children(func() {
+				state.formField(&state.fields.date, "日期", func() {
+					datepicker.Picker(&state.datePick,
+						state.dateSpec("日期", "YYYY-MM-DD", &state.draft.Date, ui.PageBounds()))
 				})
-				state.formField(c, &state.fields.kind, "类型", func() {
-					ui.Choice(c, &state.draft.Kind, kindLabels, nil).Grow(1)
+				state.formField(&state.fields.kind, "类型", func() {
+					ui.Choice(&state.draft.Kind, kindLabels, nil).Grow(1)
 				})
 			})
-			ui.Row(c).Gap(12).Children(func() {
-				state.formField(c, &state.fields.category, "分类", func() {
-					selectbox.Select(c, &state.draft.Category,
+			ui.Row().Gap(12).Children(func() {
+				state.formField(&state.fields.category, "分类", func() {
+					selectbox.Select(&state.draft.Category,
 						spec.Categories(state.draft.Kind, state.draft.Category), nil).
 						Placeholder("选择分类").Label("分类")
 				})
-				state.formField(c, &state.fields.tags, "标签", func() { state.multiSelect(c, spec) })
+				state.formField(&state.fields.tags, "标签", func() { state.multiSelect(spec) })
 			})
-			ui.Row(c).Gap(12).Children(func() {
-				state.formField(c, &state.fields.mark, "标记", func() {
-					selectbox.Select(c, &state.mark, markLabels[:], nil).Placeholder("选择标记")
+			ui.Row().Gap(12).Children(func() {
+				state.formField(&state.fields.mark, "标记", func() {
+					selectbox.Select(&state.mark, markLabels[:], nil).Placeholder("选择标记")
 				})
-				state.formField(c, &state.fields.eventDate, "关联事件日期", func() {
-					datepicker.Picker(c, &state.eventPick,
-						state.dateSpec("关联事件日期", "请选择日期", &state.draft.EventDate, c.Bounds()))
+				state.formField(&state.fields.eventDate, "关联事件日期", func() {
+					datepicker.Picker(&state.eventPick,
+						state.dateSpec("关联事件日期", "请选择日期", &state.draft.EventDate, ui.PageBounds()))
 				})
 			})
-			state.wideFormField(c, &state.fields.description, "描述", func() {
-				ui.TextField(c, &state.draft.Description, "描述", "例如：午餐 · 公司楼下")
+			state.wideFormField(&state.fields.description, "描述", func() {
+				ui.TextField(&state.draft.Description, "描述", "例如：午餐 · 公司楼下")
 			})
-			state.wideFormField(c, &state.fields.amount, "金额", func() {
-				ui.TextField(c, &state.draft.Amount, "金额", "0.00").Mono()
+			state.wideFormField(&state.fields.amount, "金额", func() {
+				ui.TextField(&state.draft.Amount, "金额", "0.00").Mono()
 			})
 			if state.err != "" {
-				layout.StatusLine(c, state.err, func(c ui.C) {
-					typography.Caption(c, state.err).Color(c.Theme().Danger)
+				layout.StatusLine(state.err, func() {
+					typography.Caption(state.err).Color(ui.PageTheme().Danger)
 				})
 			}
-			ui.Divider(c)
+			ui.Divider()
 		})
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
+		if ui.Button("取消").Outline().Clicked() {
 			state.open = false
 		}
 		action := "创建"
 		if state.draft.EditingID != "" {
 			action = "保存"
 		}
-		if ui.Button(c, action).Clicked() {
+		if ui.Button(action).Clicked() {
 			state.save(spec)
 		}
 	})
 }
 
 // templateField is the 模板 row: the template picker and 保存为模板.
-func (state *State) templateField(c ui.C, spec Spec) {
-	state.wideFormField(c, &state.fields.template, "模板", func() {
-		ui.Row(c).Gap(8).Children(func() {
+func (state *State) templateField(spec Spec) {
+	state.wideFormField(&state.fields.template, "模板", func() {
+		ui.Row().Gap(8).Children(func() {
 			templates := spec.Templates()
 			ids := make([]string, len(templates))
 			for index := range templates {
@@ -204,7 +204,7 @@ func (state *State) templateField(c ui.C, spec Spec) {
 				}
 				return id
 			}
-			pick := selectbox.Select(c, &state.templateID, ids, name).Grow(1)
+			pick := selectbox.Select(&state.templateID, ids, name).Grow(1)
 			if len(ids) == 0 {
 				// A workspace starts without templates; the field says so
 				// instead of looking ready and ignoring every press.
@@ -215,29 +215,29 @@ func (state *State) templateField(c ui.C, spec Spec) {
 			if pick.Changed() {
 				state.applyTemplate(spec)
 			}
-			if ui.Button(c, "保存为模板").Secondary().Clicked() {
+			if ui.Button("保存为模板").Secondary().Clicked() {
 				state.saveTemplate(spec)
 			}
 		})
 	})
 	if state.templateMsg != "" {
-		typography.Caption(c, state.templateMsg).Color(c.Theme().Success)
+		typography.Caption(state.templateMsg).Color(ui.PageTheme().Success)
 	}
 	if state.templateErr != "" {
-		typography.Caption(c, state.templateErr).Color(c.Theme().Danger)
+		typography.Caption(state.templateErr).Color(ui.PageTheme().Danger)
 	}
 }
 
 // formField declares one half of a two-column form row with Viva's FormField,
 // which owns the title and the control rhythm. Basis(0) makes both halves share
 // the row equally instead of letting the wider control take more than its share.
-func (state *State) formField(c ui.C, field *ui.FormFieldState, label string, body func()) {
-	ui.FormField(c, field, label).Grow(1).Basis(0).Height(formFieldHeight).Children(body)
+func (state *State) formField(field *ui.FormFieldState, label string, body func()) {
+	ui.FormField(field, label).Grow(1).Basis(0).Height(formFieldHeight).Children(body)
 }
 
 // wideFormField is a FormField that takes the dialog's whole width.
-func (state *State) wideFormField(c ui.C, field *ui.FormFieldState, label string, body func()) {
-	ui.FormField(c, field, label).FillWidth().Height(formFieldHeight).Children(body)
+func (state *State) wideFormField(field *ui.FormFieldState, label string, body func()) {
+	ui.FormField(field, label).FillWidth().Height(formFieldHeight).Children(body)
 }
 
 // formFieldHeight is the compact form row: the FormField title and its 32 px
@@ -258,8 +258,8 @@ func (state *State) dateSpec(label, placeholder string, value *string, viewport 
 }
 
 // multiSelect paints the 标签 field and copies a press's result into the draft.
-func (state *State) multiSelect(c ui.C, spec Spec) {
-	state.tags.View(c, tagpicker.Spec{
+func (state *State) multiSelect(spec Spec) {
+	state.tags.View(tagpicker.Spec{
 		Options: func() []string {
 			if spec.TagOptions == nil {
 				return nil

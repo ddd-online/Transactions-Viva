@@ -8,6 +8,7 @@ import (
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 
 	"transactions/internal/components/layout"
 	"transactions/internal/domain"
@@ -135,7 +136,7 @@ func recordLayoutFixture() (layoutRepo, []domain.StockAccount) {
 
 // recordsTestView paints the merged 记录 screen on its 记录 pane, the way the
 // section does: these tests drive the pane, not the tab.
-func recordsTestView(panel *recordsPanel) func(ui.C) {
+func recordsTestView(panel *recordsPanel) func() {
 	screen := newRecordsScreen(panel, newStatisticsPanel(panel.accounts))
 	screen.view = recordsHistory
 	return screen.View
@@ -154,7 +155,7 @@ func TestRecordsPanelFitsMinimumWindow(t *testing.T) {
 
 	theme := ui.LightTheme()
 	page := ui.NewPage(ui.PageConfig{View: recordsTestView(panel), Theme: &theme})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{
 		Width: layoutPageWidth, Height: layoutPageHeight,
 	}), nil)
 	if err != nil {
@@ -206,7 +207,7 @@ func TestRecordsSearchCommandTogglesTheField(t *testing.T) {
 
 	theme := ui.LightTheme()
 	page := ui.NewPage(ui.PageConfig{View: recordsTestView(panel), Theme: &theme})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1500, Height: 900}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 1500, Height: 900}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +265,7 @@ func TestRecordsEmptyPaneOffersTheNextStep(t *testing.T) {
 
 	theme := ui.LightTheme()
 	page := ui.NewPage(ui.PageConfig{View: recordsTestView(panel), Theme: &theme})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 960, Height: 620}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 960, Height: 620}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +338,7 @@ func TestRecordsRoundSections(t *testing.T) {
 
 	theme := ui.LightTheme()
 	page := ui.NewPage(ui.PageConfig{View: recordsTestView(panel), Theme: &theme})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 960, Height: 1100}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 960, Height: 1100}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -397,7 +398,7 @@ func TestLessonsPanelFitsMinimumWindow(t *testing.T) {
 
 	theme := ui.LightTheme()
 	page := ui.NewPage(ui.PageConfig{View: panel.View, Theme: &theme})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{
 		Width: layoutPageWidth, Height: layoutPageHeight,
 	}), nil)
 	if err != nil {
@@ -483,7 +484,7 @@ func TestLessonsPanelComposerFromRound(t *testing.T) {
 
 	theme := ui.LightTheme()
 	page := ui.NewPage(ui.PageConfig{View: panel.View, Theme: &theme})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{
 		Width: layoutPageWidth, Height: layoutPageHeight,
 	}), nil)
 	if err != nil {
@@ -533,7 +534,7 @@ func TestRecordsPanelFocusRound(t *testing.T) {
 
 	theme := ui.LightTheme()
 	page := ui.NewPage(ui.PageConfig{View: recordsTestView(panel), Theme: &theme})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{
 		Width: layoutPageWidth, Height: layoutPageHeight,
 	}), nil)
 	if err != nil {
@@ -566,7 +567,7 @@ func TestRecordsPanelReviewComposer(t *testing.T) {
 
 	theme := ui.LightTheme()
 	page := ui.NewPage(ui.PageConfig{View: recordsTestView(panel), Theme: &theme})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{
 		Width: layoutPageWidth, Height: layoutPageHeight,
 	}), nil)
 	if err != nil {
@@ -600,7 +601,7 @@ func TestRecordsTradeActionsLineUp(t *testing.T) {
 
 	theme := ui.LightTheme()
 	page := ui.NewPage(ui.PageConfig{View: recordsTestView(panel), Theme: &theme})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1200, Height: 1320}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 1200, Height: 1320}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

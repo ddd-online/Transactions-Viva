@@ -287,35 +287,35 @@ func (m *Model) Key(event gfx.KeyEvent) gfx.EventResult {
 	return m.pageScroll.Key(event)
 }
 
-func (m *Model) View(c ui.C) {
-	m.bounds = c.Bounds()
-	layout.Page(c, m.toolbar, func(c ui.C) {
+func (m *Model) View() {
+	m.bounds = ui.PageBounds()
+	layout.Page(m.toolbar, func() {
 		if m.errorMessage != "" {
-			layout.ErrorBanner(c, m.errorMessage)
+			layout.ErrorBanner(m.errorMessage)
 		}
-		ui.Row(c).Grow(1).FillWidth().Children(func() {
-			width := c.Bounds().Width
-			m.rail(c, layout.RailWidth)
-			ui.Divider(c)
-			m.detail(c)
+		ui.Row().Grow(1).FillWidth().Children(func() {
+			width := ui.PageBounds().Width
+			m.rail(layout.RailWidth)
+			ui.Divider()
+			m.detail()
 			if m.linksOpen {
-				ui.Divider(c)
-				m.linksPanel(c, clamp(width*linksShare, linksMin, linksMax))
+				ui.Divider()
+				m.linksPanel(clamp(width*linksShare, linksMin, linksMax))
 			}
 		})
 	})
-	m.addDialog(c)
-	m.deleteEventDialog(c)
-	m.deleteImageDialog(c)
-	m.previewDialog(c)
+	m.addDialog()
+	m.deleteEventDialog()
+	m.deleteImageDialog()
+	m.previewDialog()
 }
 
 // toolbar is the band above the panes: the year, the linked rail's switch and
 // 新增事件. The page read the active ledger from the title bar's menu; this
 // page has no ledger, so the band holds nothing about one.
-func (m *Model) toolbar(c ui.C) {
-	layout.Toolbar(c, func() {
-		datepicker.Picker(c, &m.pick, datepicker.Spec{
+func (m *Model) toolbar() {
+	layout.Toolbar(func() {
+		datepicker.Picker(&m.pick, datepicker.Spec{
 			Label:   "事件年份",
 			Start:   m.year + "-01-01",
 			End:     m.year + "-12-31",
@@ -330,37 +330,37 @@ func (m *Model) toolbar(c ui.C) {
 				m.setYear(start)
 			},
 		})
-		ui.Spacer(c)
+		ui.Spacer()
 		label, icon := "收起关联交易", icons.ChevronRight
 		if !m.linksOpen {
 			label, icon = "展开关联交易", icons.ChevronLeft
 		}
-		if ui.Button(c, label).Ghost().Icon(icon).IconOnly().Tooltip(label).Clicked() {
+		if ui.Button(label).Ghost().Icon(icon).IconOnly().Tooltip(label).Clicked() {
 			m.toggleLinks()
 		}
-		if ui.Button(c, "新增事件").Icon(icons.Plus).Clicked() {
+		if ui.Button("新增事件").Icon(icons.Plus).Clicked() {
 			m.openAdd()
 		}
 	})
 }
 
 // rail is the year's events: a header with the count, then one card per day.
-func (m *Model) rail(c ui.C, width float32) {
-	layout.Rail(c, width, func(c ui.C) {
-		layout.SectionHeader(c, layout.Inset).Children(func() {
-			typography.Section(c, "事件")
-			layout.SectionCount(c, strconv.Itoa(len(m.events)))
-			ui.Spacer(c)
+func (m *Model) rail(width float32) {
+	layout.Rail(width, func() {
+		layout.SectionHeader(layout.Inset).Children(func() {
+			typography.Section("事件")
+			layout.SectionCount(strconv.Itoa(len(m.events)))
+			ui.Spacer()
 		})
-		ui.Divider(c)
+		ui.Divider()
 		if len(m.events) == 0 {
-			emptystate.Notice(c, "暂无事件")
+			emptystate.Notice("暂无事件")
 			return
 		}
-		m.pageScroll.Area(ui.Scroll(c).Grow(1)).Children(func() {
+		m.pageScroll.Area(ui.Scroll().Grow(1)).Children(func() {
 			for index := range m.events {
-				m.card(c, &m.events[index])
-				ui.Divider(c)
+				m.card(&m.events[index])
+				ui.Divider()
 			}
 		})
 	})
@@ -368,8 +368,8 @@ func (m *Model) rail(c ui.C, width float32) {
 
 // card is one event: the 3 px identity bar, a title, the date with its dot and
 // a one-line summary, with the delete command at the top-right.
-func (m *Model) card(c ui.C, event *domain.KeyEvent) {
-	theme := c.Theme()
+func (m *Model) card(event *domain.KeyEvent) {
+	theme := ui.PageTheme()
 	selected := event.Date == m.date
 	tone := toneColor(event.Color, *theme)
 	title := displayTitle(*event)
@@ -377,27 +377,27 @@ func (m *Model) card(c ui.C, event *domain.KeyEvent) {
 	if selected {
 		background = state.Selected(*theme)
 	}
-	c.Key(event.Date)
-	cardID := ui.ID(c)
-	row := ui.Row(c).MinHeight(cardMinHeight).FillWidth().
+	ui.Key(event.Date)
+	cardID := ui.ID()
+	row := ui.Row().MinHeight(cardMinHeight).FillWidth().
 		Background(background).
 		HitWith(cardID, title, gfx.HitOptions{Role: gfx.RoleButton, Selected: selected}).
 		Hover(ui.Look{}.Background(state.Hover(*theme))).
 		Focus(ui.Look{}.Ring(2, theme.Ring))
 	row.Children(func() {
-		ui.Row(c).Width(3).FillHeight().Background(tone)
-		ui.Column(c).Grow(1).MinWidth(0).PadSides(12, 36, 12, 12).Gap(2).Children(func() {
-			name := typography.BodyStrong(c, title).Ellipsis()
+		ui.Row().Width(3).FillHeight().Background(tone)
+		ui.Column().Grow(1).MinWidth(0).PadSides(12, 36, 12, 12).Gap(2).Children(func() {
+			name := typography.BodyStrong(title).Ellipsis()
 			if selected {
 				name.Color(theme.Primary)
 			}
-			ui.Row(c).Gap(4).Items(ui.Center).Children(func() {
-				ui.Row(c).Size(6, 6).Radius(3).Background(tone)
-				typography.Caption(c, shortDate(event.Date))
+			ui.Row().Gap(4).Items(ui.Center).Children(func() {
+				ui.Row().Size(6, 6).Radius(3).Background(tone)
+				typography.Caption(shortDate(event.Date))
 			})
-			typography.Caption(c, summary(event.Content)).Ellipsis()
+			typography.Caption(summary(event.Content)).Ellipsis()
 		})
-		m.cardDelete(c, event, title, cardID, selected)
+		m.cardDelete(event, title, cardID, selected)
 	})
 	if row.Clicked() {
 		m.chooseEvent(event.Date)
@@ -410,16 +410,16 @@ func (m *Model) card(c ui.C, event *domain.KeyEvent) {
 // so moving the pointer onto the key keeps the card lit: without that the card
 // would un-hover, the key would vanish under the pointer, and the click would
 // never land.
-func (m *Model) cardDelete(c ui.C, event *domain.KeyEvent, title string, cardID gfx.ID, selected bool) {
-	theme := c.Theme()
-	c.Key("event-delete-" + event.Date)
-	keyID := ui.ID(c)
-	lit := selected || c.Canvas().Hovered() == cardID || c.Canvas().Hovered() == keyID ||
-		c.Canvas().FocusVisible() == cardID
+func (m *Model) cardDelete(event *domain.KeyEvent, title string, cardID gfx.ID, selected bool) {
+	theme := ui.PageTheme()
+	ui.Key("event-delete-" + event.Date)
+	keyID := ui.ID()
+	lit := selected || ui.Canvas().Hovered() == cardID || ui.Canvas().Hovered() == keyID ||
+		ui.Canvas().FocusVisible() == cardID
 	if !lit {
 		return
 	}
-	remove := ui.ButtonBase(c, "删除事件「"+title+"」").Size(24, 24).Radius(theme.Metrics.RadiusControl).
+	remove := ui.ButtonBase("删除事件「"+title+"」").Size(24, 24).Radius(theme.Metrics.RadiusControl).
 		HitWith(keyID, "删除事件「"+title+"」", gfx.HitOptions{
 			Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand,
 		}).
@@ -428,7 +428,7 @@ func (m *Model) cardDelete(c ui.C, event *domain.KeyEvent, title string, cardID 
 		Tooltip("删除事件").
 		Absolute().Top(6).Right(6)
 	remove.Children(func() {
-		ui.Icon(c, icons.Trash2).Size(16, 16)
+		ui.Icon(icons.Trash2).Size(16, 16)
 	})
 	if remove.Clicked() {
 		m.askDeleteEvent(event.Date, title)

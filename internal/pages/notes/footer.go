@@ -21,17 +21,17 @@ import (
 // character the blocks carry (spaces and punctuation included, the line breaks
 // between blocks left out), 字数 counts words the way a person writing Chinese
 // means them (see domain.NoteWordCount), and 图片数 counts the picture blocks.
-func (m *Model) footer(c ui.C) {
-	theme := c.Theme()
+func (m *Model) footer() {
+	theme := ui.PageTheme()
 	if m.countsDirty {
 		m.countNote()
 	}
-	layout.Footer(c, false, func() {
-		m.saveState(c)
-		ui.Spacer(c)
-		layout.Reading(c, "字符数", strconv.Itoa(m.chars), "", theme.Foreground)
-		layout.Reading(c, "字数", strconv.Itoa(m.words), "", theme.Foreground)
-		layout.Reading(c, "图片数", strconv.Itoa(m.images), "", theme.Foreground)
+	layout.Footer(false, func() {
+		m.saveState()
+		ui.Spacer()
+		layout.Reading("字符数", strconv.Itoa(m.chars), "", theme.Foreground)
+		layout.Reading("字数", strconv.Itoa(m.words), "", theme.Foreground)
+		layout.Reading("图片数", strconv.Itoa(m.images), "", theme.Foreground)
 	})
 }
 

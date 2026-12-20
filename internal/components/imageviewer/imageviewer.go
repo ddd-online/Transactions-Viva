@@ -121,13 +121,13 @@ func (v *Viewer) Shown() bool { return v.open }
 // View declares the dialog while the viewer is open, and reports whether it was:
 // a page ends the picture it keeps when the dialog closed itself (Escape, a
 // press on the dim, or the close button).
-func (v *Viewer) View(c ui.C, spec Spec) bool {
+func (v *Viewer) View(spec Spec) bool {
 	if !v.open {
 		v.restoreMotion()
 		return false
 	}
 	v.spec = spec
-	theme := c.Theme()
+	theme := ui.PageTheme()
 	// The dialog insets its body by the surface padding, and the picture keeps
 	// the same room around itself; asking for the body's width plus that padding
 	// makes the body exactly the picture's width.
@@ -138,7 +138,7 @@ func (v *Viewer) View(c ui.C, spec Spec) bool {
 	if spec.Footer != nil {
 		reserve = theme.Metrics.ControlHeight + theme.Metrics.GapItem
 	}
-	size, shaped := v.fit(c.Bounds(), reserve)
+	size, shaped := v.fit(ui.PageBounds(), reserve)
 	modal := ui.ModalSpec{Width: defaultWidth}
 	height := defaultHeight
 	if shaped {
@@ -148,13 +148,13 @@ func (v *Viewer) View(c ui.C, spec Spec) bool {
 	// A picture cannot fade, so the lightbox paints with motion off: scrim,
 	// panel and picture land together. The setting is given back as soon as the
 	// dialog closes, and a reader who asked for reduced motion keeps it.
-	v.canvas = c.Canvas()
+	v.canvas = ui.Canvas()
 	if !v.reduceSaved {
 		v.reduceBefore, v.reduceSaved = v.canvas.ReduceMotion(), true
 	}
 	v.canvas.SetReduceMotion(true)
-	ui.Modal(c, &v.open, spec.Title, modal, func() {
-		ui.Control(c, spec.Label, &v.handlers).
+	ui.Modal(&v.open, spec.Title, modal, func() {
+		ui.Control(spec.Label, &v.handlers).
 			FillWidth().Height(height).
 			Radius(theme.Metrics.RadiusSurface).Clip().
 			Draw(v.draw)

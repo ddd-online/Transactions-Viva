@@ -38,7 +38,7 @@ var tabLabels = [...]string{"账户", "记录", "观察", "心得", "天梯"}
 // workspace, and the floating panels the navigation closes when it leaves.
 // Every account-aware screen shares the account store.
 type panel interface {
-	View(c ui.C)
+	View()
 	Reload()
 	CloseOverlays()
 }
@@ -544,21 +544,21 @@ func (m *Model) quoteCodes() []string {
 }
 
 // View declares the page.
-func (m *Model) View(c ui.C) {
-	m.feed.ensure(c, m.ActiveAccount(), m.quoteCodes())
+func (m *Model) View() {
+	m.feed.ensure(m.ActiveAccount(), m.quoteCodes())
 	switch m.tab {
 	case tabAccount:
-		m.accountScreen.View(c)
+		m.accountScreen.View()
 	case tabRecords:
-		m.recordsScreen.View(c)
+		m.recordsScreen.View()
 	case tabWatch:
-		m.watch.View(c)
+		m.watch.View()
 	case tabLessons:
-		m.lessons.View(c)
+		m.lessons.View()
 	case tabLadder:
-		m.ladder.View(c)
+		m.ladder.View()
 	}
-	ui.Toasts(c, &m.toaster)
+	ui.Toasts(&m.toaster)
 }
 
 // ReloadOnEnter rereads the section when the shell enters it.

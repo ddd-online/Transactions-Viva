@@ -4,13 +4,12 @@ import (
 	"testing"
 
 	"github.com/vivaui/viva/gfx"
-	"github.com/vivaui/viva/ui"
 )
 
 // viewOnly is a section that declares only the required capability.
 type viewOnly struct{}
 
-func (*viewOnly) View(ui.C) {}
+func (*viewOnly) View() {}
 
 // withCapabilities is a section that declares every optional capability.
 type withCapabilities struct {

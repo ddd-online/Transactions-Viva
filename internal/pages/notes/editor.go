@@ -184,7 +184,7 @@ type slashState struct {
 // grip of the block it shows — and the command menu that hangs off the text. A menu
 // is the framework's, so its panel, rows, hover, clicks and keys are the app's
 // everywhere else too.
-func (m *Model) bodyView(c ui.C) {
+func (m *Model) bodyView() {
 	if m.selected == "" {
 		m.area = nil
 		return
@@ -222,24 +222,24 @@ func (m *Model) bodyView(c ui.C) {
 	// offset the note gives, draws its scrollbar and hands the wheel back to the
 	// page. Its name carries the note, so another note opens at its first line
 	// rather than where the last one was left.
-	c.Key("note-body-" + m.selected)
-	area := ui.ScrollAt(c, m.scroll).Grow(1).FillWidth().Scrollbars().ScrollbarLabels("笔记滚动条", "")
+	ui.Key("note-body-" + m.selected)
+	area := ui.ScrollAt(m.scroll).Grow(1).FillWidth().Scrollbars().ScrollbarLabels("笔记滚动条", "")
 	m.area = area.ScrollState()
 	area.Children(func() {
-		ui.CustomLayout(c, &m.column).FillWidth().Children(func() {
-			body = ui.Control(c, "笔记正文", &m.bodyInput).Draw(m.bodyDraw)
+		ui.CustomLayout(&m.column).FillWidth().Children(func() {
+			body = ui.Control("笔记正文", &m.bodyInput).Draw(m.bodyDraw)
 			if m.column.block >= 0 {
-				m.blockGrip(c, m.column.block)
-				m.headingMark(c, m.column.block)
+				m.blockGrip(m.column.block)
+				m.headingMark(m.column.block)
 			}
 		})
 	})
 	m.gripBlock = m.column.block
-	m.slashMenu(c, body)
-	m.imageContextMenu(c, body)
-	m.codeLanguageMenu(c, body)
-	m.markBar(c)
-	m.linkPopup(c)
+	m.slashMenu(body)
+	m.imageContextMenu(body)
+	m.codeLanguageMenu(body)
+	m.markBar()
+	m.linkPopup()
 	m.settleLinkEditor()
 }
 
@@ -1133,12 +1133,12 @@ func (m *Model) closeSlash() { m.slash = slashState{} }
 // the rows it offers run the same block action as the band and the grip.
 // It is declared after the body, so the body is the control the menu hangs off
 // and the press that chooses a row lands in the menu rather than the text.
-func (m *Model) slashMenu(c ui.C, body ui.Box) {
+func (m *Model) slashMenu(body ui.Box) {
 	if !m.slash.open {
 		return
 	}
 	var first gfx.ID
-	ui.ContextMenuAt(c, body, &m.slash.open, m.slash.at, func(items *ui.MenuItems) {
+	ui.ContextMenuAt(body, &m.slash.open, m.slash.at, func(items *ui.MenuItems) {
 		for _, command := range bodyCommands {
 			entry := shortcutHint(items.Item(command.label).Icon(command.icon), command)
 			if first.IsZero() {
@@ -1150,7 +1150,7 @@ func (m *Model) slashMenu(c ui.C, body ui.Box) {
 		}
 	})
 	if m.slash.focus && !first.IsZero() {
-		c.Canvas().RequestFocus(first)
+		ui.Canvas().RequestFocus(first)
 		m.slash.focus = false
 	}
 }

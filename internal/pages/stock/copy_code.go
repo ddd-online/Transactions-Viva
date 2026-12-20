@@ -14,34 +14,34 @@ import (
 // puts the code on the clipboard and says so in the page's toasts. Nothing
 // changes at rest, so a row reads the same whether or not its code is a target.
 // The toaster may be nil, as it is for a panel a test drives on its own.
-func copyableCode(c ui.C, code string, toaster *ui.Toaster) {
-	copyable(c, code, toaster, func(c ui.C, code string) ui.Box {
-		return typography.Caption(c, code).Mono()
+func copyableCode(code string, toaster *ui.Toaster) {
+	copyable(code, toaster, func(code string) ui.Box {
+		return typography.Caption(code).Mono()
 	})
 }
 
 // copyableFigure is the same target at the header's size: a watched stock with
 // no name yet shows its code as the 44px band's title, and that title still
 // copies.
-func copyableFigure(c ui.C, code string, toaster *ui.Toaster) {
-	copyable(c, code, toaster, func(c ui.C, code string) ui.Box {
-		return typography.Figure(c, code)
+func copyableFigure(code string, toaster *ui.Toaster) {
+	copyable(code, toaster, func(code string) ui.Box {
+		return typography.Figure(code)
 	})
 }
 
 // copyable paints one copy target: the text at rest, the accent under the
 // pointer, the code on the clipboard after a press.
-func copyable(c ui.C, code string, toaster *ui.Toaster, text func(ui.C, string) ui.Box) {
+func copyable(code string, toaster *ui.Toaster, text func(string) ui.Box) {
 	if strings.TrimSpace(code) == "" {
-		text(c, code)
+		text(code)
 		return
 	}
-	label := text(c, code).Shrink(0)
-	label.HitWith(ui.ID(c), "复制股票代码 "+code, gfx.HitOptions{
+	label := text(code).Shrink(0)
+	label.HitWith(ui.ID(), "复制股票代码 "+code, gfx.HitOptions{
 		Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand,
 		Description: "把股票代码复制到剪贴板",
 	})
-	label.Hover(ui.Look{}.Color(c.Theme().Primary))
+	label.Hover(ui.Look{}.Color(ui.PageTheme().Primary))
 	if !label.Clicked() {
 		return
 	}

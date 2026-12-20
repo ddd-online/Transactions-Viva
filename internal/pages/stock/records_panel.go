@@ -392,31 +392,31 @@ func (p *recordsPanel) CloseOverlays() {
 
 // body declares the 记录 pane under the merged 记录 screen's toolbar: the 280 px
 // rail, the round column and the 40 px summary band.
-func (p *recordsPanel) body(c ui.C) {
+func (p *recordsPanel) body() {
 	if p.repo == nil || p.active() == "" {
-		emptyAccountPage(c)
+		emptyAccountPage()
 		return
 	}
 	if p.errorMessage != "" {
-		layout.ErrorBanner(c, p.errorMessage)
+		layout.ErrorBanner(p.errorMessage)
 	}
-	ui.Row(c).Grow(1).FillWidth().Children(func() {
-		p.historyRail(c)
-		ui.Divider(c)
-		p.detailColumn(c)
+	ui.Row().Grow(1).FillWidth().Children(func() {
+		p.historyRail()
+		ui.Divider()
+		p.detailColumn()
 	})
-	ui.Divider(c)
-	p.footer(c)
+	ui.Divider()
+	p.footer()
 }
 
 // dialogs declares the pane's dialogs. The merged screen paints them only while
 // this pane is on screen.
-func (p *recordsPanel) dialogs(c ui.C) {
-	p.ledgerEdit.dialog(c, p.repo, p.active())
-	p.reviewModal(c)
-	p.readModal(c)
-	p.editModal(c)
-	p.deleteModal(c)
+func (p *recordsPanel) dialogs() {
+	p.ledgerEdit.dialog(p.repo, p.active())
+	p.reviewModal()
+	p.readModal()
+	p.editModal()
+	p.deleteModal()
 }
 
 // resetForAccount forgets the pane's selection and overlays when the account
@@ -430,43 +430,43 @@ func (p *recordsPanel) resetForAccount() {
 // historyRail is the 280 px list of closed stocks. Its cards carry the current
 // price and accumulated profit, then the round count, last close and rate. The
 // header's 搜索股票 opens the search field under it, above the list it filters.
-func (p *recordsPanel) historyRail(c ui.C) {
+func (p *recordsPanel) historyRail() {
 	p.rebuildHistoryView(p.historyFind.Text())
 	p.syncHistorySelection()
-	layout.Rail(c, layout.RailWidth, func(c ui.C) {
-		layout.SectionHeader(c, layout.Inset).Children(func() {
-			typography.Section(c, "已清仓")
-			layout.SectionCount(c, strconv.Itoa(len(p.histories))+" 只")
-			ui.Spacer(c)
+	layout.Rail(layout.RailWidth, func() {
+		layout.SectionHeader(layout.Inset).Children(func() {
+			typography.Section("已清仓")
+			layout.SectionCount(strconv.Itoa(len(p.histories)) + " 只")
+			ui.Spacer()
 			// A rail with nothing in it has nothing to search; the command
 			// appears with the list it filters.
 			if len(p.histories) > 0 {
-				search := components.IconKey(c, "搜索股票", icons.Search, p.toggleHistorySearch)
+				search := components.IconKey("搜索股票", icons.Search, p.toggleHistorySearch)
 				if p.historyFindOpen {
 					// The command holds the field open, so it reads as on.
-					search.Background(state.Selected(*c.Theme()))
+					search.Background(state.Selected(*ui.PageTheme()))
 				}
 			}
 		})
 		if len(p.histories) == 0 {
 			if p.errorMessage == "" {
-				emptystate.Notice(c, "暂无已清仓的股票")
+				emptystate.Notice("暂无已清仓的股票")
 			} else {
-				ui.Spacer(c).Grow(1)
+				ui.Spacer().Grow(1)
 			}
 			return
 		}
 		if p.historyFindOpen {
-			ui.Column(c).FillWidth().PadX(layout.Inset).PadBottom(8).Children(func() {
-				c.Key("history-search")
-				p.historyFindID = ui.ID(c)
+			ui.Column().FillWidth().PadX(layout.Inset).PadBottom(8).Children(func() {
+				ui.Key("history-search")
+				p.historyFindID = ui.ID()
 				// The button that opened it painted before this field in the
 				// same pass, so the request lands on the field the pass declares.
 				if p.historyFindFocus {
-					c.Canvas().RequestFocus(p.historyFindID)
+					ui.Canvas().RequestFocus(p.historyFindID)
 					p.historyFindFocus = false
 				}
-				field := ui.TextField(c, &p.historyFind, "过滤股票", "股票名称或代码",
+				field := ui.TextField(&p.historyFind, "过滤股票", "股票名称或代码",
 					ui.WithID(p.historyFindID)).FillWidth()
 				field.OnKey(func(event gfx.KeyEvent) gfx.EventResult {
 					if event.Key != gfx.KeyEscape {
@@ -478,10 +478,10 @@ func (p *recordsPanel) historyRail(c ui.C) {
 			})
 		}
 		if len(p.historyView) == 0 {
-			typography.Body(c, "没有匹配的股票").Muted().PadX(layout.Inset).PadY(8)
+			typography.Body("没有匹配的股票").Muted().PadX(layout.Inset).PadY(8)
 			return
 		}
-		ui.List(c, &p.historyList, len(p.historyView), p.historyRow).
+		ui.List(&p.historyList, len(p.historyView), p.historyRow).
 			Label("已清仓股票").Grow(1)
 		if p.historyList.Changed() {
 			p.chooseHistory(p.historyList.Selected())
@@ -515,7 +515,7 @@ func (p *recordsPanel) historyRow(row ui.ListRow) {
 	}
 	item := p.histories[p.historyView[row.Index]]
 	history := item.History
-	theme := row.C.Theme()
+	theme := ui.PageTheme()
 	active := history.StockCode == p.selected
 	name := history.StockName
 	if name == "" || name == history.StockCode {
@@ -533,30 +533,29 @@ func (p *recordsPanel) historyRow(row ui.ListRow) {
 	if active {
 		row.Element.Background(state.Selected(*theme))
 	}
-	stockMenu(row.C, row.Element, history.StockCode, history.StockName, p.watched, p.addWatch, p.toaster)
-	ui.Column(row.C).Grow(1).Gap(2).Children(func() {
-		ui.Row(row.C).FillWidth().Gap(6).Items(ui.Center).Children(func() {
-			typography.BodyStrong(row.C, name).Grow(1).Ellipsis()
-			typography.Caption(row.C, history.StockCode).Mono().Ellipsis()
+	stockMenu(row.Element, history.StockCode, history.StockName, p.watched, p.addWatch, p.toaster)
+	ui.Column().Grow(1).Gap(2).Children(func() {
+		ui.Row().FillWidth().Gap(6).Items(ui.Center).Children(func() {
+			typography.BodyStrong(name).Grow(1).Ellipsis()
+			typography.Caption(history.StockCode).Mono().Ellipsis()
 		})
-		ui.Row(row.C).FillWidth().Gap(6).Items(ui.Baseline).Children(func() {
-			typography.Caption(row.C, "现价").Color(labelColor)
-			ui.Text(row.C, p.latestPrice(history.StockCode)).
+		ui.Row().FillWidth().Gap(6).Items(ui.Baseline).Children(func() {
+			typography.Caption("现价").Color(labelColor)
+			ui.Text(p.latestPrice(history.StockCode)).
 				FontSize(typography.SizeBody).Mono().Color(labelColor)
-			ui.Spacer(row.C)
+			ui.Spacer()
 			label := "盈"
 			if item.TotalPnl < 0 {
 				label = "亏"
 			}
-			ui.Text(row.C, label+" "+money(historyAbsInt64(item.TotalPnl))).
+			ui.Text(label + " " + money(historyAbsInt64(item.TotalPnl))).
 				FontSize(typography.SizeBody).Mono().
 				Color(pnlColor(*theme, item.TotalPnl))
 		})
-		ui.Row(row.C).FillWidth().Gap(6).Items(ui.Center).Children(func() {
-			typography.Caption(row.C,
-				strconv.Itoa(item.RoundCount)+" 轮 · 最近 "+historyDate(item.LastClosedAt)).
+		ui.Row().FillWidth().Gap(6).Items(ui.Center).Children(func() {
+			typography.Caption(strconv.Itoa(item.RoundCount) + " 轮 · 最近 " + historyDate(item.LastClosedAt)).
 				Color(labelColor).Grow(1).Ellipsis()
-			ui.Text(row.C, historyPercent(item.TotalPnlRate)).
+			ui.Text(historyPercent(item.TotalPnlRate)).
 				FontSize(typography.SizeBody).Mono().
 				Color(historyRateColor(*theme, item.TotalPnlRate))
 		})
@@ -580,15 +579,15 @@ func (p *recordsPanel) roundLabel(index int) string {
 }
 
 // detailColumn is the right side: the stock's header, then its rounds.
-func (p *recordsPanel) detailColumn(c ui.C) {
+func (p *recordsPanel) detailColumn() {
 	detail := p.detail()
-	ui.Column(c).Grow(1).FillHeight().MinWidth(0).Children(func() {
+	ui.Column().Grow(1).FillHeight().MinWidth(0).Children(func() {
 		if detail == nil {
-			p.detailEmpty(c)
+			p.detailEmpty()
 			return
 		}
-		p.detailHead(c, detail)
-		ui.List(c, &p.roundList, len(detail.Rounds),
+		p.detailHead(detail)
+		ui.List(&p.roundList, len(detail.Rounds),
 			func(row ui.ListRow) { p.roundRow(row, detail) }).
 			Label("交易轮次").Grow(1)
 		if p.scrollPaints > 0 && p.scrollRound != "" {
@@ -606,42 +605,42 @@ func (p *recordsPanel) detailColumn(c ui.C) {
 // detailEmpty is the right column when no stock is open. With no closed stock
 // there is nothing to choose, so it gives the next step instead of asking for a
 // pick that cannot be made; a read failure stays quiet under the error banner.
-func (p *recordsPanel) detailEmpty(c ui.C) {
+func (p *recordsPanel) detailEmpty() {
 	switch {
 	case p.errorMessage != "":
-		ui.Spacer(c).Grow(1)
+		ui.Spacer().Grow(1)
 	case len(p.histories) == 0:
-		ui.Column(c).Pad(layout.Inset).Gap(layout.BlockGap).Children(func() {
-			typography.Section(c, "暂无已清仓的股票")
-			typography.Body(c, "先在「账户 › 持仓」里建仓并清仓，这里会按股票列出每一轮。").Muted()
+		ui.Column().Pad(layout.Inset).Gap(layout.BlockGap).Children(func() {
+			typography.Section("暂无已清仓的股票")
+			typography.Body("先在「账户 › 持仓」里建仓并清仓，这里会按股票列出每一轮。").Muted()
 		})
 	default:
-		emptystate.Notice(c, "选择一只股票查看交易记录")
+		emptystate.Notice("选择一只股票查看交易记录")
 	}
 }
 
 // detailHead is the chosen stock's header: its name and code, then the totals.
-func (p *recordsPanel) detailHead(c ui.C, detail *domain.StockHistoryDetail) {
-	theme := c.Theme()
+func (p *recordsPanel) detailHead(detail *domain.StockHistoryDetail) {
+	theme := ui.PageTheme()
 	name := detail.History.StockName
 	if name == "" || name == detail.History.StockCode {
 		name = detail.History.StockCode
 	}
-	layout.SectionHeader(c, layout.Inset).Clip().Children(func() {
-		typography.Section(c, name).Ellipsis()
-		copyableCode(c, detail.History.StockCode, p.toaster)
-		ui.Spacer(c)
-		ui.Row(c).Shrink(0).Gap(8).Items(ui.Center).Children(func() {
-			typography.Caption(c, "累计盈亏")
-			ui.Text(c, money(detail.TotalPnl)).FontSize(typography.SizeBody).
+	layout.SectionHeader(layout.Inset).Clip().Children(func() {
+		typography.Section(name).Ellipsis()
+		copyableCode(detail.History.StockCode, p.toaster)
+		ui.Spacer()
+		ui.Row().Shrink(0).Gap(8).Items(ui.Center).Children(func() {
+			typography.Caption("累计盈亏")
+			ui.Text(money(detail.TotalPnl)).FontSize(typography.SizeBody).
 				Mono().Color(pnlColor(*theme, detail.TotalPnl))
-			ui.Text(c, historyPercent(detail.TotalPnlRate)).
+			ui.Text(historyPercent(detail.TotalPnlRate)).
 				FontSize(typography.SizeCaption).Mono().
 				Color(historyRateColor(*theme, detail.TotalPnlRate))
 			// The win/loss count is the first thing to go when the header is
 			// tight; the compact form leaves room for the money above.
-			if c.Bounds().Width >= 1100 {
-				typography.Caption(c, fmt.Sprintf("%d 胜 %d 负 · %d 轮",
+			if ui.PageBounds().Width >= 1100 {
+				typography.Caption(fmt.Sprintf("%d 胜 %d 负 · %d 轮",
 					detail.WinCount, detail.LossCount, len(detail.Rounds)))
 			}
 		})
@@ -655,30 +654,30 @@ func (p *recordsPanel) roundRow(row ui.ListRow, detail *domain.StockHistoryDetai
 		return
 	}
 	round := detail.Rounds[row.Index]
-	theme := row.C.Theme()
-	block := ui.Column(row.C).FillWidth().Children(func() {
-		p.roundHeader(row.C, round)
+	theme := ui.PageTheme()
+	block := ui.Column().FillWidth().Children(func() {
+		p.roundHeader(round)
 		if p.expanded[round.Round.ID] {
-			ui.Divider(row.C)
-			p.roundBody(row.C, round)
+			ui.Divider()
+			p.roundBody(round)
 		}
-		ui.Divider(row.C)
+		ui.Divider()
 	})
 	if p.arrivedRound == round.Round.ID {
 		block.Background(theme.Accent)
 	}
 }
 
-func (p *recordsPanel) roundHeader(c ui.C, round domain.StockRoundDetail) {
-	theme := c.Theme()
+func (p *recordsPanel) roundHeader(round domain.StockRoundDetail) {
+	theme := ui.PageTheme()
 	expanded := p.expanded[round.Round.ID]
 	action := "展开"
 	if expanded {
 		action = "收起"
 	}
-	head := ui.Column(c).FillWidth().PadX(layout.Inset).PadY(8).Gap(4).
+	head := ui.Column().FillWidth().PadX(layout.Inset).PadY(8).Gap(4).
 		Background(theme.Muted).
-		HitWith(ui.ID(c), fmt.Sprintf("%s第 %d 轮", action, round.Round.RoundNo),
+		HitWith(ui.ID(), fmt.Sprintf("%s第 %d 轮", action, round.Round.RoundNo),
 			gfx.HitOptions{Role: gfx.RoleButton, Selected: expanded}).
 		Hover(ui.Look{}.Background(theme.Hover)).
 		Focus(ui.Look{}.Ring(2, theme.Ring))
@@ -686,26 +685,26 @@ func (p *recordsPanel) roundHeader(c ui.C, round domain.StockRoundDetail) {
 		head.Background(theme.Accent)
 	}
 	head.Children(func() {
-		if c.Bounds().Width >= recordsRoundHeaderSingleRowWidth {
-			ui.Row(c).FillWidth().Gap(layout.Gap).Items(ui.Center).
+		if ui.PageBounds().Width >= recordsRoundHeaderSingleRowWidth {
+			ui.Row().FillWidth().Gap(layout.Gap).Items(ui.Center).
 				Justify(ui.Between).Children(func() {
-				recordRoundTitle(c, round, expanded, *theme)
-				recordRoundStats(c, round)
-				recordRoundPnl(c, round, *theme)
-				p.roundControls(c, round)
+				recordRoundTitle(round, expanded, *theme)
+				recordRoundStats(round)
+				recordRoundPnl(round, *theme)
+				p.roundControls(round)
 			})
 			return
 		}
-		ui.Column(c).FillWidth().Gap(6).Children(func() {
-			ui.Row(c).FillWidth().Gap(layout.Gap).Items(ui.Center).Children(func() {
-				recordRoundTitle(c, round, expanded, *theme)
-				ui.Spacer(c)
-				recordRoundStats(c, round)
+		ui.Column().FillWidth().Gap(6).Children(func() {
+			ui.Row().FillWidth().Gap(layout.Gap).Items(ui.Center).Children(func() {
+				recordRoundTitle(round, expanded, *theme)
+				ui.Spacer()
+				recordRoundStats(round)
 			})
-			ui.Row(c).FillWidth().Gap(layout.Gap).Items(ui.Center).Children(func() {
-				recordRoundPnl(c, round, *theme)
-				ui.Spacer(c)
-				p.roundControls(c, round)
+			ui.Row().FillWidth().Gap(layout.Gap).Items(ui.Center).Children(func() {
+				recordRoundPnl(round, *theme)
+				ui.Spacer()
+				p.roundControls(round)
 			})
 		})
 	})
@@ -715,49 +714,49 @@ func (p *recordsPanel) roundHeader(c ui.C, round domain.StockRoundDetail) {
 }
 
 // recordRoundTitle is the round's name and date range, with the disclosure mark.
-func recordRoundTitle(c ui.C, round domain.StockRoundDetail, expanded bool, theme gfx.Theme) {
-	ui.Row(c).Gap(6).Items(ui.Center).Children(func() {
+func recordRoundTitle(round domain.StockRoundDetail, expanded bool, theme gfx.Theme) {
+	ui.Row().Gap(6).Items(ui.Center).Children(func() {
 		glyph := icons.ChevronRight
 		if expanded {
 			glyph = icons.ChevronDown
 		}
-		ui.Icon(c, glyph).Size(13, 13).Color(theme.MutedForeground)
-		typography.BodyStrong(c, "第 "+strconv.Itoa(round.Round.RoundNo)+" 轮")
-		typography.Caption(c, recordRoundRange(round.Round))
+		ui.Icon(glyph).Size(13, 13).Color(theme.MutedForeground)
+		typography.BodyStrong("第 " + strconv.Itoa(round.Round.RoundNo) + " 轮")
+		typography.Caption(recordRoundRange(round.Round))
 	})
 }
 
 // recordRoundStats is how much the round traded and what it cost.
-func recordRoundStats(c ui.C, round domain.StockRoundDetail) {
-	ui.Row(c).Gap(6).Items(ui.Center).Children(func() {
-		typography.Caption(c, strconv.Itoa(len(round.Trades))+" 笔成交")
-		typography.Caption(c, "费用")
-		ui.Text(c, money(round.FeeCents)).FontSize(typography.SizeCaption).Mono()
+func recordRoundStats(round domain.StockRoundDetail) {
+	ui.Row().Gap(6).Items(ui.Center).Children(func() {
+		typography.Caption(strconv.Itoa(len(round.Trades)) + " 笔成交")
+		typography.Caption("费用")
+		ui.Text(money(round.FeeCents)).FontSize(typography.SizeCaption).Mono()
 	})
 }
 
 // recordRoundPnl is the round's settled profit and its rate.
-func recordRoundPnl(c ui.C, round domain.StockRoundDetail, theme gfx.Theme) {
-	ui.Row(c).Gap(6).Items(ui.Center).Children(func() {
-		ui.Text(c, money(round.PnlCents)).FontSize(typography.SizeBody).
+func recordRoundPnl(round domain.StockRoundDetail, theme gfx.Theme) {
+	ui.Row().Gap(6).Items(ui.Center).Children(func() {
+		ui.Text(money(round.PnlCents)).FontSize(typography.SizeBody).
 			Mono().Color(pnlColor(theme, round.PnlCents))
-		ui.Text(c, historyPercent(round.PnlRate)).
+		ui.Text(historyPercent(round.PnlRate)).
 			FontSize(typography.SizeCaption).Mono().
 			Color(historyRateColor(theme, round.PnlRate))
 	})
 }
 
 // roundControls are the round's editable tag and the 记心得 entry.
-func (p *recordsPanel) roundControls(c ui.C, round domain.StockRoundDetail) {
-	ui.Row(c).Gap(6).Items(ui.Center).Children(func() {
+func (p *recordsPanel) roundControls(round domain.StockRoundDetail) {
+	ui.Row().Gap(6).Items(ui.Center).Children(func() {
 		tag := p.roundTagValue(round.Round)
-		if selectbox.Select(c, tag, p.roundTagChoices(*tag),
+		if selectbox.Select(tag, p.roundTagChoices(*tag),
 			func(value string) string { return value }).
 			Small().Width(88).Label("标签").Changed() {
 			p.saveRoundTag(round.Round.ID, *tag)
 		}
 		if p.openRound != nil {
-			if ui.Button(c, "记心得").Small().Outline().Clicked() {
+			if ui.Button("记心得").Small().Outline().Clicked() {
 				p.openRound(round.Round.StockCode, round.Round.ID)
 			}
 		}
@@ -800,18 +799,18 @@ func (p *recordsPanel) toggleRound(roundID string) {
 	}
 }
 
-func (p *recordsPanel) roundBody(c ui.C, round domain.StockRoundDetail) {
-	ui.Column(c).FillWidth().Children(func() {
-		p.ledgerSection(c, round)
-		ui.Divider(c)
-		p.dailyReviews(c, round)
-		ui.Divider(c)
-		p.roundReview(c, round)
-		ui.Divider(c)
+func (p *recordsPanel) roundBody(round domain.StockRoundDetail) {
+	ui.Column().FillWidth().Children(func() {
+		p.ledgerSection(round)
+		ui.Divider()
+		p.dailyReviews(round)
+		ui.Divider()
+		p.roundReview(round)
+		ui.Divider()
 		// 交易记录 is last: its table already draws the row separators, and the
 		// round's closing divider supplies the bottom line without doubling it.
-		p.recordSection(c, "交易记录", nil, func() {
-			p.tradeTable(c, round)
+		p.recordSection("交易记录", nil, func() {
+			p.tradeTable(round)
 		})
 	})
 }
@@ -819,8 +818,8 @@ func (p *recordsPanel) roundBody(c ui.C, round domain.StockRoundDetail) {
 // recordSection is one item of an expanded round: its name in the section
 // header, an optional action, and the content under it. The four sections of a
 // round share this head so their name size, header height and gap match.
-func (p *recordsPanel) recordSection(c ui.C, name string, action func(), body func()) {
-	stockSection(c, name, layout.Inset, action, body)
+func (p *recordsPanel) recordSection(name string, action func(), body func()) {
+	stockSection(name, layout.Inset, action, body)
 }
 
 // recordsTradeColumns is a 记录 round's 成交 table: the money columns share the
@@ -837,9 +836,9 @@ var recordsTradeColumns = []tradeColumnSpec{
 
 // tradeTable is the read-only 成交 table of one round: the same table as the
 // 持仓 detail, without 资金变动 and without 编辑 on a close fill.
-func (p *recordsPanel) tradeTable(c ui.C, round domain.StockRoundDetail) {
-	ui.Column(c).FillWidth().Children(func() {
-		tradeTable(c, tradeTableSpec{
+func (p *recordsPanel) tradeTable(round domain.StockRoundDetail) {
+	ui.Column().FillWidth().Children(func() {
+		tradeTable(tradeTableSpec{
 			trades:     round.Trades,
 			columns:    recordsTradeColumns,
 			shortDates: true,
@@ -853,16 +852,16 @@ func (p *recordsPanel) tradeTable(c ui.C, round domain.StockRoundDetail) {
 }
 
 // ledgerSection is the round's trade ledger, read-only here.
-func (p *recordsPanel) ledgerSection(c ui.C, round domain.StockRoundDetail) {
+func (p *recordsPanel) ledgerSection(round domain.StockRoundDetail) {
 	sheet := ledgerSheetOfView(round.Ledger)
 	open := func() { p.openLedger(round) }
-	p.recordSection(c, "交易台账", func() {
-		if ui.Button(c, ledgerActionLabel(sheet)).Small().Secondary().Clicked() {
+	p.recordSection("交易台账", func() {
+		if ui.Button(ledgerActionLabel(sheet)).Small().Secondary().Clicked() {
 			open()
 		}
 	}, func() {
-		ui.Column(c).FillWidth().PadX(layout.Inset).Children(func() {
-			ledgerSectionBody(c, sheet, "", open)
+		ui.Column().FillWidth().PadX(layout.Inset).Children(func() {
+			ledgerSectionBody(sheet, "", open)
 		})
 	})
 }
@@ -875,25 +874,25 @@ func (p *recordsPanel) openLedger(round domain.StockRoundDetail) {
 		})
 }
 
-func (p *recordsPanel) dailyReviews(c ui.C, round domain.StockRoundDetail) {
-	theme := c.Theme()
-	p.recordSection(c, "每日复盘", nil, func() {
-		ui.Column(c).FillWidth().PadX(layout.Inset).Gap(4).Children(func() {
+func (p *recordsPanel) dailyReviews(round domain.StockRoundDetail) {
+	theme := ui.PageTheme()
+	p.recordSection("每日复盘", nil, func() {
+		ui.Column().FillWidth().PadX(layout.Inset).Gap(4).Children(func() {
 			if len(round.DayReviews) == 0 {
-				typography.Body(c, "本轮暂无每日复盘").Muted()
+				typography.Body("本轮暂无每日复盘").Muted()
 				return
 			}
 			for _, day := range round.DayReviews {
-				c.Key(day.ID)
-				row := ui.Row(c).FillWidth().MinHeight(30).Gap(8).Items(ui.Center).
+				ui.Key(day.ID)
+				row := ui.Row().FillWidth().MinHeight(30).Gap(8).Items(ui.Center).
 					Radius(theme.Metrics.RadiusControl).
-					HitWith(ui.ID(c), "查看 "+day.ReviewDate+" 的每日复盘",
+					HitWith(ui.ID(), "查看 "+day.ReviewDate+" 的每日复盘",
 						gfx.HitOptions{Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand}).
 					Hover(ui.Look{}.Background(theme.Hover)).
 					Focus(ui.Look{}.Ring(2, theme.Ring))
 				row.Children(func() {
-					typography.Caption(c, day.ReviewDate).Mono().Width(84)
-					typography.Body(c, day.Review).Grow(1).Ellipsis()
+					typography.Caption(day.ReviewDate).Mono().Width(84)
+					typography.Body(day.Review).Grow(1).Ellipsis()
 				})
 				if row.Clicked() {
 					p.openRead("每日复盘 · "+day.ReviewDate, day.Review)
@@ -903,26 +902,26 @@ func (p *recordsPanel) dailyReviews(c ui.C, round domain.StockRoundDetail) {
 	})
 }
 
-func (p *recordsPanel) roundReview(c ui.C, round domain.StockRoundDetail) {
-	theme := c.Theme()
+func (p *recordsPanel) roundReview(round domain.StockRoundDetail) {
+	theme := ui.PageTheme()
 	review := round.Round.Review
 	filled := strings.TrimSpace(review) != ""
-	p.recordSection(c, "本轮复盘", func() {
+	p.recordSection("本轮复盘", func() {
 		if filled {
-			if ui.Button(c, "查看全文").Ghost().Small().Clicked() {
+			if ui.Button("查看全文").Ghost().Small().Clicked() {
 				p.openRead("本轮复盘", review)
 			}
 		}
-		if ui.Button(c, "编辑").Secondary().Small().Clicked() {
+		if ui.Button("编辑").Secondary().Small().Clicked() {
 			p.openReviewEditor(round.Round)
 		}
 	}, func() {
-		ui.Column(c).FillWidth().PadX(layout.Inset).Children(func() {
+		ui.Column().FillWidth().PadX(layout.Inset).Children(func() {
 			if filled {
-				ui.Paragraph(c, review, 3).FontSize(typography.SizeBody).
+				ui.Paragraph(review, 3).FontSize(typography.SizeBody).
 					Color(theme.Foreground)
 			} else {
-				typography.Body(c, "还没有写本轮复盘，点「编辑」记录买入与卖出的理由。").
+				typography.Body("还没有写本轮复盘，点「编辑」记录买入与卖出的理由。").
 					Muted()
 			}
 		})
@@ -1033,84 +1032,84 @@ func (p *recordsPanel) confirmDeleteOrder() {
 }
 
 // reviewModal edits one archived round's review.
-func (p *recordsPanel) reviewModal(c ui.C) {
+func (p *recordsPanel) reviewModal() {
 	if !p.review.open {
 		return
 	}
-	ui.Modal(c, &p.review.open, "本轮复盘", ui.ModalSpec{Width: 560}, func() {
-		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
-			typography.Caption(c, "复盘")
-			ui.TextArea(c, &p.reviewDraft, "复盘",
+	ui.Modal(&p.review.open, "本轮复盘", ui.ModalSpec{Width: 560}, func() {
+		ui.Column().FillWidth().Gap(layout.BlockGap).Children(func() {
+			typography.Caption("复盘")
+			ui.TextArea(&p.reviewDraft, "复盘",
 				"买入理由 / 卖出理由 / 买点审视 / 卖点审视 / 交易心得").
 				FillWidth().Height(160)
-			dialogError(c, p.review.error)
+			dialogError(p.review.error)
 		})
 	}, func() {
-		dialogFooter(c, dialogAction{label: "保存复盘", run: p.saveRoundReview}, p.review.close)
+		dialogFooter(dialogAction{label: "保存复盘", run: p.saveRoundReview}, p.review.close)
 	})
 }
 
 // readModal shows a day review or a saved round review in full, read-only.
-func (p *recordsPanel) readModal(c ui.C) {
+func (p *recordsPanel) readModal() {
 	if !p.readDialog.open {
 		return
 	}
-	ui.Modal(c, &p.readDialog.open, p.readTitle, ui.ModalSpec{Width: 560}, func() {
-		ui.Wrap(c, p.readText).FontSize(typography.SizeBody)
+	ui.Modal(&p.readDialog.open, p.readTitle, ui.ModalSpec{Width: 560}, func() {
+		ui.Wrap(p.readText).FontSize(typography.SizeBody)
 	}, func() {
-		if ui.Button(c, "关闭").Outline().Clicked() {
+		if ui.Button("关闭").Outline().Clicked() {
 			p.readDialog.close()
 		}
 	})
 }
 
-func (p *recordsPanel) editModal(c ui.C) {
+func (p *recordsPanel) editModal() {
 	if !p.editTrade.open {
 		return
 	}
-	ui.Modal(c, &p.editTrade.open, "编辑成交", ui.ModalSpec{
+	ui.Modal(&p.editTrade.open, "编辑成交", ui.ModalSpec{
 		Width:       400,
 		Description: "改动后会按成交重算这一笔的手续费、持仓与资金。",
 	}, func() {
-		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
-			typography.Caption(c, "成交价（元）")
-			ui.TextField(c, &p.editPrice, "成交价（元）", "0.00").Mono()
-			typography.Caption(c, "手数")
-			ui.TextField(c, &p.editLots, "手数", "0")
-			dialogError(c, p.editTrade.error)
+		ui.Column().FillWidth().Gap(layout.BlockGap).Children(func() {
+			typography.Caption("成交价（元）")
+			ui.TextField(&p.editPrice, "成交价（元）", "0.00").Mono()
+			typography.Caption("手数")
+			ui.TextField(&p.editLots, "手数", "0")
+			dialogError(p.editTrade.error)
 		})
 	}, func() {
-		dialogFooter(c, dialogAction{label: "保存", run: p.saveTradeEdit}, p.editTrade.close)
+		dialogFooter(dialogAction{label: "保存", run: p.saveTradeEdit}, p.editTrade.close)
 	})
 }
 
-func (p *recordsPanel) deleteModal(c ui.C) {
+func (p *recordsPanel) deleteModal() {
 	if !p.deleteTrade.open {
 		return
 	}
-	ui.Modal(c, &p.deleteTrade.open, "删除整笔委托", ui.ModalSpec{
+	ui.Modal(&p.deleteTrade.open, "删除整笔委托", ui.ModalSpec{
 		Width:       380,
 		Description: "删除后持仓与资金会按重放结果回滚，确定继续？",
 	}, func() {
-		typography.Caption(c, "将删除 "+p.deleteNote+" 所在的整笔委托。")
+		typography.Caption("将删除 " + p.deleteNote + " 所在的整笔委托。")
 	}, func() {
-		dialogFooter(c, dialogAction{label: "删除", danger: true, run: p.confirmDeleteOrder}, p.deleteTrade.close)
+		dialogFooter(dialogAction{label: "删除", danger: true, run: p.confirmDeleteOrder}, p.deleteTrade.close)
 	})
 }
 
 // footer is the 40 px summary band: realized profit, its rate, the win / loss
 // round count and the total number of rounds.
-func (p *recordsPanel) footer(c ui.C) {
-	theme := c.Theme()
-	layout.Footer(c, true, func() {
-		layout.Reading(c, "已实现盈亏", money(p.summary.TotalPnl), "",
+func (p *recordsPanel) footer() {
+	theme := ui.PageTheme()
+	layout.Footer(true, func() {
+		layout.Reading("已实现盈亏", money(p.summary.TotalPnl), "",
 			pnlColor(*theme, p.summary.TotalPnl))
-		layout.Reading(c, "累计盈亏率", historyPercent(p.summary.TotalPnlRate), "",
+		layout.Reading("累计盈亏率", historyPercent(p.summary.TotalPnlRate), "",
 			historyRateColor(*theme, p.summary.TotalPnlRate))
-		layout.Reading(c, "胜负轮次",
+		layout.Reading("胜负轮次",
 			fmt.Sprintf("%d 胜 %d 负", p.summary.WinCount, p.summary.LossCount), "",
 			theme.Foreground)
-		layout.Reading(c, "总轮次", strconv.Itoa(p.summary.RoundCount)+" 轮", "",
+		layout.Reading("总轮次", strconv.Itoa(p.summary.RoundCount)+" 轮", "",
 			theme.Foreground)
 	})
 }

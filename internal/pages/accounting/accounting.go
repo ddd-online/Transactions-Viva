@@ -12,7 +12,6 @@ import (
 
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/text"
-	"github.com/vivaui/viva/ui"
 
 	"transactions/internal/components"
 	"transactions/internal/domain"
@@ -280,18 +279,18 @@ func (m *Model) SelectTab(index int) {
 }
 
 // View declares the page. The four accounting pages read the workspace.
-func (m *Model) View(c ui.C) {
+func (m *Model) View() {
 	switch m.tab {
 	case tabRecords:
-		m.records.View(c)
+		m.records.View()
 	case tabAnalysis:
-		m.analysis.View(c)
+		m.analysis.View()
 	case tabTags:
-		m.tags.View(c)
+		m.tags.View()
 	case tabTemplates:
-		m.templates.View(c)
+		m.templates.View()
 	default:
-		components.Pending(c, tabLabels[m.tab], notes[m.tab])
+		components.Pending(tabLabels[m.tab], notes[m.tab])
 	}
 }
 

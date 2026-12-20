@@ -7,6 +7,7 @@ import (
 
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 
 	"transactions/internal/domain"
 	"transactions/internal/repository"
@@ -114,10 +115,10 @@ func TestAccountScreenWrapsALongAccountName(t *testing.T) {
 
 func accountScreenTestDriver(t *testing.T, screen *accountScreen) *app.Driver {
 	t.Helper()
-	page := ui.NewPage(ui.PageConfig{View: func(c ui.C) {
-		screen.View(c)
+	page := ui.NewPage(ui.PageConfig{View: func() {
+		screen.View()
 	}})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 960, Height: 620}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 960, Height: 620}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

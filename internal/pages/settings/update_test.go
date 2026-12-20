@@ -7,6 +7,7 @@ import (
 
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 
 	"transactions/internal/pages/pagetest"
 )
@@ -46,7 +47,7 @@ func TestUpdateFlow(t *testing.T) {
 	invalidator := &app.Invalidator{}
 	model.SetSnapshot(spec)
 	page := ui.NewPage(ui.PageConfig{View: model.View})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Invalidator: invalidator}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Invalidator: invalidator}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +91,7 @@ func TestUpdateRecheckAsksAgain(t *testing.T) {
 	}
 	model.SetSnapshot(spec)
 	page := ui.NewPage(ui.PageConfig{View: model.View})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

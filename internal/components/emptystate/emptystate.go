@@ -17,9 +17,9 @@ const pageWidth = 384
 // Notice centers one line of muted text in the space left in a column, so the
 // 标签 columns and the analysis rail all say it the same way: a dense line, one
 // step below the rows it replaces.
-func Notice(c ui.C, text string) {
-	ui.Column(c).Grow(1).FillWidth().Center().Children(func() {
-		typography.Body(c, text).Muted().TextCenter()
+func Notice(text string) {
+	ui.Column().Grow(1).FillWidth().Center().Children(func() {
+		typography.Body(text).Muted().TextCenter()
 	})
 }
 
@@ -29,21 +29,21 @@ func Notice(c ui.C, text string) {
 // application does not have, and for Chinese a weight it does not have either
 // — so the shape is composed here from Title and Body, and the actions are real
 // buttons rather than canvas paint.
-func Page(c ui.C, icon *gfx.Icon, title, sentence string, actions func()) {
-	ui.Column(c).Grow(1).FillWidth().Center().Children(func() {
-		ui.Column(c).FillWidth().MaxWidth(pageWidth).Gap(16).Items(ui.Center).Children(func() {
+func Page(icon *gfx.Icon, title, sentence string, actions func()) {
+	ui.Column().Grow(1).FillWidth().Center().Children(func() {
+		ui.Column().FillWidth().MaxWidth(pageWidth).Gap(16).Items(ui.Center).Children(func() {
 			if icon != nil {
-				ui.Icon(c, *icon).Size(28, 28).Color(c.Theme().MutedForeground)
+				ui.Icon(*icon).Size(28, 28).Color(ui.PageTheme().MutedForeground)
 			}
-			ui.Column(c).FillWidth().Gap(8).Items(ui.Center).Children(func() {
-				typography.Title(c, title).TextCenter()
+			ui.Column().FillWidth().Gap(8).Items(ui.Center).Children(func() {
+				typography.Title(title).TextCenter()
 				if sentence != "" {
-					typography.BodyParagraph(c, sentence, 2).
+					typography.BodyParagraph(sentence, 2).
 						Muted().TextCenter()
 				}
 			})
 			if actions != nil {
-				ui.Row(c).Gap(8).Items(ui.Center).Children(actions)
+				ui.Row().Gap(8).Items(ui.Center).Children(actions)
 			}
 		})
 	})

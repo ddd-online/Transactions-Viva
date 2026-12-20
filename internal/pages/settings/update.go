@@ -57,8 +57,8 @@ const (
 
 // update is the 更新 group: one action at a time, release notes behind a
 // button, and the download's own progress bar.
-func (m *Model) update(c ui.C, spec Spec) {
-	theme := c.Theme()
+func (m *Model) update(spec Spec) {
+	theme := ui.PageTheme()
 	metrics := theme.Metrics
 	m.drainUpdateResults()
 	if m.updateStatus == "" {
@@ -66,70 +66,70 @@ func (m *Model) update(c ui.C, spec Spec) {
 	}
 
 	percent, speed := m.updateProgress()
-	ui.Column(c).FillWidth().Shrink(0).PadX(metrics.PadSurface).
+	ui.Column().FillWidth().Shrink(0).PadX(metrics.PadSurface).
 		PadY(metrics.GapItem * 2).Gap(metrics.GapItem).Children(func() {
 		switch m.updateStatus {
 		case updateChecking:
-			ui.Row(c).FillWidth().Items(ui.Center).Gap(metrics.GapItem).Children(func() {
-				ui.Spinner(c)
-				typography.Body(c, "正在检查更新…")
+			ui.Row().FillWidth().Items(ui.Center).Gap(metrics.GapItem).Children(func() {
+				ui.Spinner()
+				typography.Body("正在检查更新…")
 			})
 		case updateNoUpdate:
-			m.updateResultRow(c, true, "已是最新版本", m.checkedNote(spec), func() {
-				if ui.Button(c, "重新检查").Outline().Clicked() {
+			m.updateResultRow(true, "已是最新版本", m.checkedNote(spec), func() {
+				if ui.Button("重新检查").Outline().Clicked() {
 					m.startUpdateCheck(spec.About.Check, spec.About.Invalidate)
 				}
 			})
 		case updateAvailable:
-			m.updateResultRow(c, false, "发现新版本 v"+m.updateRelease.Version,
+			m.updateResultRow(false, "发现新版本 v"+m.updateRelease.Version,
 				"下载后直接安装，工作空间里的数据不受影响。", func() {
-					if ui.Button(c, "查看更新内容").Outline().Clicked() {
+					if ui.Button("查看更新内容").Outline().Clicked() {
 						m.updateNotesOpen = true
 					}
-					if ui.Button(c, "下载更新").Clicked() {
+					if ui.Button("下载更新").Clicked() {
 						m.startUpdateDownload(spec.About.Download, spec.About.Invalidate)
 					}
 				})
 		case updateDownloading:
-			ui.Column(c).FillWidth().Gap(6).Children(func() {
-				ui.Row(c).FillWidth().Items(ui.Center).Gap(metrics.GapItem).Children(func() {
-					typography.Body(c, "正在下载 v"+m.updateRelease.Version)
-					ui.Spacer(c)
-					typography.Caption(c, fmt.Sprintf("%d%%  %s", percent, speed)).Mono()
-					if ui.Button(c, "取消下载").Ghost().Small().Clicked() {
+			ui.Column().FillWidth().Gap(6).Children(func() {
+				ui.Row().FillWidth().Items(ui.Center).Gap(metrics.GapItem).Children(func() {
+					typography.Body("正在下载 v" + m.updateRelease.Version)
+					ui.Spacer()
+					typography.Caption(fmt.Sprintf("%d%%  %s", percent, speed)).Mono()
+					if ui.Button("取消下载").Ghost().Small().Clicked() {
 						m.cancelUpdateDownload()
 					}
 				})
-				ui.Progress(c, float32(percent)/100).FillWidth().Height(6)
+				ui.Progress(float32(percent) / 100).FillWidth().Height(6)
 			})
 		case updateDownloaded:
-			ui.Column(c).FillWidth().Gap(8).Children(func() {
-				m.updateResultRow(c, true, "下载完成", "安装程序已就绪，开始更新后应用会退出。", func() {
-					if ui.Button(c, "查看更新内容").Outline().Clicked() {
+			ui.Column().FillWidth().Gap(8).Children(func() {
+				m.updateResultRow(true, "下载完成", "安装程序已就绪，开始更新后应用会退出。", func() {
+					if ui.Button("查看更新内容").Outline().Clicked() {
 						m.updateNotesOpen = true
 					}
-					if ui.Button(c, "开始更新").Clicked() {
+					if ui.Button("开始更新").Clicked() {
 						m.installUpdate(spec.About.Install)
 					}
 				})
-				ui.Row(c).FillWidth().Height(6).Radius(3).Background(theme.Success)
+				ui.Row().FillWidth().Height(6).Radius(3).Background(theme.Success)
 			})
 		case updateFailed:
-			m.updateResultRow(c, false, "更新失败", m.updateError, func() {
+			m.updateResultRow(false, "更新失败", m.updateError, func() {
 				// The retry is the only thing to do on a failed check, so it wears the
 				// filled secondary the card's actions wear; the quiet outline stays for
 				// the retry beside a finished check that has nothing to offer.
-				if ui.Button(c, "重新检查").Secondary().Clicked() {
+				if ui.Button("重新检查").Secondary().Clicked() {
 					m.startUpdateCheck(spec.About.Check, spec.About.Invalidate)
 				}
 			})
 		default:
-			ui.Row(c).FillWidth().Items(ui.Center).Gap(metrics.GapItem).Children(func() {
-				ui.Column(c).Grow(1).Gap(4).Children(func() {
-					typography.Body(c, "检查更新")
-					typography.Caption(c, "从 GitHub 的发布页获取最新版本。")
+			ui.Row().FillWidth().Items(ui.Center).Gap(metrics.GapItem).Children(func() {
+				ui.Column().Grow(1).Gap(4).Children(func() {
+					typography.Body("检查更新")
+					typography.Caption("从 GitHub 的发布页获取最新版本。")
 				})
-				if ui.Button(c, "检查更新").Secondary().Clicked() {
+				if ui.Button("检查更新").Secondary().Clicked() {
 					m.startUpdateCheck(spec.About.Check, spec.About.Invalidate)
 				}
 			})
@@ -150,22 +150,22 @@ func (m *Model) checkedNote(spec Spec) string {
 
 // updateResultRow lays out a state with a leading success mark and its actions.
 // Green means finished; it is not a second accent colour.
-func (m *Model) updateResultRow(c ui.C, success bool, title, note string, actions func()) {
-	theme := c.Theme()
-	ui.Row(c).FillWidth().Items(ui.Center).Gap(theme.Metrics.GapItem).Children(func() {
+func (m *Model) updateResultRow(success bool, title, note string, actions func()) {
+	theme := ui.PageTheme()
+	ui.Row().FillWidth().Items(ui.Center).Gap(theme.Metrics.GapItem).Children(func() {
 		if success {
-			ui.Icon(c, icons.CircleCheck).Size(18, 18).Shrink(0).Color(theme.Success)
+			ui.Icon(icons.CircleCheck).Size(18, 18).Shrink(0).Color(theme.Success)
 		}
-		ui.Column(c).Grow(1).Gap(4).Children(func() {
-			text := typography.Body(c, title)
+		ui.Column().Grow(1).Gap(4).Children(func() {
+			text := typography.Body(title)
 			if success {
 				text.Color(theme.Success)
 			} else if title == "更新失败" {
 				text.Color(theme.Danger)
 			}
-			typography.Caption(c, note).MaxLines(2)
+			typography.Caption(note).MaxLines(2)
 		})
-		ui.Row(c).Shrink(0).Items(ui.Center).Gap(8).Children(actions)
+		ui.Row().Shrink(0).Items(ui.Center).Gap(8).Children(actions)
 	})
 }
 
@@ -341,28 +341,28 @@ func (m *Model) updateProgress() (int, string) {
 
 // updateNotesModal shows the release body. It is a separate modal so the
 // download state stays readable behind it.
-func (m *Model) updateNotesModal(c ui.C) {
+func (m *Model) updateNotesModal() {
 	title := "更新内容"
 	if m.updateRelease.Version != "" {
 		title += " · v" + m.updateRelease.Version
 	}
-	ui.Modal(c, &m.updateNotesOpen, title, ui.ModalSpec{Width: 640}, func() {
+	ui.Modal(&m.updateNotesOpen, title, ui.ModalSpec{Width: 640}, func() {
 		blocks := releaseBlocks(m.updateRelease.Body)
 		if len(blocks) == 0 {
-			typography.Body(c, "这次发布没有填写更新内容。").Muted()
+			typography.Body("这次发布没有填写更新内容。").Muted()
 			return
 		}
-		ui.Column(c).FillWidth().Gap(8).Children(func() {
+		ui.Column().FillWidth().Gap(8).Children(func() {
 			for _, block := range blocks {
 				if block.heading {
-					typography.BodyStrong(c, block.text)
+					typography.BodyStrong(block.text)
 				} else {
-					ui.Wrap(c, block.text)
+					ui.Wrap(block.text)
 				}
 			}
 		})
 	}, func() {
-		if ui.Button(c, "关闭").Outline().Clicked() {
+		if ui.Button("关闭").Outline().Clicked() {
 			m.updateNotesOpen = false
 		}
 	})

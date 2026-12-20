@@ -16,26 +16,26 @@ import (
 // linksPanel is the right pane: the workspace's records whose 关联事件日期 names
 // the selected day. Events are workspace-wide, so the pane shows every ledger's
 // records and names each row's ledger.
-func (m *Model) linksPanel(c ui.C, width float32) {
-	layout.Rail(c, width, func(c ui.C) {
-		layout.SectionHeader(c, layout.Inset).Children(func() {
-			typography.Section(c, "关联交易")
+func (m *Model) linksPanel(width float32) {
+	layout.Rail(width, func() {
+		layout.SectionHeader(layout.Inset).Children(func() {
+			typography.Section("关联交易")
 			if m.date != "" {
-				layout.SectionCount(c, strconv.Itoa(len(m.linked)))
+				layout.SectionCount(strconv.Itoa(len(m.linked)))
 			}
-			ui.Spacer(c)
+			ui.Spacer()
 		})
-		ui.Divider(c)
+		ui.Divider()
 		switch {
 		case m.date == "":
-			emptystate.Notice(c, "选择事件查看关联交易")
+			emptystate.Notice("选择事件查看关联交易")
 		case len(m.linked) == 0:
-			emptystate.Notice(c, "暂无关联交易")
+			emptystate.Notice("暂无关联交易")
 		default:
-			ui.Scroll(c).Grow(1).Children(func() {
+			ui.Scroll().Grow(1).Children(func() {
 				for index := range m.linked {
-					m.linkedRow(c, &m.linked[index])
-					ui.Divider(c)
+					m.linkedRow(&m.linked[index])
+					ui.Divider()
 				}
 			})
 		}
@@ -46,29 +46,29 @@ func (m *Model) linksPanel(c ui.C, width float32) {
 // and the ledger and day it belongs to. It is read-only, like the rail. The
 // amount owns a fixed column and the description ellipsizes: a long title must
 // not push the number out of the rail.
-func (m *Model) linkedRow(c ui.C, entry *repository.RecordEntry) {
-	theme := c.Theme()
+func (m *Model) linkedRow(entry *repository.RecordEntry) {
+	theme := ui.PageTheme()
 	record := entry.Record
-	ui.Column(c).FillWidth().Pad(layout.BlockGap).Gap(4).Children(func() {
-		ui.Row(c).FillWidth().Gap(layout.Gap).Items(ui.Center).Children(func() {
-			typography.BodyStrong(c, linkedTitle(record)).
+	ui.Column().FillWidth().Pad(layout.BlockGap).Gap(4).Children(func() {
+		ui.Row().FillWidth().Gap(layout.Gap).Items(ui.Center).Children(func() {
+			typography.BodyStrong(linkedTitle(record)).
 				Grow(1).Shrink(1).MinWidth(0).Ellipsis()
-			typography.Body(c, linkedAmount(record)).Mono().Weight(gfx.WeightMedium).
+			typography.Body(linkedAmount(record)).Mono().Weight(gfx.WeightMedium).
 				Color(semantic.Kind(*theme, record.TransactionType)).TextEnd().
 				Width(linkedAmountWidth)
 		})
 		if len(entry.Tags) > 0 {
-			ui.Row(c).FillWidth().Gap(4).Clip().Children(func() {
+			ui.Row().FillWidth().Gap(4).Clip().Children(func() {
 				for _, name := range entry.Tags {
-					typography.Caption(c, name).Color(theme.Primary).
+					typography.Caption(name).Color(theme.Primary).
 						Background(theme.Muted).Radius(theme.Metrics.RadiusItem()).
 						PadSides(1, 4, 1, 4)
 				}
 			})
 		}
-		ui.Row(c).FillWidth().Gap(4).Items(ui.Center).Children(func() {
-			typography.Caption(c, m.ledgerName(record.LedgerID)).Grow(1).Ellipsis()
-			typography.Caption(c, linkedDate(record))
+		ui.Row().FillWidth().Gap(4).Items(ui.Center).Children(func() {
+			typography.Caption(m.ledgerName(record.LedgerID)).Grow(1).Ellipsis()
+			typography.Caption(linkedDate(record))
 		})
 	})
 }

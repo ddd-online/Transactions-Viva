@@ -73,49 +73,49 @@ func stockFeeFormOf(fee domain.StockFeeSetting) stockFeeForm {
 
 // stockSettingsSection is 设置 · 股票设置: the stock tab's 设置 screen,
 // moved into the settings page and laid out as groups of settings rows.
-func (m *Model) stockSettingsSection(c ui.C, spec Spec) {
+func (m *Model) stockSettingsSection(spec Spec) {
 	groups := []controls.GroupSpec{{
 		Title: "账户",
-		Body:  func() { m.stockAccountRows(c, spec) },
+		Body:  func() { m.stockAccountRows(spec) },
 	}}
 	if spec.Stock.Config == nil {
 		if spec.Stock.Error != "" {
 			groups = append(groups, controls.GroupSpec{Raw: true, Body: func() {
-				typography.Caption(c, spec.Stock.Error).Color(c.Theme().Danger)
+				typography.Caption(spec.Stock.Error).Color(ui.PageTheme().Danger)
 			}})
 		}
-		controls.Page(c, &m.stock.scroll, "股票设置", groups...)
+		controls.Page(&m.stock.scroll, "股票设置", groups...)
 		return
 	}
 	stock := spec.Stock.Config
 	groups = append(groups,
 		controls.GroupSpec{Title: "交易与复盘", Body: func() {
-			m.stockTradeSettings(c, spec, stock)
+			m.stockTradeSettings(spec, stock)
 		}},
 		controls.GroupSpec{Title: "数据管理", Body: func() {
-			m.stockDataSettings(c, spec, stock)
+			m.stockDataSettings(spec, stock)
 		}},
 	)
-	controls.Page(c, &m.stock.scroll, "股票设置", groups...)
+	controls.Page(&m.stock.scroll, "股票设置", groups...)
 }
 
-func (m *Model) stockTradeSettings(c ui.C, spec Spec, stock *StockConfig) {
-	m.stockTagsRow(c, spec, stock)
-	ui.Divider(c)
-	controls.Row(c, "本轮复盘模板", "最多 200 字；留空使用内置模板。", func() {
-		if ui.Button(c, "修改").Secondary().Clicked() {
+func (m *Model) stockTradeSettings(spec Spec, stock *StockConfig) {
+	m.stockTagsRow(spec, stock)
+	ui.Divider()
+	controls.Row("本轮复盘模板", "最多 200 字；留空使用内置模板。", func() {
+		if ui.Button("修改").Secondary().Clicked() {
 			m.openStockTemplate(stock, false)
 		}
 	})
-	ui.Divider(c)
-	controls.Row(c, "每日复盘模板", "最多 200 字；留空使用内置模板。", func() {
-		if ui.Button(c, "修改").Secondary().Clicked() {
+	ui.Divider()
+	controls.Row("每日复盘模板", "最多 200 字；留空使用内置模板。", func() {
+		if ui.Button("修改").Secondary().Clicked() {
 			m.openStockTemplate(stock, true)
 		}
 	})
-	ui.Divider(c)
-	controls.Row(c, "交易费用", stockFeeSummary(stock.Fee), func() {
-		if ui.Button(c, "修改").Secondary().Clicked() {
+	ui.Divider()
+	controls.Row("交易费用", stockFeeSummary(stock.Fee), func() {
+		if ui.Button("修改").Secondary().Clicked() {
 			m.stock.feeForm = stockFeeFormOf(stock.Fee)
 			m.stock.feeError = ""
 			m.stock.feeOpen = true
@@ -123,14 +123,14 @@ func (m *Model) stockTradeSettings(c ui.C, spec Spec, stock *StockConfig) {
 	})
 }
 
-func (m *Model) stockDataSettings(c ui.C, spec Spec, stock *StockConfig) {
-	controls.Row(c, "最近操作",
+func (m *Model) stockDataSettings(spec Spec, stock *StockConfig) {
+	controls.Row("最近操作",
 		"本金、支取、利息与每笔委托各记一条，保留最近 10 条，回滚撤销上一次。",
 		func() {
-			if ui.Button(c, "查看记录").Secondary().Clicked() {
+			if ui.Button("查看记录").Secondary().Clicked() {
 				m.stock.operationsOpen = true
 			}
-			rollback := ui.Button(c, "回滚").Secondary().Disabled(len(stock.Operations) == 0)
+			rollback := ui.Button("回滚").Secondary().Disabled(len(stock.Operations) == 0)
 			if len(stock.Operations) == 0 {
 				rollback = rollback.Tooltip("暂无可回滚的操作")
 			}
@@ -138,19 +138,19 @@ func (m *Model) stockDataSettings(c ui.C, spec Spec, stock *StockConfig) {
 				m.rollbackStock(spec)
 			}
 		})
-	ui.Divider(c)
-	controls.Row(c, "归档到新账户",
+	ui.Divider()
+	controls.Row("归档到新账户",
 		"本金、资金记录与全部股票数据迁到新账户，需先清空持仓。",
 		func() {
-			if ui.Button(c, "归档到新账户").Secondary().Clicked() {
+			if ui.Button("归档到新账户").Secondary().Clicked() {
 				m.stock.archiveOpen, m.stock.archiveError, m.stock.archiveName = true, "", ""
 			}
 		})
-	ui.Divider(c)
-	controls.Row(c, "重置股票数据",
+	ui.Divider()
+	controls.Row("重置股票数据",
 		"清空本账户的本金、资金、持仓、成交、复盘与设置，不可恢复。",
 		func() {
-			if ui.Button(c, "重置股票数据").Destructive().Clicked() {
+			if ui.Button("重置股票数据").Danger().Clicked() {
 				m.stock.resetOpen = true
 			}
 		})
@@ -161,31 +161,31 @@ const (
 	stockTagMaxChars = 8
 )
 
-func (m *Model) stockTagsRow(c ui.C, spec Spec, stock *StockConfig) {
-	theme := c.Theme()
+func (m *Model) stockTagsRow(spec Spec, stock *StockConfig) {
+	theme := ui.PageTheme()
 	metrics := theme.Metrics
 	atLimit := len(stock.Tags) >= stockTagLimit
-	ui.Column(c).FillWidth().Shrink(0).
+	ui.Column().FillWidth().Shrink(0).
 		PadX(metrics.PadSurface).PadY(metrics.GapItem * 2).
 		Gap(metrics.GapItem).Children(func() {
-		ui.Row(c).FillWidth().Items(ui.Center).Gap(metrics.GapItem).Children(func() {
-			typography.Body(c, "交易标签").Grow(1)
-			typography.Caption(c, fmt.Sprintf("%d / %d", len(stock.Tags), stockTagLimit)).
+		ui.Row().FillWidth().Items(ui.Center).Gap(metrics.GapItem).Children(func() {
+			typography.Body("交易标签").Grow(1)
+			typography.Caption(fmt.Sprintf("%d / %d", len(stock.Tags), stockTagLimit)).
 				Color(theme.MutedForeground)
 		})
-		typography.CaptionParagraph(c,
-			fmt.Sprintf("最多 %d 个，每个最多 %d 个字；删除标签不会改动历史成交。", stockTagLimit, stockTagMaxChars), 2)
+		typography.CaptionParagraph(fmt.Sprintf("最多 %d 个，每个最多 %d 个字；删除标签不会改动历史成交。", stockTagLimit, stockTagMaxChars), 2)
 		if len(stock.Tags) > 0 {
-			ui.Flow(c).Gap(6).LineGap(6).Children(func() {
+			ui.Flow().Gap(6).LineGap(6).Children(func() {
 				for _, tag := range stock.Tags {
 					tag := tag
-					ui.Row(c.Key("stock-tag-" + tag)).PadX(8).PadY(2).Radius(5.5).
+					ui.Key("stock-tag-" + tag)
+					ui.Row().PadX(8).PadY(2).Radius(5.5).
 						Background(theme.Muted).Items(ui.Center).Gap(4).Children(func() {
-						ui.Text(c, tag).FontSize(typography.SizeCaption).Color(theme.MutedForeground)
+						ui.Text(tag).FontSize(typography.SizeCaption).Color(theme.MutedForeground)
 						if tag == domain.DefaultStockTradeTag {
 							return
 						}
-						if ui.Button(c, "删除标签 "+tag).Ghost().Icon(stockCloseIcon).
+						if ui.Button("删除标签 "+tag).Ghost().Icon(stockCloseIcon).
 							IconOnly().Size(18, 18).Tooltip("删除标签「" + tag + "」").Clicked() {
 							m.saveStockTags(spec, withoutTag(stock.Tags, tag))
 						}
@@ -193,13 +193,13 @@ func (m *Model) stockTagsRow(c ui.C, spec Spec, stock *StockConfig) {
 				}
 			})
 		}
-		ui.Row(c).FillWidth().Items(ui.Center).Gap(metrics.GapItem).Children(func() {
-			field := ui.TextField(c, &m.stock.newTag, "新增交易标签", "例如：低吸").
+		ui.Row().FillWidth().Items(ui.Center).Gap(metrics.GapItem).Children(func() {
+			field := ui.TextField(&m.stock.newTag, "新增交易标签", "例如：低吸").
 				Grow(1).MaxWidth(360).Disabled(atLimit)
 			if field.Submitted() {
 				m.addStockTag(spec, stock)
 			}
-			add := ui.Button(c, "添加标签").Secondary().Disabled(atLimit)
+			add := ui.Button("添加标签").Secondary().Disabled(atLimit)
 			if atLimit {
 				add = add.Tooltip("最多 20 个标签")
 			}
@@ -250,12 +250,12 @@ func (m *Model) openStockTemplate(stock *StockConfig, daily bool) {
 	m.stock.templateDraft, m.stock.templateError, m.stock.templateOpen = stock.Review.Template, "", true
 }
 
-func (m *Model) stockTemplateDialog(c ui.C, spec Spec) {
-	m.stockTemplateDialogFor(c, spec, false)
-	m.stockTemplateDialogFor(c, spec, true)
+func (m *Model) stockTemplateDialog(spec Spec) {
+	m.stockTemplateDialogFor(spec, false)
+	m.stockTemplateDialogFor(spec, true)
 }
 
-func (m *Model) stockTemplateDialogFor(c ui.C, spec Spec, daily bool) {
+func (m *Model) stockTemplateDialogFor(spec Spec, daily bool) {
 	open, draft, errText := &m.stock.templateOpen, &m.stock.templateDraft, &m.stock.templateError
 	title, height := "本轮复盘模板", float32(180)
 	if daily {
@@ -265,31 +265,31 @@ func (m *Model) stockTemplateDialogFor(c ui.C, spec Spec, daily bool) {
 	if !*open {
 		return
 	}
-	ui.Modal(c, open, title, ui.ModalSpec{Width: 720}, func() {
-		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
-			ui.TextArea(c, draft, title, "留空使用内置模板").Height(height)
-			ui.Row(c).Gap(layout.Gap).Items(ui.Center).Children(func() {
+	ui.Modal(open, title, ui.ModalSpec{Width: 720}, func() {
+		ui.Column().FillWidth().Gap(layout.BlockGap).Children(func() {
+			ui.TextArea(draft, title, "留空使用内置模板").Height(height)
+			ui.Row().Gap(layout.Gap).Items(ui.Center).Children(func() {
 				count := utf8.RuneCountInString(*draft)
-				counter := typography.Caption(c, fmt.Sprintf("%d / %d 字", count, domain.StockReviewTemplateMaxChars))
+				counter := typography.Caption(fmt.Sprintf("%d / %d 字", count, domain.StockReviewTemplateMaxChars))
 				if count > domain.StockReviewTemplateMaxChars {
-					counter.Color(c.Theme().Danger)
+					counter.Color(ui.PageTheme().Danger)
 				}
-				ui.Spacer(c)
+				ui.Spacer()
 				if *errText != "" {
-					typography.Caption(c, *errText).Color(c.Theme().Danger)
+					typography.Caption(*errText).Color(ui.PageTheme().Danger)
 				}
 			})
 		})
 	}, func() {
-		ui.Row(c).FillWidth().Gap(layout.Gap).Items(ui.Center).Children(func() {
-			if ui.Button(c, "恢复默认").Secondary().Clicked() {
+		ui.Row().FillWidth().Gap(layout.Gap).Items(ui.Center).Children(func() {
+			if ui.Button("恢复默认").Secondary().Clicked() {
 				m.resetStockTemplate(spec, daily)
 			}
-			ui.Spacer(c)
-			if ui.Button(c, "取消").Outline().Clicked() {
+			ui.Spacer()
+			if ui.Button("取消").Outline().Clicked() {
 				*open = false
 			}
-			if ui.Button(c, "保存").Clicked() {
+			if ui.Button("保存").Clicked() {
 				m.saveStockTemplate(spec, daily)
 			}
 		})
@@ -348,39 +348,39 @@ func (m *Model) setStockTemplateError(daily bool, message string) {
 	m.stock.templateError = message
 }
 
-func (m *Model) stockFeeDialog(c ui.C, spec Spec) {
+func (m *Model) stockFeeDialog(spec Spec) {
 	if !m.stock.feeOpen {
 		return
 	}
-	ui.Modal(c, &m.stock.feeOpen, "交易费用", ui.ModalSpec{Width: 640}, func() {
-		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
-			ui.Grid(c, 250).FillWidth().Gap(layout.BlockGap).Children(func() {
-				stockFeeField(c, "佣金费率", "万分之", &m.stock.feeForm.commission, "2.354")
-				stockFeeField(c, "最低佣金", "元", &m.stock.feeForm.minCommission, "5.00")
-				stockFeeField(c, "印花税", "%", &m.stock.feeForm.stamp, "0.05")
-				stockFeeField(c, "过户费", "%", &m.stock.feeForm.transfer, "0.001")
+	ui.Modal(&m.stock.feeOpen, "交易费用", ui.ModalSpec{Width: 640}, func() {
+		ui.Column().FillWidth().Gap(layout.BlockGap).Children(func() {
+			ui.Grid(250).FillWidth().Gap(layout.BlockGap).Children(func() {
+				stockFeeField("佣金费率", "万分之", &m.stock.feeForm.commission, "2.354")
+				stockFeeField("最低佣金", "元", &m.stock.feeForm.minCommission, "5.00")
+				stockFeeField("印花税", "%", &m.stock.feeForm.stamp, "0.05")
+				stockFeeField("过户费", "%", &m.stock.feeForm.transfer, "0.001")
 			})
-			typography.CaptionParagraph(c, "建仓时按这里的值预填；建仓后本轮费率固定，修改只影响之后新建的轮次。", 2)
+			typography.CaptionParagraph("建仓时按这里的值预填；建仓后本轮费率固定，修改只影响之后新建的轮次。", 2)
 			if m.stock.feeError != "" {
-				typography.Caption(c, m.stock.feeError).Color(c.Theme().Danger)
+				typography.Caption(m.stock.feeError).Color(ui.PageTheme().Danger)
 			}
 		})
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
+		if ui.Button("取消").Outline().Clicked() {
 			m.stock.feeOpen = false
 		}
-		if ui.Button(c, "保存").Clicked() {
+		if ui.Button("保存").Clicked() {
 			m.saveStockFee(spec)
 		}
 	})
 }
 
-func stockFeeField(c ui.C, label, unit string, value *string, placeholder string) {
-	ui.Column(c).Gap(4).Children(func() {
-		typography.Caption(c, label)
-		ui.Row(c).Gap(layout.Gap).Items(ui.Center).Children(func() {
-			ui.TextField(c, value, label, placeholder).Grow(1).Mono()
-			typography.Caption(c, unit)
+func stockFeeField(label, unit string, value *string, placeholder string) {
+	ui.Column().Gap(4).Children(func() {
+		typography.Caption(label)
+		ui.Row().Gap(layout.Gap).Items(ui.Center).Children(func() {
+			ui.TextField(value, label, placeholder).Grow(1).Mono()
+			typography.Caption(unit)
 		})
 	})
 }
@@ -434,25 +434,26 @@ func parseStockFeeNumber(value string) (float64, error) {
 	return number, nil
 }
 
-func (m *Model) stockOperationsDialog(c ui.C, spec Spec) {
+func (m *Model) stockOperationsDialog(spec Spec) {
 	if !m.stock.operationsOpen || spec.Stock.Config == nil {
 		return
 	}
-	ui.Modal(c, &m.stock.operationsOpen, "操作记录", ui.ModalSpec{Width: 640}, func() {
+	ui.Modal(&m.stock.operationsOpen, "操作记录", ui.ModalSpec{Width: 640}, func() {
 		if len(spec.Stock.Config.Operations) == 0 {
-			typography.Body(c, "暂无可回滚的操作").Muted().PadY(8)
+			typography.Body("暂无可回滚的操作").Muted().PadY(8)
 			return
 		}
-		ui.Column(c).FillWidth().Children(func() {
+		ui.Column().FillWidth().Children(func() {
 			for index, operation := range spec.Stock.Config.Operations {
 				operation := operation
 				if index > 0 {
-					ui.Divider(c)
+					ui.Divider()
 				}
-				ui.Row(c.Key("stock-operation-" + operation.ID)).FillWidth().
+				ui.Key("stock-operation-" + operation.ID)
+				ui.Row().FillWidth().
 					MinHeight(40).PadY(8).Gap(layout.BlockGap).Items(ui.Center).Children(func() {
-					typography.Body(c, operation.Action).Shrink(0)
-					typography.Caption(c, operation.Detail).Grow(1).TextEnd().Ellipsis()
+					typography.Body(operation.Action).Shrink(0)
+					typography.Caption(operation.Detail).Grow(1).TextEnd().Ellipsis()
 				})
 			}
 		})
@@ -475,28 +476,28 @@ func (m *Model) rollbackStock(spec Spec) {
 	}
 }
 
-func (m *Model) stockArchiveDialog(c ui.C, spec Spec) {
+func (m *Model) stockArchiveDialog(spec Spec) {
 	if !m.stock.archiveOpen {
 		return
 	}
-	ui.Modal(c, &m.stock.archiveOpen, "归档到新账户", ui.ModalSpec{Width: 420}, func() {
-		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
-			ui.Column(c).Gap(4).Children(func() {
-				typography.Caption(c, "新账户名称")
-				field := ui.TextField(c, &m.stock.archiveName, "新账户名称", "例如：2025 年账户").AutoFocus()
+	ui.Modal(&m.stock.archiveOpen, "归档到新账户", ui.ModalSpec{Width: 420}, func() {
+		ui.Column().FillWidth().Gap(layout.BlockGap).Children(func() {
+			ui.Column().Gap(4).Children(func() {
+				typography.Caption("新账户名称")
+				field := ui.TextField(&m.stock.archiveName, "新账户名称", "例如：2025 年账户").AutoFocus()
 				if field.Submitted() {
 					m.submitStockArchive(spec)
 				}
 			})
 			if m.stock.archiveError != "" {
-				typography.Caption(c, m.stock.archiveError).Color(c.Theme().Danger)
+				typography.Caption(m.stock.archiveError).Color(ui.PageTheme().Danger)
 			}
 		})
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
+		if ui.Button("取消").Outline().Clicked() {
 			m.stock.archiveOpen = false
 		}
-		if ui.Button(c, "归档到新账户").Clicked() {
+		if ui.Button("归档到新账户").Clicked() {
 			m.submitStockArchive(spec)
 		}
 	})
@@ -519,18 +520,18 @@ func (m *Model) submitStockArchive(spec Spec) {
 	m.toaster.Show("股票数据已归档", "", ui.ToastSuccess)
 }
 
-func (m *Model) stockResetDialog(c ui.C, spec Spec) {
+func (m *Model) stockResetDialog(spec Spec) {
 	if !m.stock.resetOpen {
 		return
 	}
-	ui.Modal(c, &m.stock.resetOpen, "重置股票数据", ui.ModalSpec{
+	ui.Modal(&m.stock.resetOpen, "重置股票数据", ui.ModalSpec{
 		Width:       420,
 		Description: "清空当前账户的全部股票数据（本金、资金、持仓、成交、轮次、复盘、心得、观察与观察笔记以及设置），且不可恢复。",
 	}, nil, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
+		if ui.Button("取消").Outline().Clicked() {
 			m.stock.resetOpen = false
 		}
-		if ui.Button(c, "重置股票数据").Destructive().Clicked() {
+		if ui.Button("重置股票数据").Danger().Clicked() {
 			if spec.Stock.Reset == nil {
 				return
 			}

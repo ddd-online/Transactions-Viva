@@ -8,6 +8,7 @@ import (
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 
 	"transactions/internal/domain"
 	"transactions/internal/pages/pagetest"
@@ -42,11 +43,11 @@ func codeHitCenter(t *testing.T, driver *app.Driver, code string) (float32, floa
 func TestCopyableCodeTurnsAccentOnHoverAndCopiesOnClick(t *testing.T) {
 	theme := ui.LightTheme()
 	toaster := &ui.Toaster{}
-	page := ui.NewPage(ui.PageConfig{Theme: &theme, View: func(c ui.C) {
-		ui.Row(c).Pad(16).Children(func() { copyableCode(c, "002815", toaster) })
-		ui.Toasts(c, toaster)
+	page := ui.NewPage(ui.PageConfig{Theme: &theme, View: func() {
+		ui.Row().Pad(16).Children(func() { copyableCode("002815", toaster) })
+		ui.Toasts(toaster)
 	}})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 320, Height: 120}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 320, Height: 120}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +129,7 @@ func TestRecordsDetailCopiesItsCode(t *testing.T) {
 
 	theme := ui.LightTheme()
 	page := ui.NewPage(ui.PageConfig{View: recordsTestView(panel), Theme: &theme})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1200, Height: 900}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 1200, Height: 900}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

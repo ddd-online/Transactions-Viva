@@ -6,21 +6,22 @@ import (
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 )
 
 func TestPagePutsToolbarAboveContentAndCentersIt(t *testing.T) {
-	page := ui.NewPage(ui.PageConfig{View: func(c ui.C) {
-		Page(c, func(c ui.C) {
-			Toolbar(c, func() {
-				ui.Button(c, "left").Outline()
-				ui.Button(c, "right").Outline()
+	page := ui.NewPage(ui.PageConfig{View: func() {
+		Page(func() {
+			Toolbar(func() {
+				ui.Button("left").Outline()
+				ui.Button("right").Outline()
 			})
-		}, func(c ui.C) {
-			ui.Row(c).FillWidth().Height(20).Hit(ui.ID(c), "body").
-				Children(func() { ui.Text(c, "body") })
+		}, func() {
+			ui.Row().FillWidth().Height(20).Hit(ui.ID(), "body").
+				Children(func() { ui.Text("body") })
 		})
 	}})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 600, Height: 400}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 600, Height: 400}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,14 +46,14 @@ func TestPagePutsToolbarAboveContentAndCentersIt(t *testing.T) {
 }
 
 func TestTableHeaderKeepsLabelsInsideTheBand(t *testing.T) {
-	page := ui.NewPage(ui.PageConfig{View: func(c ui.C) {
-		Page(c, nil, func(c ui.C) {
-			TableHeader(c, TableHeaderSpec{PadX: 16, Gap: 8}, func(c ui.C) {
-				ui.Button(c, "标头").Ghost()
+	page := ui.NewPage(ui.PageConfig{View: func() {
+		Page(nil, func() {
+			TableHeader(TableHeaderSpec{PadX: 16, Gap: 8}, func() {
+				ui.Button("标头").Ghost()
 			})
 		})
 	}})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 600, Height: 400}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 600, Height: 400}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,18 +72,18 @@ func TestTableHeaderKeepsLabelsInsideTheBand(t *testing.T) {
 }
 
 func TestSectionHeaderKeepsItsTitleOnThePageInset(t *testing.T) {
-	page := ui.NewPage(ui.PageConfig{View: func(c ui.C) {
-		Page(c, nil, func(c ui.C) {
-			SectionHeader(c, Inset).Children(func() {
-				ui.Button(c, "标题").Ghost()
-				SectionCount(c, "3 只")
+	page := ui.NewPage(ui.PageConfig{View: func() {
+		Page(nil, func() {
+			SectionHeader(Inset).Children(func() {
+				ui.Button("标题").Ghost()
+				SectionCount("3 只")
 			})
-			ui.Row(c).Height(20).FillWidth().PadX(Inset).Children(func() {
-				ui.Button(c, "内容").Ghost()
+			ui.Row().Height(20).FillWidth().PadX(Inset).Children(func() {
+				ui.Button("内容").Ghost()
 			})
 		})
 	}})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 600, Height: 400}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 600, Height: 400}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,15 +109,15 @@ func TestSectionHeaderKeepsItsTitleOnThePageInset(t *testing.T) {
 
 func TestMetricGridKeepsOneColumnWidthInEveryRow(t *testing.T) {
 	names := []string{"a", "b", "c", "d", "e", "f"}
-	page := ui.NewPage(ui.PageConfig{View: func(c ui.C) {
-		Page(c, nil, func(c ui.C) {
-			MetricGrid(c, len(names), 4, func(c ui.C, index int) {
-				ui.Row(c).Grow(1).Basis(0).Height(20).
-					Hit(ui.ID(c), names[index])
+	page := ui.NewPage(ui.PageConfig{View: func() {
+		Page(nil, func() {
+			MetricGrid(len(names), 4, func(index int) {
+				ui.Row().Grow(1).Basis(0).Height(20).
+					Hit(ui.ID(), names[index])
 			})
 		})
 	}})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 600, Height: 400}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 600, Height: 400}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,18 +141,18 @@ func TestMetricGridKeepsOneColumnWidthInEveryRow(t *testing.T) {
 }
 
 func TestStackedToolbarPutsTheActionOnItsOwnRow(t *testing.T) {
-	page := ui.NewPage(ui.PageConfig{View: func(c ui.C) {
-		Page(c, func(c ui.C) {
-			StackedToolbar(c, func() {
-				ui.Button(c, "filter").Outline()
+	page := ui.NewPage(ui.PageConfig{View: func() {
+		Page(func() {
+			StackedToolbar(func() {
+				ui.Button("filter").Outline()
 			}, func() {
-				ui.Button(c, "action")
+				ui.Button("action")
 			})
-		}, func(c ui.C) {
-			ui.Row(c).Height(20).FillWidth().Hit(ui.ID(c), "body")
+		}, func() {
+			ui.Row().Height(20).FillWidth().Hit(ui.ID(), "body")
 		})
 	}})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 600, Height: 400}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 600, Height: 400}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,16 +178,16 @@ func TestStackedToolbarPutsTheActionOnItsOwnRow(t *testing.T) {
 }
 
 func TestRailKeepsItsWidthWhenTheContentNeedsRoom(t *testing.T) {
-	page := ui.NewPage(ui.PageConfig{View: func(c ui.C) {
-		ui.Row(c).Fill().Children(func() {
-			Rail(c, RailWidth, func(c ui.C) {
-				ui.Row(c).FillWidth().Height(20).Hit(ui.ID(c), "rail")
+	page := ui.NewPage(ui.PageConfig{View: func() {
+		ui.Row().Fill().Children(func() {
+			Rail(RailWidth, func() {
+				ui.Row().FillWidth().Height(20).Hit(ui.ID(), "rail")
 			})
-			ui.Divider(c)
-			ui.Row(c).Grow(1).Height(20).Hit(ui.ID(c), "detail")
+			ui.Divider()
+			ui.Row().Grow(1).Height(20).Hit(ui.ID(), "detail")
 		})
 	}})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 600, Height: 400}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 600, Height: 400}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

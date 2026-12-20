@@ -7,14 +7,15 @@ import (
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/text"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 )
 
 // paint drives one field through the real painter and returns its driver.
 func paint(t *testing.T, field *Field, spec Spec) *app.Driver {
 	t.Helper()
-	view := func(c ui.C) { field.View(c, spec) }
+	view := func() { field.View(spec) }
 	page := ui.NewPage(ui.PageConfig{View: view})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 800, Height: 400}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 800, Height: 400}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -354,31 +354,34 @@ func (p *watchPanel) loadNotes() {
 
 // View declares the screen: the toolbar, the rail and the chosen stock, then its
 // dialogs.
-func (p *watchPanel) View(c ui.C) {
+func (p *watchPanel) View() {
 	if p.active() == "" || p.repo == nil {
-		emptyAccountPage(c)
+		emptyAccountPage()
 		return
 	}
 	// A typed name fills the code and a typed code fills the name: the dialog
 	// accepts whichever one the person remembers.
-	p.addPair.ensure(c)
-	p.ensureAddQuote(c)
-	p.ensureGainQuote(c)
-	layout.Page(c, p.toolbar, p.body)
-	p.addDialog(c)
-	p.noteDialog(c)
-	p.reasonDialog(c)
-	p.gainDialog(c)
-	p.removeDialog(c)
-	p.groupNameDialog(c)
-	p.groupRemoveDialog(c)
+	p.ensureAddQuote()
+	p.ensureGainQuote()
+	layout.Page(p.toolbar, p.body)
+	p.addDialog()
+	// After the fields declared this frame: v0.7 writes the text a field
+	// received into its bound value while declaring, so the name/code pair must
+	// be resolved after them, not before.
+	p.addPair.ensure()
+	p.noteDialog()
+	p.reasonDialog()
+	p.gainDialog()
+	p.removeDialog()
+	p.groupNameDialog()
+	p.groupRemoveDialog()
 }
 
 // toolbar is the shared band: the account at the leading edge, the one action
 // that starts a watchlist at the trailing edge.
-func (p *watchPanel) toolbar(c ui.C) {
-	layout.Toolbar(c, func() {
-		if p.accounts.picker(c) {
+func (p *watchPanel) toolbar() {
+	layout.Toolbar(func() {
+		if p.accounts.picker() {
 			p.CloseOverlays()
 			if p.onChange != nil {
 				p.onChange()
@@ -387,46 +390,46 @@ func (p *watchPanel) toolbar(c ui.C) {
 			}
 			return
 		}
-		ui.Spacer(c)
-		if ui.Button(c, "添加观察").Clicked() {
+		ui.Spacer()
+		if ui.Button("添加观察").Clicked() {
 			p.openAdd()
 		}
 	})
 }
 
 // body is the two columns: the watchlist rail, a hairline, the chosen stock.
-func (p *watchPanel) body(c ui.C) {
+func (p *watchPanel) body() {
 	if p.errorMessage != "" {
-		layout.ErrorBanner(c, p.errorMessage)
+		layout.ErrorBanner(p.errorMessage)
 	}
-	ui.Row(c).Grow(1).Children(func() {
-		p.rail(c)
-		ui.Divider(c)
-		p.detail(c)
+	ui.Row().Grow(1).Children(func() {
+		p.rail()
+		ui.Divider()
+		p.detail()
 	})
 }
 
 // rail is the 280 px watchlist: the default group first, then the account's own
 // groups in the order they were made, each folded or unfolded by its header.
-func (p *watchPanel) rail(c ui.C) {
-	layout.Rail(c, layout.RailWidth, func(c ui.C) {
-		layout.SectionHeader(c, layout.Inset).Children(func() {
-			typography.Section(c, "观察中")
-			layout.SectionCount(c, strconv.Itoa(len(p.watches))+" 只")
-			ui.Spacer(c)
+func (p *watchPanel) rail() {
+	layout.Rail(layout.RailWidth, func() {
+		layout.SectionHeader(layout.Inset).Children(func() {
+			typography.Section("观察中")
+			layout.SectionCount(strconv.Itoa(len(p.watches)) + " 只")
+			ui.Spacer()
 		})
 		if len(p.watches) == 0 && len(p.groups) == 0 {
-			emptystate.Notice(c, "还没有观察的股票")
+			emptystate.Notice("还没有观察的股票")
 			return
 		}
-		p.pageScroll.Area(ui.Scroll(c).Grow(1)).Children(func() {
+		p.pageScroll.Area(ui.Scroll().Grow(1)).Children(func() {
 			// 4 px either side: the cards' own 12 px padding then lines their
 			// text up with the 16 px header, and their wash ends where the
 			// header's text does.
-			ui.Column(c).Gap(6).Pad(watchListPad).Children(func() {
-				p.group(c, domain.StockWatchGroup{Name: watchDefaultGroupName})
+			ui.Column().Gap(6).Pad(watchListPad).Children(func() {
+				p.group(domain.StockWatchGroup{Name: watchDefaultGroupName})
 				for _, group := range p.groups {
-					p.group(c, group)
+					p.group(group)
 				}
 			})
 		})
@@ -436,18 +439,19 @@ func (p *watchPanel) rail(c ui.C) {
 // group is one section of the rail: a header that folds it, then its cards. The
 // default group has no commands; a custom one can be renamed or deleted from the
 // header's context menu.
-func (p *watchPanel) group(c ui.C, group domain.StockWatchGroup) {
-	theme := c.Theme()
+func (p *watchPanel) group(group domain.StockWatchGroup) {
+	theme := ui.PageTheme()
 	items := p.watchesIn(group.ID)
 	collapsed := p.collapsed[group.ID]
 	label := "收起分组 " + group.Name
 	if collapsed {
 		label = "展开分组 " + group.Name
 	}
-	header := ui.Row(c.Key("group-"+group.ID)).FillWidth().Height(32).
+	ui.Key("group-" + group.ID)
+	header := ui.Row().FillWidth().Height(32).
 		PadX(layout.BlockGap).Gap(6).Items(ui.Center).
 		Radius(theme.Metrics.RadiusControl).
-		HitWith(ui.ID(c), label, gfx.HitOptions{Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand}).
+		HitWith(ui.ID(), label, gfx.HitOptions{Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand}).
 		Hover(ui.Look{}.Background(theme.Hover)).
 		Focus(ui.Look{}.Ring(2, theme.Ring))
 	header.Children(func() {
@@ -455,14 +459,14 @@ func (p *watchPanel) group(c ui.C, group domain.StockWatchGroup) {
 		if !collapsed {
 			icon = icons.ChevronDown
 		}
-		ui.Icon(c, icon).Size(14, 14).Color(theme.MutedForeground)
+		ui.Icon(icon).Size(14, 14).Color(theme.MutedForeground)
 		// One step up from the caption it was: a group has to outrank the
 		// notes' small labels, and stay lighter than the 14/600 card names.
-		typography.Body(c, group.Name).Grow(1).Ellipsis()
-		layout.SectionCount(c, strconv.Itoa(len(items))+" 只")
+		typography.Body(group.Name).Grow(1).Ellipsis()
+		layout.SectionCount(strconv.Itoa(len(items)) + " 只")
 	})
 	if group.ID != "" {
-		ui.ContextMenu(c, header, func(items *ui.MenuItems) {
+		ui.ContextMenu(header, func(items *ui.MenuItems) {
 			if items.Item("重命名分组").Clicked() {
 				p.openGroupName(group)
 			}
@@ -478,12 +482,12 @@ func (p *watchPanel) group(c ui.C, group domain.StockWatchGroup) {
 		return
 	}
 	if len(items) == 0 {
-		typography.Caption(c, "还没有股票").Muted().PadX(layout.Gap).PadY(6)
+		typography.Caption("还没有股票").Muted().PadX(layout.Gap).PadY(6)
 		return
 	}
-	ui.Column(c).Gap(4).PadTop(4).PadBottom(2).Children(func() {
+	ui.Column().Gap(4).PadTop(4).PadBottom(2).Children(func() {
 		for _, watch := range items {
-			p.card(c, watch)
+			p.card(watch)
 		}
 	})
 }
@@ -503,8 +507,8 @@ func (p *watchPanel) watchesIn(groupID string) []*domain.StockWatch {
 // card is one watched stock: what it is, what it costs now, and the 观察标签 it
 // carries. Its commands are its context menu, as the 心得 rows and the 记录
 // tables do; the card itself only chooses the stock.
-func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
-	theme := c.Theme()
+func (p *watchPanel) card(watch *domain.StockWatch) {
+	theme := ui.PageTheme()
 	selected := watch.StockCode == p.selected
 	quote, hasQuote := p.feed.quote(watch.StockCode)
 	knownQuote := hasQuote && quote.LatestPrice > 0
@@ -539,10 +543,11 @@ func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
 	if p.held[watch.StockCode] {
 		hitLabel += " 持仓中"
 	}
-	card := ui.Column(c.Key(watch.StockCode)).FillWidth().
+	ui.Key(watch.StockCode)
+	card := ui.Column().FillWidth().
 		Pad(layout.BlockGap).Gap(4).
 		Radius(theme.Metrics.RadiusControl).
-		HitWith(ui.ID(c), hitLabel, gfx.HitOptions{
+		HitWith(ui.ID(), hitLabel, gfx.HitOptions{
 			Cursor: gfx.PointerCursorHand, Selected: selected,
 		}).
 		Hover(ui.Look{}.Background(state.Hover(*theme))).
@@ -557,35 +562,35 @@ func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
 		label = theme.Foreground
 	}
 	card.Children(func() {
-		ui.Row(c).FillWidth().Gap(6).Items(ui.Center).Children(func() {
+		ui.Row().FillWidth().Gap(6).Items(ui.Center).Children(func() {
 			// The name's words grow the row; the name itself stays as wide as
 			// what it wrote, so a held stock's hover wash marks the words and
 			// not the empty run out to the code.
-			ui.Row(c).Grow(1).MinWidth(0).Items(ui.Center).Children(func() {
-				p.watchName(c, watch, name, typography.BodyStrong(c, name).Ellipsis())
+			ui.Row().Grow(1).MinWidth(0).Items(ui.Center).Children(func() {
+				p.watchName(watch, name, typography.BodyStrong(name).Ellipsis())
 			})
 			// A stock with no name yet is its code: printing the code twice
 			// reads like a bug.
 			if name != watch.StockCode {
-				typography.Caption(c, watch.StockCode).Mono().Color(label)
+				typography.Caption(watch.StockCode).Mono().Color(label)
 			}
 			if p.held[watch.StockCode] {
-				watchHeldMark(c)
+				watchHeldMark()
 			}
 		})
 		// The 自起始 reading sits in a fixed cell at the card's right edge, so
 		// its label holds the same position on every card whatever the number
 		// is wide.
-		ui.Row(c).FillWidth().Gap(6).Items(ui.Baseline).Children(func() {
-			ui.Text(c, "现价").FontSize(typography.SizeCaption).Color(label)
-			ui.Text(c, priceText).FontSize(typography.SizeBody).Mono()
+		ui.Row().FillWidth().Gap(6).Items(ui.Baseline).Children(func() {
+			ui.Text("现价").FontSize(typography.SizeCaption).Color(label)
+			ui.Text(priceText).FontSize(typography.SizeBody).Mono()
 			if changeText != "" {
-				ui.Text(c, changeText).FontSize(typography.SizeCaption).
+				ui.Text(changeText).FontSize(typography.SizeCaption).
 					Mono().Color(pnlColor(*theme, changeValue))
 			}
-			ui.Spacer(c)
-			ui.Text(c, "自起始").FontSize(typography.SizeCaption).Color(label)
-			self := ui.Text(c, selfText).FontSize(typography.SizeBody).Mono().
+			ui.Spacer()
+			ui.Text("自起始").FontSize(typography.SizeCaption).Color(label)
+			self := ui.Text(selfText).FontSize(typography.SizeBody).Mono().
 				Width(watchSelfWidth).TextEnd()
 			if gainPercent != nil {
 				self.Color(pnlColor(*theme, gainValue))
@@ -594,9 +599,9 @@ func (p *watchPanel) card(c ui.C, watch *domain.StockWatch) {
 		// The card's last line is the 观察标签 it carries: what the stock is
 		// being watched as. The line holds its one-chip height even with no tags,
 		// and stays one line: tags that do not fit end in an ellipsis.
-		p.cardTags(c, watch.Tags)
+		p.cardTags(watch.Tags)
 	})
-	ui.ContextMenu(c, card, func(items *ui.MenuItems) {
+	ui.ContextMenu(card, func(items *ui.MenuItems) {
 		if items.Item("写今日").Clicked() {
 			p.openToday()
 		}
@@ -644,28 +649,28 @@ func (p *watchPanel) selectWatch(code string) {
 
 // detail is the right column: the chosen stock's header, the reason it is being
 // watched, then its notes.
-func (p *watchPanel) detail(c ui.C) {
+func (p *watchPanel) detail() {
 	watch := p.selectedWatch()
-	ui.Column(c).Grow(1).FillHeight().MinWidth(0).Children(func() {
+	ui.Column().Grow(1).FillHeight().MinWidth(0).Children(func() {
 		if watch == nil {
-			emptystate.Page(c, &icons.ChartCandlestick, "还没有观察的股票",
+			emptystate.Page(&icons.ChartCandlestick, "还没有观察的股票",
 				"在持仓、已清仓或明细里右键一只股票，也可以在这里添加。", func() {
-					if ui.Button(c, "添加观察").Clicked() {
+					if ui.Button("添加观察").Clicked() {
 						p.openAdd()
 					}
 				})
 			return
 		}
-		p.header(c, watch)
-		p.facts(c, watch)
-		ui.Divider(c)
-		p.notesSection(c, watch)
+		p.header(watch)
+		p.facts(watch)
+		ui.Divider()
+		p.notesSection(watch)
 	})
 }
 
 // header is the 44 px band: the stock, and what it costs today.
-func (p *watchPanel) header(c ui.C, watch *domain.StockWatch) {
-	theme := c.Theme()
+func (p *watchPanel) header(watch *domain.StockWatch) {
+	theme := ui.PageTheme()
 	quote, hasQuote := p.feed.quote(watch.StockCode)
 	knownQuote := hasQuote && quote.LatestPrice > 0
 	name := watch.StockName
@@ -681,27 +686,27 @@ func (p *watchPanel) header(c ui.C, watch *domain.StockWatch) {
 			changeText = positionsSignedPercent(percent)
 		}
 	}
-	layout.SectionHeader(c, layout.Inset).Children(func() {
+	layout.SectionHeader(layout.Inset).Children(func() {
 		if name == watch.StockCode {
 			// No name yet: the code is the header's title, and it is still the
 			// copy target it is everywhere else.
-			copyableFigure(c, name, p.toaster)
+			copyableFigure(name, p.toaster)
 		} else {
-			typography.Section(c, name).Ellipsis()
-			copyableCode(c, watch.StockCode, p.toaster)
+			typography.Section(name).Ellipsis()
+			copyableCode(watch.StockCode, p.toaster)
 		}
 		if p.held[watch.StockCode] {
-			watchHeldMark(c)
+			watchHeldMark()
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 		// No price, no reading: a bare dash beside the name says nothing the
 		// card's 现价 does not already say.
 		if !knownQuote {
 			return
 		}
-		ui.Text(c, priceText).FontSize(typography.SizeBody).Mono()
+		ui.Text(priceText).FontSize(typography.SizeBody).Mono()
 		if changeText != "" {
-			ui.Text(c, changeText).FontSize(typography.SizeBody).Mono().
+			ui.Text(changeText).FontSize(typography.SizeBody).Mono().
 				Color(pnlColor(*theme, changeValue))
 		}
 	})
@@ -710,8 +715,8 @@ func (p *watchPanel) header(c ui.C, watch *domain.StockWatch) {
 // facts is the quiet line under the header: the day the stock joined the list,
 // the day its gain starts, how far it has moved since, and the one sentence
 // saying why.
-func (p *watchPanel) facts(c ui.C, watch *domain.StockWatch) {
-	theme := c.Theme()
+func (p *watchPanel) facts(watch *domain.StockWatch) {
+	theme := ui.PageTheme()
 	quote, hasQuote := p.feed.quote(watch.StockCode)
 	knownQuote := hasQuote && quote.LatestPrice > 0
 	startDate, _ := watchGainStart(watch)
@@ -722,17 +727,17 @@ func (p *watchPanel) facts(c ui.C, watch *domain.StockWatch) {
 		selfValue = gainValue
 		selfText = positionsSignedPercent(gainPercent)
 	}
-	ui.Column(c).FillWidth().PadX(layout.Inset).PadBottom(layout.BlockGap).Gap(4).Children(func() {
+	ui.Column().FillWidth().PadX(layout.Inset).PadBottom(layout.BlockGap).Gap(4).Children(func() {
 		// The facts are one quiet line: the day it joined, the day its gain
 		// starts, and how far it has moved since. The action for the start day
 		// rides on the same line.
-		ui.Row(c).FillWidth().Gap(layout.Gap).Items(ui.Center).Children(func() {
-			typography.Caption(c, watchJoined(watch.AddedAt)).Muted()
-			typography.Caption(c, watchGainStartLabel(startDate)).Muted()
-			ui.Text(c, selfText).FontSize(typography.SizeCaption).Mono().
+		ui.Row().FillWidth().Gap(layout.Gap).Items(ui.Center).Children(func() {
+			typography.Caption(watchJoined(watch.AddedAt)).Muted()
+			typography.Caption(watchGainStartLabel(startDate)).Muted()
+			ui.Text(selfText).FontSize(typography.SizeCaption).Mono().
 				Color(pnlColor(*theme, selfValue))
-			ui.Spacer(c)
-			if ui.Button(c, "改起始日").Small().Secondary().Clicked() {
+			ui.Spacer()
+			if ui.Button("改起始日").Small().Secondary().Clicked() {
 				p.openGainStart(watch)
 			}
 		})
@@ -744,17 +749,18 @@ func (p *watchPanel) facts(c ui.C, watch *domain.StockWatch) {
 		// The reason is one line, so the line itself opens the editor; its
 		// button sits at the same line's end, where the eye pairs it with the
 		// sentence it changes.
-		row := ui.Row(c.Key("reason")).FillWidth().Height(layout.RowHeight-8).
+		ui.Key("reason")
+		row := ui.Row().FillWidth().Height(layout.RowHeight-8).
 			Gap(layout.Gap).Items(ui.Center).Radius(theme.Metrics.RadiusControl).
-			HitWith(ui.ID(c), "编辑关注理由", gfx.HitOptions{Cursor: gfx.PointerCursorHand}).
+			HitWith(ui.ID(), "编辑关注理由", gfx.HitOptions{Cursor: gfx.PointerCursorHand}).
 			Hover(ui.Look{}.Background(theme.Hover)).
 			Focus(ui.Look{}.Ring(2, theme.Ring))
 		row.Children(func() {
-			text := typography.Body(c, reason).Grow(1).Ellipsis()
+			text := typography.Body(reason).Grow(1).Ellipsis()
 			if !filled {
 				text.Muted()
 			}
-			if ui.Button(c, "编辑理由").Small().Secondary().Clicked() {
+			if ui.Button("编辑理由").Small().Secondary().Clicked() {
 				p.openReason()
 			}
 		})
@@ -764,32 +770,33 @@ func (p *watchPanel) facts(c ui.C, watch *domain.StockWatch) {
 		// 观察标签 is a field, not a reading: Enter adds a name, a tag's ×
 		// removes it, and the card shows the same set. The names are entered
 		// here, so nothing is configured on the settings page.
-		p.watchTagsInput(c, watch)
+		p.watchTagsInput(watch)
 		if p.tagReject != "" {
-			typography.Caption(c, p.tagReject).Color(theme.Danger)
+			typography.Caption(p.tagReject).Color(theme.Danger)
 		}
 	})
 }
 
 // watchTagChip is one chosen 观察标签 as a muted pill, the same shape the
 // settings page draws for a tag name.
-func watchTagChip(c ui.C, tag string) {
-	theme := c.Theme()
-	ui.Row(c.Key("watch-tag-" + tag)).PadX(8).PadY(2).Radius(5.5).
+func watchTagChip(tag string) {
+	theme := ui.PageTheme()
+	ui.Key("watch-tag-" + tag)
+	ui.Row().PadX(8).PadY(2).Radius(5.5).
 		Background(theme.Muted).Items(ui.Center).Children(func() {
-		ui.Text(c, tag).FontSize(typography.SizeCaption).Color(theme.MutedForeground)
+		ui.Text(tag).FontSize(typography.SizeCaption).Color(theme.MutedForeground)
 	})
 }
 
 // cardTags paints a card's tags on one line. Whole tags are kept while they
 // fit; the rest collapse into an ellipsis, so the card keeps its three lines.
-func (p *watchPanel) cardTags(c ui.C, tags []string) {
-	ui.Row(c).Width(watchTagRowWidth).MinHeight(watchTagRowHeight).
+func (p *watchPanel) cardTags(tags []string) {
+	ui.Row().Width(watchTagRowWidth).MinHeight(watchTagRowHeight).
 		Gap(watchTagGap).Clip().Children(func() {
 		if len(tags) == 0 {
 			return
 		}
-		canvas := c.Canvas()
+		canvas := ui.Canvas()
 		widths := make([]float32, len(tags))
 		for index, tag := range tags {
 			widths[index] = watchTagWidth(canvas, tag)
@@ -797,10 +804,10 @@ func (p *watchPanel) cardTags(c ui.C, tags []string) {
 		ellipsis := watchTagWidth(canvas, "…")
 		shown, cut := watchTagsFitted(widths, watchTagRowWidth, ellipsis)
 		for _, tag := range tags[:shown] {
-			watchTagChip(c, tag)
+			watchTagChip(tag)
 		}
 		if cut {
-			typography.Caption(c, "…").Self(ui.Center)
+			typography.Caption("…").Self(ui.Center)
 		}
 	})
 }
@@ -846,8 +853,8 @@ func watchTagsFitted(widths []float32, width, ellipsis float32) (int, bool) {
 // watchName paints a card's title. For a stock the account still holds the name
 // is red, and it is the way to that stock's 持仓 detail; the rest of the card
 // still chooses the watch, so only the name jumps.
-func (p *watchPanel) watchName(c ui.C, watch *domain.StockWatch, name string, title ui.Box) {
-	theme := c.Theme()
+func (p *watchPanel) watchName(watch *domain.StockWatch, name string, title ui.Box) {
+	theme := ui.PageTheme()
 	if !p.held[watch.StockCode] {
 		return
 	}
@@ -861,7 +868,7 @@ func (p *watchPanel) watchName(c ui.C, watch *domain.StockWatch, name string, ti
 	// carries the click, and the red name still reads as a name, not a link.
 	title.MarginLeft(-4).PadX(4).Radius(theme.Metrics.RadiusControl).
 		Hover(ui.Look{}.Background(state.Hover(*theme))).
-		HitWith(ui.ID(c), "查看持仓 "+name, gfx.HitOptions{
+		HitWith(ui.ID(), "查看持仓 "+name, gfx.HitOptions{
 			Role: gfx.RoleButton, Cursor: gfx.PointerCursorDefault,
 			Description: "在持仓里看这只股票",
 		})
@@ -874,19 +881,19 @@ func (p *watchPanel) watchName(c ui.C, watch *domain.StockWatch, name string, ti
 // holds it: 观察与持仓互不排斥, so the rail has to say which watched stocks are
 // also positions. It keeps the card's own fill and a hairline rim rather than a
 // tint, because the chosen card is already washed in the theme's accent.
-func watchHeldMark(c ui.C) {
-	theme := c.Theme()
-	ui.Row(c).Shrink(0).PadX(6).PadY(1).Radius(5.5).
+func watchHeldMark() {
+	theme := ui.PageTheme()
+	ui.Row().Shrink(0).PadX(6).PadY(1).Radius(5.5).
 		Background(theme.Card).Border(1, theme.Border).Items(ui.Center).Children(func() {
-		ui.Text(c, "持仓中").FontSize(typography.SizeCaption).Color(theme.MutedForeground)
+		ui.Text("持仓中").FontSize(typography.SizeCaption).Color(theme.MutedForeground)
 	})
 }
 
 // watchTagsInput is the detail's 观察标签 field. The list the control shows is
 // the row's own; a name it reports is written straight to the row, so the card
 // and the field never disagree.
-func (p *watchPanel) watchTagsInput(c ui.C, watch *domain.StockWatch) {
-	p.tagInput.View(c, "观察标签", watch.Tags, inputtag.Spec{
+func (p *watchPanel) watchTagsInput(watch *domain.StockWatch) {
+	p.tagInput.View("观察标签", watch.Tags, inputtag.Spec{
 		Placeholder: "输入观察标签，回车添加",
 		MaxTags:     domain.StockWatchTagLimit,
 		Validate: func(value string) bool {
@@ -948,24 +955,25 @@ func (p *watchPanel) writeWatchTags(watch *domain.StockWatch, tags []string) {
 
 // notesSection is the day-by-day journal: 写今日 at the section head, then one
 // row per day, newest first, each opening that day's note.
-func (p *watchPanel) notesSection(c ui.C, watch *domain.StockWatch) {
-	theme := c.Theme()
-	ui.Scroll(c).Grow(1).Children(func() {
-		stockSection(c, "观察笔记", layout.Inset, func() {
-			if ui.Button(c, "写今日").Small().Secondary().Clicked() {
+func (p *watchPanel) notesSection(watch *domain.StockWatch) {
+	theme := ui.PageTheme()
+	ui.Scroll().Grow(1).Children(func() {
+		stockSection("观察笔记", layout.Inset, func() {
+			if ui.Button("写今日").Small().Secondary().Clicked() {
 				p.openToday()
 			}
 		}, func() {
-			ui.Column(c).FillWidth().PadX(layout.Inset).Children(func() {
+			ui.Column().FillWidth().PadX(layout.Inset).Children(func() {
 				if len(p.notes) == 0 {
-					row := ui.Row(c.Key("notes-empty")).FillWidth().Height(layout.RowHeight).
+					ui.Key("notes-empty")
+					row := ui.Row().FillWidth().Height(layout.RowHeight).
 						Gap(layout.Gap).Items(ui.Center).
-						HitWith(ui.ID(c), "写今天的观察笔记", gfx.HitOptions{Cursor: gfx.PointerCursorHand}).
+						HitWith(ui.ID(), "写今天的观察笔记", gfx.HitOptions{Cursor: gfx.PointerCursorHand}).
 						Hover(ui.Look{}.Background(theme.Hover)).
 						Focus(ui.Look{}.Ring(2, theme.Ring)).
 						Radius(theme.Metrics.RadiusControl)
 					row.Children(func() {
-						typography.Body(c, "还没有观察笔记，点这里写下今天的判断。").Muted()
+						typography.Body("还没有观察笔记，点这里写下今天的判断。").Muted()
 					})
 					if row.Clicked() {
 						p.openToday()
@@ -974,17 +982,18 @@ func (p *watchPanel) notesSection(c ui.C, watch *domain.StockWatch) {
 				}
 				for _, note := range p.notes {
 					note := note
-					row := ui.Row(c.Key(note.NoteDate)).FillWidth().Height(layout.RowHeight).
+					ui.Key(note.NoteDate)
+					row := ui.Row().FillWidth().Height(layout.RowHeight).
 						Gap(layout.Gap).Items(ui.Center).
-						HitWith(ui.ID(c), "编辑 "+note.NoteDate+" 的观察笔记",
+						HitWith(ui.ID(), "编辑 "+note.NoteDate+" 的观察笔记",
 							gfx.HitOptions{Cursor: gfx.PointerCursorHand}).
 						Hover(ui.Look{}.Background(theme.Hover)).
 						Focus(ui.Look{}.Ring(2, theme.Ring)).
 						Radius(theme.Metrics.RadiusControl)
 					row.Children(func() {
-						ui.Text(c, note.NoteDate).FontSize(typography.SizeBody).Mono().
+						ui.Text(note.NoteDate).FontSize(typography.SizeBody).Mono().
 							Width(watchNoteDateWidth).Shrink(0)
-						ui.Text(c, note.Text).FontSize(typography.SizeBody).Grow(1).Ellipsis()
+						ui.Text(note.Text).FontSize(typography.SizeBody).Grow(1).Ellipsis()
 					})
 					if row.Clicked() {
 						p.openNote(note.NoteDate)
@@ -1304,8 +1313,8 @@ func (p *watchPanel) addFromElsewhere(code, name string) {
 // then the 加入观察 command. A watched stock says so and does nothing on that
 // item: the menu answers the state, it does not fail on the press. Copying is
 // always offered — a code is worth pasting whether or not the stock is watched.
-func stockMenu(c ui.C, target ui.Box, code, name string, watched func(string) bool, add func(string, string), toaster *ui.Toaster) {
-	ui.ContextMenu(c, target, func(items *ui.MenuItems) {
+func stockMenu(target ui.Box, code, name string, watched func(string) bool, add func(string, string), toaster *ui.Toaster) {
+	ui.ContextMenu(target, func(items *ui.MenuItems) {
 		if items.Item("复制股票代码").Clicked() {
 			copyStockCode(code, toaster)
 		}
@@ -1450,24 +1459,24 @@ func (p *watchPanel) confirmRemoveGroup() {
 }
 
 // groupNameDialog renames a custom group.
-func (p *watchPanel) groupNameDialog(c ui.C) {
+func (p *watchPanel) groupNameDialog() {
 	if !p.groupRename.open {
 		return
 	}
-	ui.Modal(c, &p.groupRename.open, "重命名分组", ui.ModalSpec{Width: 420}, func() {
-		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
-			positionsFormColumn(c, "分组名", func() {
-				ui.TextField(c, &p.groupDraft, "分组名", "例如 半导体").Grow(1)
+	ui.Modal(&p.groupRename.open, "重命名分组", ui.ModalSpec{Width: 420}, func() {
+		ui.Column().FillWidth().Gap(layout.BlockGap).Children(func() {
+			positionsFormColumn("分组名", func() {
+				ui.TextField(&p.groupDraft, "分组名", "例如 半导体").Grow(1)
 			})
-			dialogError(c, p.groupRename.error)
+			dialogError(p.groupRename.error)
 		})
 	}, func() {
-		dialogFooter(c, dialogAction{label: "保存", run: p.submitGroupName}, p.groupRename.close)
+		dialogFooter(dialogAction{label: "保存", run: p.submitGroupName}, p.groupRename.close)
 	})
 }
 
 // groupRemoveDialog asks before the group goes.
-func (p *watchPanel) groupRemoveDialog(c ui.C) {
+func (p *watchPanel) groupRemoveDialog() {
 	if !p.groupRemove.open {
 		return
 	}
@@ -1475,10 +1484,10 @@ func (p *watchPanel) groupRemoveDialog(c ui.C) {
 	if p.groupRemoveCount > 0 {
 		sentence = "组里的 " + strconv.Itoa(p.groupRemoveCount) + " 只股票会回到默认分组。"
 	}
-	ui.Modal(c, &p.groupRemove.open, "删除分组「"+p.groupRemoveName+"」？", ui.ModalSpec{
+	ui.Modal(&p.groupRemove.open, "删除分组「"+p.groupRemoveName+"」？", ui.ModalSpec{
 		Width: 420, Description: sentence,
 	}, nil, func() {
-		dialogFooter(c, dialogAction{label: "删除", danger: true, run: p.confirmRemoveGroup}, p.groupRemove.close)
+		dialogFooter(dialogAction{label: "删除", danger: true, run: p.confirmRemoveGroup}, p.groupRemove.close)
 	})
 }
 
@@ -1503,30 +1512,30 @@ func (p *watchPanel) notify(message string, kind ui.ToastKind) {
 
 // addDialog is 添加观察: the code, the name the quote source resolves, and the
 // reason. It stays open on an error so the typed sentence is not lost.
-func (p *watchPanel) addDialog(c ui.C) {
+func (p *watchPanel) addDialog() {
 	if !p.add.open {
 		return
 	}
-	ui.Modal(c, &p.add.open, "添加观察", ui.ModalSpec{
+	ui.Modal(&p.add.open, "添加观察", ui.ModalSpec{
 		Width: 420,
 	}, func() {
-		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
+		ui.Column().FillWidth().Gap(layout.BlockGap).Children(func() {
 			// The code and the name are two rows: each field carries its own
 			// label, and the dialog says nothing the fields do not.
-			positionsFormColumn(c, "股票代码", func() {
-				if ui.TextField(c, &p.addPair.code, "股票代码", "").Grow(1).Changed() {
+			positionsFormColumn("股票代码", func() {
+				if ui.TextField(&p.addPair.code, "股票代码", "").Grow(1).Changed() {
 					p.addPair.TypedCode()
 				}
 			})
-			positionsFormColumn(c, "股票名称", func() {
-				if ui.TextField(c, &p.addPair.name, "股票名称", "").Grow(1).Changed() {
+			positionsFormColumn("股票名称", func() {
+				if ui.TextField(&p.addPair.name, "股票名称", "").Grow(1).Changed() {
 					p.addPair.TypedName()
 				}
 			})
 			// The group field is 待办's theme field: it lists the groups the
 			// account has and takes a new name, which the add creates.
-			positionsFormColumn(c, "分组", func() {
-				field := selectbox.Combo(c, &p.addGroup, p.addGroups, nil, "分组").
+			positionsFormColumn("分组", func() {
+				field := selectbox.Combo(&p.addGroup, p.addGroups, nil, "分组").
 					FillWidth().
 					Placeholder(watchDefaultGroupName).
 					Creatable("新建分组 ").
@@ -1538,16 +1547,16 @@ func (p *watchPanel) addDialog(c ui.C) {
 					}
 					// The field paints the chosen name on the next frame; ask
 					// for it, or the field stays blank until something repaints.
-					c.Canvas().RequestFrame()
+					ui.Canvas().RequestFrame()
 				}
 			})
-			positionsFormColumn(c, "关注理由", func() {
-				ui.TextArea(c, &p.addReason, "关注理由", "").Height(120)
+			positionsFormColumn("关注理由", func() {
+				ui.TextArea(&p.addReason, "关注理由", "").Height(120)
 			})
-			dialogError(c, p.add.error)
+			dialogError(p.add.error)
 		})
 	}, func() {
-		dialogFooter(c, dialogAction{label: "添加", run: p.submitAdd}, func() {
+		dialogFooter(dialogAction{label: "添加", run: p.submitAdd}, func() {
 			p.add.close()
 			p.addPair.end()
 		})
@@ -1558,7 +1567,7 @@ func (p *watchPanel) addDialog(c ui.C) {
 // it is the same dialog for writing, rewriting and clearing a day; a written one
 // moves to another day through the 改日期 field in its footer, and the move lands
 // on the day it picks, in this window.
-func (p *watchPanel) noteDialog(c ui.C) {
+func (p *watchPanel) noteDialog() {
 	if !p.note.open {
 		// The editor can be shut from outside its own buttons — Escape, the ×, a
 		// press on the scrim — and none of those goes through closeNote. Its two
@@ -1578,20 +1587,20 @@ func (p *watchPanel) noteDialog(c ui.C) {
 	}
 	// The text is what this dialog is for, so it takes the keyboard, not the
 	// date field above it: typing right after 写今日 must land in the note.
-	textID := ui.ID(c)
-	ui.Modal(c, &p.note.open, title, ui.ModalSpec{
+	textID := ui.ID()
+	ui.Modal(&p.note.open, title, ui.ModalSpec{
 		Width: 560, InitialFocus: textID,
 	}, func() {
-		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
+		ui.Column().FillWidth().Gap(layout.BlockGap).Children(func() {
 			// The field picks the day this dialog edits, so a past day stays
 			// reachable even when today is already written: moving to a day that
 			// has a note loads that note instead of overwriting it.
 			if watch != nil {
-				datepicker.Picker(c, &p.notePick, datepicker.Spec{
+				datepicker.Picker(&p.notePick, datepicker.Spec{
 					Label: "日期", Start: p.noteDate, Grain: datepicker.ByDay,
 					Fill: true, CloseOnPick: true, MaxDate: domain.Today(),
 					MinDate:  watchAddedDate(watch.AddedAt),
-					Viewport: c.Bounds(),
+					Viewport: ui.PageBounds(),
 					OnRange: func(start, _ string) {
 						p.noteDate = start
 						p.noteText = ""
@@ -1601,23 +1610,23 @@ func (p *watchPanel) noteDialog(c ui.C) {
 					},
 				})
 			}
-			ui.TextArea(c, &p.noteText, "观察笔记", "今天看到了什么，在等什么",
+			ui.TextArea(&p.noteText, "观察笔记", "今天看到了什么，在等什么",
 				ui.WithID(textID)).Height(220)
-			dialogError(c, p.note.error)
+			dialogError(p.note.error)
 		})
 	}, func() {
 		if watch != nil && p.noteOn(p.noteDate) != nil {
-			if ui.Button(c, "删除").Destructive().Clicked() {
+			if ui.Button("删除").Danger().Clicked() {
 				p.deleteNote()
 			}
 			// A written note can be re-dated. The field sits beside 删除
 			// because both act on the saved day, not on the text being typed.
-			p.moveField(c, watch)
+			p.moveField(watch)
 		}
-		if ui.Button(c, "取消").Outline().Clicked() {
+		if ui.Button("取消").Outline().Clicked() {
 			p.closeNote()
 		}
-		if ui.Button(c, "保存").Clicked() {
+		if ui.Button("保存").Clicked() {
 			p.saveNote()
 		}
 	})
@@ -1628,13 +1637,13 @@ func (p *watchPanel) noteDialog(c ui.C) {
 // own 日期 field chooses which day is being edited, so re-dating needs a control
 // of its own — but not a window of its own, and not a confirm button for a day
 // the pick already named.
-func (p *watchPanel) moveField(c ui.C, watch *domain.StockWatch) {
-	datepicker.Picker(c, &p.movePick, datepicker.Spec{
+func (p *watchPanel) moveField(watch *domain.StockWatch) {
+	datepicker.Picker(&p.movePick, datepicker.Spec{
 		Label: "改日期", Start: "", Grain: datepicker.ByDay,
 		Placeholder: "改日期", Width: watchMoveWidth, NoIcon: true,
 		CloseOnPick: true, MaxDate: domain.Today(),
 		MinDate:  watchAddedDate(watch.AddedAt),
-		Viewport: c.Bounds(),
+		Viewport: ui.PageBounds(),
 		OnRange: func(start, _ string) {
 			p.moveNote(start)
 		},
@@ -1642,66 +1651,66 @@ func (p *watchPanel) moveField(c ui.C, watch *domain.StockWatch) {
 }
 
 // reasonDialog edits the one sentence that says why the stock is watched.
-func (p *watchPanel) reasonDialog(c ui.C) {
+func (p *watchPanel) reasonDialog() {
 	if !p.reason.open {
 		return
 	}
-	ui.Modal(c, &p.reason.open, "编辑关注理由", ui.ModalSpec{
+	ui.Modal(&p.reason.open, "编辑关注理由", ui.ModalSpec{
 		Width: 420,
 	}, func() {
-		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
-			ui.TextArea(c, &p.reasonText, "关注理由", "等回踩、等年报、等突破……").Height(120)
-			dialogError(c, p.reason.error)
+		ui.Column().FillWidth().Gap(layout.BlockGap).Children(func() {
+			ui.TextArea(&p.reasonText, "关注理由", "等回踩、等年报、等突破……").Height(120)
+			dialogError(p.reason.error)
 		})
 	}, func() {
-		dialogFooter(c, dialogAction{label: "保存", run: p.submitReason}, p.reason.close)
+		dialogFooter(dialogAction{label: "保存", run: p.submitReason}, p.reason.close)
 	})
 }
 
 // gainDialog sets the day the card's gain starts. The close shown under the
 // date is what the reading will anchor on; 保存 stays disabled until it is
 // known, so a failed fetch can never leave a date with no price behind it.
-func (p *watchPanel) gainDialog(c ui.C) {
+func (p *watchPanel) gainDialog() {
 	if !p.gainStart.open {
 		p.gainPick.Open = false
 		return
 	}
-	ui.Modal(c, &p.gainStart.open, "设置涨幅起始日期", ui.ModalSpec{
+	ui.Modal(&p.gainStart.open, "设置涨幅起始日期", ui.ModalSpec{
 		Width: 420, Description: "涨幅按起始日或之前最近一个交易日的收盘价计算。",
 	}, func() {
-		ui.Column(c).FillWidth().Gap(layout.BlockGap).Children(func() {
-			datepicker.Picker(c, &p.gainPick, datepicker.Spec{
+		ui.Column().FillWidth().Gap(layout.BlockGap).Children(func() {
+			datepicker.Picker(&p.gainPick, datepicker.Spec{
 				Label: "起始日期", Start: p.gainDate, Grain: datepicker.ByDay,
 				Fill: true, CloseOnPick: true, MaxDate: domain.Today(),
-				Viewport: c.Bounds(),
+				Viewport: ui.PageBounds(),
 				OnRange:  func(start, _ string) { p.selectGainDate(start) },
 			})
 			switch {
 			case p.gainFetchFail:
-				dialogError(c, "取不到这一天的收盘价，请换一天或稍后重试")
-				if ui.Button(c, "重试").Small().Outline().Clicked() {
+				dialogError("取不到这一天的收盘价，请换一天或稍后重试")
+				if ui.Button("重试").Small().Outline().Clicked() {
 					p.gainQuoteKey, p.gainFetchFail = "", false
-					c.Canvas().RequestFrame()
+					ui.Canvas().RequestFrame()
 				}
 			case p.gainPrice != nil && p.gainQuoteKey == gainStartKey(p.gainCode, p.gainDate):
 				text := "起始收盘价 " + domain.MilliToYuan(*p.gainPrice)
 				if p.gainBarDate != "" && p.gainBarDate != p.gainDate {
 					text += "（" + p.gainBarDate + "）"
 				}
-				typography.Caption(c, text).Muted()
+				typography.Caption(text).Muted()
 			case domain.IsDiaryDate(p.gainDate):
-				typography.Caption(c, "正在读取收盘价…").Muted()
+				typography.Caption("正在读取收盘价…").Muted()
 			default:
-				typography.Caption(c, "选一天开始计算涨幅。").Muted()
+				typography.Caption("选一天开始计算涨幅。").Muted()
 			}
-			dialogError(c, p.gainStart.error)
+			dialogError(p.gainStart.error)
 		})
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
+		if ui.Button("取消").Outline().Clicked() {
 			p.gainStart.close()
 			p.gainPick.Open = false
 		}
-		save := ui.Button(c, "保存").Disabled(!p.gainReady())
+		save := ui.Button("保存").Disabled(!p.gainReady())
 		if save.Clicked() {
 			p.submitGainStart()
 		}
@@ -1710,7 +1719,7 @@ func (p *watchPanel) gainDialog(c ui.C) {
 
 // removeDialog is the one modal of the screen: removing a watched stock takes
 // its notes with it, which the person should hear before, not after.
-func (p *watchPanel) removeDialog(c ui.C) {
+func (p *watchPanel) removeDialog() {
 	if !p.remove.open {
 		return
 	}
@@ -1718,7 +1727,7 @@ func (p *watchPanel) removeDialog(c ui.C) {
 	if p.removeCount > 0 {
 		sentence = "它的 " + strconv.Itoa(p.removeCount) + " 条观察笔记也会一起删除。"
 	}
-	ui.Modal(c, &p.remove.open, "移除观察？", ui.ModalSpec{
+	ui.Modal(&p.remove.open, "移除观察？", ui.ModalSpec{
 		Width: 420, Description: sentence,
 	}, func() {
 		name := p.removeCode
@@ -1731,9 +1740,9 @@ func (p *watchPanel) removeDialog(c ui.C) {
 			}
 			break
 		}
-		typography.Caption(c, name)
+		typography.Caption(name)
 	}, func() {
-		dialogFooter(c, dialogAction{label: "移除", danger: true, run: p.confirmRemove}, p.remove.close)
+		dialogFooter(dialogAction{label: "移除", danger: true, run: p.confirmRemove}, p.remove.close)
 	})
 }
 
@@ -1741,7 +1750,7 @@ func (p *watchPanel) removeDialog(c ui.C) {
 // add dialog, once per code, while the person is still filling the rest in. The
 // answer is kept for the add; a source that fails or has no price leaves the row
 // without a reference price.
-func (p *watchPanel) ensureAddQuote(c ui.C) {
+func (p *watchPanel) ensureAddQuote() {
 	if !p.add.open {
 		return
 	}
@@ -1749,7 +1758,7 @@ func (p *watchPanel) ensureAddQuote(c ui.C) {
 	if !domain.IsValidStockCode(code) || p.addQuoteDone == code {
 		return
 	}
-	ui.Effect(c, p.addQuote, watchQuoteRequest{Code: code})
+	ui.Effect(p.addQuote, watchQuoteRequest{Code: code})
 	result, _, ok := p.addQuote.Take()
 	if !ok {
 		return
@@ -1764,7 +1773,7 @@ func (p *watchPanel) ensureAddQuote(c ui.C) {
 // ensureGainQuote reads the daily close for the date the gain-start dialog is
 // showing. A date whose close is already loaded (or a dialog showing none)
 // starts no request.
-func (p *watchPanel) ensureGainQuote(c ui.C) {
+func (p *watchPanel) ensureGainQuote() {
 	if !p.gainStart.open || p.gainCode == "" || !domain.IsDiaryDate(p.gainDate) {
 		return
 	}
@@ -1772,7 +1781,7 @@ func (p *watchPanel) ensureGainQuote(c ui.C) {
 	if p.gainQuoteKey == key {
 		return
 	}
-	ui.Effect(c, p.gainQuote, watchGainQuoteRequest{Key: key, Code: p.gainCode, Date: p.gainDate})
+	ui.Effect(p.gainQuote, watchGainQuoteRequest{Key: key, Code: p.gainCode, Date: p.gainDate})
 	result, _, ok := p.gainQuote.Take()
 	if !ok || result.Key != key {
 		return

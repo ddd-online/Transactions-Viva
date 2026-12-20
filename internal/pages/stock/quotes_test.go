@@ -11,6 +11,7 @@ import (
 
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 
 	"transactions/internal/domain"
 	"transactions/internal/stockquote"
@@ -52,10 +53,10 @@ func (c *countingQuotes) Search(context.Context, string) ([]stockquote.Match, er
 // the closures return. One driver per test: an EffectState belongs to one page.
 func feedDriver(t *testing.T, feed *quoteFeed, account func() string, codes func() []string) *app.Driver {
 	t.Helper()
-	view := func(c ui.C) { feed.ensure(c, account(), codes()) }
+	view := func() { feed.ensure(account(), codes()) }
 	theme := ui.LightTheme()
 	page := ui.NewPage(ui.PageConfig{View: view, Theme: &theme})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 400, Height: 200}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 400, Height: 200}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

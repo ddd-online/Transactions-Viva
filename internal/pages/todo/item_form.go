@@ -75,7 +75,7 @@ func (m *Model) refreshItemThemes() {
 	}
 }
 
-func (m *Model) itemFormView(c ui.C) {
+func (m *Model) itemFormView() {
 	form := &m.itemForm
 	if !form.open {
 		return
@@ -84,65 +84,65 @@ func (m *Model) itemFormView(c ui.C) {
 	if form.id != "" {
 		title = "编辑事项"
 	}
-	ui.Modal(c, &form.open, title, ui.ModalSpec{Width: 560}, func() {
-		m.itemFields(c, form)
+	ui.Modal(&form.open, title, ui.ModalSpec{Width: 560}, func() {
+		m.itemFields(form)
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
+		if ui.Button("取消").Outline().Clicked() {
 			form.open = false
 		}
 		action := "创建"
 		if form.id != "" {
 			action = "保存"
 		}
-		if ui.Button(c, action).Clicked() {
+		if ui.Button(action).Clicked() {
 			m.saveItem()
 		}
 	})
 }
 
-func (m *Model) itemFields(c ui.C, form *itemForm) {
-	ui.Column(c).FillWidth().Gap(12).Children(func() {
-		ui.Column(c).Gap(5).Children(func() {
-			typography.Caption(c, "主题")
-			m.themeField(c, form)
+func (m *Model) itemFields(form *itemForm) {
+	ui.Column().FillWidth().Gap(12).Children(func() {
+		ui.Column().Gap(5).Children(func() {
+			typography.Caption("主题")
+			m.themeField(form)
 		})
-		ui.Column(c).Gap(5).Children(func() {
-			typography.Caption(c, "事项")
-			ui.TextField(c, &form.title, "事项", "例如：写周报")
+		ui.Column().Gap(5).Children(func() {
+			typography.Caption("事项")
+			ui.TextField(&form.title, "事项", "例如：写周报")
 		})
-		ui.Row(c).FillWidth().Gap(12).Children(func() {
-			ui.Column(c).Grow(1).Gap(5).Children(func() {
-				typography.Caption(c, "开始时间")
-				datepicker.Picker(c, &form.startPick, datepicker.Spec{
+		ui.Row().FillWidth().Gap(12).Children(func() {
+			ui.Column().Grow(1).Gap(5).Children(func() {
+				typography.Caption("开始时间")
+				datepicker.Picker(&form.startPick, datepicker.Spec{
 					Label: "开始时间", Start: form.start, Grain: datepicker.ByDay,
 					Placeholder: "不填", Fill: true, CloseOnPick: true, Viewport: m.bounds,
 					OnRange: func(start, _ string) { form.start = start },
 				})
 			})
-			ui.Column(c).Grow(1).Gap(5).Children(func() {
-				typography.Caption(c, "截止时间")
-				datepicker.Picker(c, &form.duePick, datepicker.Spec{
+			ui.Column().Grow(1).Gap(5).Children(func() {
+				typography.Caption("截止时间")
+				datepicker.Picker(&form.duePick, datepicker.Spec{
 					Label: "截止时间", Start: form.due, Grain: datepicker.ByDay,
 					Placeholder: "不填", Fill: true, CloseOnPick: true, Viewport: m.bounds,
 					OnRange: func(start, _ string) { form.due = start },
 				})
 			})
 		})
-		ui.Row(c).FillWidth().Gap(12).Children(func() {
-			ui.Column(c).Grow(1).Gap(5).Children(func() {
-				typography.Caption(c, "紧急度")
-				selectbox.Select(c, &form.urgency, domain.TodoLevels[:], domain.TodoLevelLabel).
+		ui.Row().FillWidth().Gap(12).Children(func() {
+			ui.Column().Grow(1).Gap(5).Children(func() {
+				typography.Caption("紧急度")
+				selectbox.Select(&form.urgency, domain.TodoLevels[:], domain.TodoLevelLabel).
 					Label("紧急度")
 			})
-			ui.Column(c).Grow(1).Gap(5).Children(func() {
-				typography.Caption(c, "重要度")
-				selectbox.Select(c, &form.importance, domain.TodoLevels[:], domain.TodoLevelLabel).
+			ui.Column().Grow(1).Gap(5).Children(func() {
+				typography.Caption("重要度")
+				selectbox.Select(&form.importance, domain.TodoLevels[:], domain.TodoLevelLabel).
 					Label("重要度")
 			})
 		})
 		if form.err != "" {
-			layout.StatusLine(c, form.err, func(c ui.C) {
-				typography.Caption(c, form.err).Color(c.Theme().Danger)
+			layout.StatusLine(form.err, func() {
+				typography.Caption(form.err).Color(ui.PageTheme().Danger)
 			})
 		}
 	})
@@ -165,8 +165,8 @@ func (form *itemForm) Key(event gfx.KeyEvent) gfx.EventResult {
 // a name the board does not have yet — it offers what was typed as a new theme,
 // and saving creates it. One field therefore both picks an existing theme and
 // starts a new one, and the form needs no separate "new theme" command.
-func (m *Model) themeField(c ui.C, form *itemForm) {
-	field := selectbox.Combo(c, &form.cardTitle, form.themes, nil, "主题").
+func (m *Model) themeField(form *itemForm) {
+	field := selectbox.Combo(&form.cardTitle, form.themes, nil, "主题").
 		FillWidth().
 		Placeholder("选择或输入主题").
 		Creatable("新建主题 ").
@@ -179,7 +179,7 @@ func (m *Model) themeField(c ui.C, form *itemForm) {
 		form.themes = appendUnique(form.themes, created)
 		// The field paints the chosen choice's name on the next frame; ask for it,
 		// or the field would stay blank until something else repaints the page.
-		c.Canvas().RequestFrame()
+		ui.Canvas().RequestFrame()
 	}
 }
 
@@ -236,17 +236,17 @@ func (m *Model) saveItem() {
 	m.reload()
 }
 
-func (m *Model) deleteCardView(c ui.C) {
+func (m *Model) deleteCardView() {
 	if !m.deleteCard.open {
 		return
 	}
-	ui.Modal(c, &m.deleteCard.open, "删除主题「"+m.deleteCard.title+"」？", ui.ModalSpec{Width: 420}, func() {
-		typography.Body(c, "下面的所有事项和进度都会一起删除。")
+	ui.Modal(&m.deleteCard.open, "删除主题「"+m.deleteCard.title+"」？", ui.ModalSpec{Width: 420}, func() {
+		typography.Body("下面的所有事项和进度都会一起删除。")
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
+		if ui.Button("取消").Outline().Clicked() {
 			m.deleteCard.open = false
 		}
-		if ui.Button(c, "删除").Destructive().Clicked() {
+		if ui.Button("删除").Danger().Clicked() {
 			if err := m.todos.DeleteTodoCard(m.context(), m.deleteCard.id); err != nil {
 				m.fail(err)
 				return
@@ -257,17 +257,17 @@ func (m *Model) deleteCardView(c ui.C) {
 	})
 }
 
-func (m *Model) deleteItemView(c ui.C) {
+func (m *Model) deleteItemView() {
 	if !m.deleteItem.open {
 		return
 	}
-	ui.Modal(c, &m.deleteItem.open, "删除事项「"+m.deleteItem.title+"」？", ui.ModalSpec{Width: 420}, func() {
-		typography.Body(c, "进度记录也会一起删除。")
+	ui.Modal(&m.deleteItem.open, "删除事项「"+m.deleteItem.title+"」？", ui.ModalSpec{Width: 420}, func() {
+		typography.Body("进度记录也会一起删除。")
 	}, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
+		if ui.Button("取消").Outline().Clicked() {
 			m.deleteItem.open = false
 		}
-		if ui.Button(c, "删除").Destructive().Clicked() {
+		if ui.Button("删除").Danger().Clicked() {
 			if err := m.todos.DeleteTodoItem(m.context(), m.deleteItem.id); err != nil {
 				m.fail(err)
 				return

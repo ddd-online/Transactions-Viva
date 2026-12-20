@@ -69,20 +69,20 @@ type tradeTableSpec struct {
 }
 
 // tradeTable paints the header and the rows of one 成交 table.
-func tradeTable(c ui.C, spec tradeTableSpec) {
+func tradeTable(spec tradeTableSpec) {
 	if len(spec.trades) == 0 {
 		if spec.empty != "" {
-			typography.Body(c, spec.empty).Muted().PadX(layout.Inset).PadY(8)
+			typography.Body(spec.empty).Muted().PadX(layout.Inset).PadY(8)
 		}
 		return
 	}
-	layout.TableHeader(c, layout.TableHeaderSpec{PadX: layout.Gap, Gap: layout.Gap}, func(c ui.C) {
+	layout.TableHeader(layout.TableHeaderSpec{PadX: layout.Gap, Gap: layout.Gap}, func() {
 		for _, column := range spec.columns {
-			tradeHeaderCell(c, column)
+			tradeHeaderCell(column)
 		}
 	})
 	for _, trade := range spec.trades {
-		tradeRow(c, spec, trade)
+		tradeRow(spec, trade)
 	}
 }
 
@@ -97,10 +97,10 @@ func tradeTableWidth(columns []tradeColumnSpec) float32 {
 	return width + float32(len(columns))*layout.Gap + 2*layout.Gap
 }
 
-func tradeHeaderCell(c ui.C, column tradeColumnSpec) {
-	text := ui.Text(c, tradeColumnLabel(column.column)).
+func tradeHeaderCell(column tradeColumnSpec) {
+	text := ui.Text(tradeColumnLabel(column.column)).
 		FontSize(typography.SizeCaption).
-		Color(c.Theme().MutedForeground)
+		Color(ui.PageTheme().MutedForeground)
 	sizedTradeCell(text, column)
 	switch column.column {
 	case tradeColumnDate, tradeColumnType, tradeColumnActions:
@@ -138,45 +138,46 @@ func sizedTradeCell(text ui.Box, column tradeColumnSpec) ui.Box {
 	return text.Grow(1).Basis(column.min).MinWidth(column.min)
 }
 
-func tradeRow(c ui.C, spec tradeTableSpec, trade domain.StockTrade) {
-	theme := c.Theme()
-	ui.Row(c.Key(trade.ID)).Height(layout.RowHeight).FillWidth().
+func tradeRow(spec tradeTableSpec, trade domain.StockTrade) {
+	theme := ui.PageTheme()
+	ui.Key(trade.ID)
+	ui.Row().Height(layout.RowHeight).FillWidth().
 		PadX(layout.Gap).Gap(layout.Gap).Items(ui.Center).Children(func() {
 		for _, column := range spec.columns {
-			tradeRowCell(c, spec, *theme, trade, column)
+			tradeRowCell(spec, *theme, trade, column)
 		}
 	})
 }
 
-func tradeRowCell(c ui.C, spec tradeTableSpec, theme gfx.Theme, trade domain.StockTrade, column tradeColumnSpec) {
+func tradeRowCell(spec tradeTableSpec, theme gfx.Theme, trade domain.StockTrade, column tradeColumnSpec) {
 	if column.column == tradeColumnActions {
-		tradeActionCell(c, spec, theme, trade, column)
+		tradeActionCell(spec, theme, trade, column)
 		return
 	}
 	var text ui.Box
 	switch column.column {
 	case tradeColumnDate:
-		text = ui.Text(c, tradeDateText(trade.TradeTime, spec.shortDates)).
+		text = ui.Text(tradeDateText(trade.TradeTime, spec.shortDates)).
 			FontSize(typography.SizeBody).Mono()
 	case tradeColumnType:
-		text = ui.Text(c, domain.TradeTypeLabel(trade.TradeType)).
+		text = ui.Text(domain.TradeTypeLabel(trade.TradeType)).
 			FontSize(typography.SizeBody).
 			Color(tradeTypeColor(theme, trade.TradeType))
 	case tradeColumnPrice:
-		text = ui.Text(c, domain.MilliToYuan(trade.PriceMilli)).
+		text = ui.Text(domain.MilliToYuan(trade.PriceMilli)).
 			FontSize(typography.SizeBody).Mono()
 	case tradeColumnLots:
-		text = ui.Text(c, strconv.Itoa(trade.Lots)).
+		text = ui.Text(strconv.Itoa(trade.Lots)).
 			FontSize(typography.SizeBody).Mono()
 	case tradeColumnAmount:
-		text = ui.Text(c, money(trade.AmountCents)).
+		text = ui.Text(money(trade.AmountCents)).
 			FontSize(typography.SizeBody).Mono()
 	case tradeColumnFee:
-		text = ui.Text(c, money(trade.FeeCents)).
+		text = ui.Text(money(trade.FeeCents)).
 			FontSize(typography.SizeBody).Mono()
 	case tradeColumnCash:
 		cash := tradeCashCents(trade)
-		text = ui.Text(c, signedMoney(cash)).
+		text = ui.Text(signedMoney(cash)).
 			FontSize(typography.SizeBody).Mono().Color(pnlColor(theme, cash))
 	}
 	sizedTradeCell(text, column)
@@ -188,12 +189,12 @@ func tradeRowCell(c ui.C, spec tradeTableSpec, theme gfx.Theme, trade domain.Sto
 	}
 }
 
-func tradeActionCell(c ui.C, spec tradeTableSpec, theme gfx.Theme, trade domain.StockTrade, column tradeColumnSpec) {
-	ui.Spacer(c)
-	ui.Row(c).Width(column.width).Gap(2).Items(ui.Center).Justify(ui.Center).Children(func() {
+func tradeActionCell(spec tradeTableSpec, theme gfx.Theme, trade domain.StockTrade, column tradeColumnSpec) {
+	ui.Spacer()
+	ui.Row().Width(column.width).Gap(2).Items(ui.Center).Justify(ui.Center).Children(func() {
 		editable := spec.edit != nil && (spec.editable == nil || spec.editable(trade))
 		if editable {
-			button := ui.Button(c, "编辑成交").Ghost().Icon(icons.Pencil)
+			button := ui.Button("编辑成交").Ghost().Icon(icons.Pencil)
 			if spec.compact {
 				button = button.XSmall()
 			} else {
@@ -205,10 +206,10 @@ func tradeActionCell(c ui.C, spec tradeTableSpec, theme gfx.Theme, trade domain.
 		} else if spec.edit != nil {
 			// A row without 编辑 keeps the slot, one icon button wide, so the
 			// 删除 button lines up with the rows above.
-			ui.Row(c).Width(theme.Metrics.ControlHeight)
+			ui.Row().Width(theme.Metrics.ControlHeight)
 		}
 		if spec.remove != nil {
-			button := ui.Button(c, "删除整笔委托").Ghost().Icon(icons.Trash2)
+			button := ui.Button("删除整笔委托").Ghost().Icon(icons.Trash2)
 			if spec.compact {
 				button = button.XSmall()
 			} else {

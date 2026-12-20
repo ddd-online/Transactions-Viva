@@ -191,13 +191,13 @@ func (m *Model) Reload() {
 }
 
 // View declares the page: the table and its dialogs.
-func (m *Model) View(c ui.C) {
-	layout.Page(c, m.toolbar, func(c ui.C) {
-		m.table(c)
+func (m *Model) View() {
+	layout.Page(m.toolbar, func() {
+		m.table()
 	})
-	m.formModal(c)
-	m.deleteModal(c)
-	ui.Toasts(c, &m.toaster)
+	m.formModal()
+	m.deleteModal()
+	ui.Toasts(&m.toaster)
 }
 
 // CloseOverlays closes the dialogs when the shell leaves the screen.
@@ -207,13 +207,13 @@ func (m *Model) CloseOverlays() {
 	m.form.err = ""
 }
 
-func (m *Model) toolbar(c ui.C) {
-	layout.Toolbar(c, func() {
-		if ledger.Picker(c, m.ledgers) && m.onLedgerChanged != nil {
+func (m *Model) toolbar() {
+	layout.Toolbar(func() {
+		if ledger.Picker(m.ledgers) && m.onLedgerChanged != nil {
 			m.onLedgerChanged()
 		}
-		ui.Spacer(c)
-		if ui.Button(c, "新建模板").Icon(icons.Plus).Clicked() {
+		ui.Spacer()
+		if ui.Button("新建模板").Icon(icons.Plus).Clicked() {
 			m.openForm()
 		}
 	})
@@ -253,48 +253,48 @@ func (m *Model) reorder(from, to int) {
 
 // table is the fixed header over the scrolling rows; the header stays while
 // only the rows move.
-func (m *Model) table(c ui.C) {
-	ui.Column(c).Grow(1).FillWidth().Children(func() {
-		m.header(c)
+func (m *Model) table() {
+	ui.Column().Grow(1).FillWidth().Children(func() {
+		m.header()
 		items := m.items()
 		if len(items) == 0 {
-			m.empty(c)
+			m.empty()
 			return
 		}
-		ui.List(c, &m.list, len(items), m.row).Label("模板").Grow(1)
+		ui.List(&m.list, len(items), m.row).Label("模板").Grow(1)
 	})
 }
 
-func (m *Model) header(c ui.C) {
-	layout.TableHeader(c, layout.TableHeaderSpec{PadX: tablePadX, Gap: tableGap}, func(c ui.C) {
-		ui.Row(c).Width(dragColumnWidth)
-		headerText(c, "模板名称", nameWeight, 120)
-		headerCenter(c, "交易类型", typeColumnWidth)
-		headerMid(c, "分类", categoryWeight, 90)
-		headerText(c, "标签", tagsWeight, 110)
-		headerText(c, "标记", markWeight, 70)
-		headerText(c, "描述", descriptionWeight, 140)
-		headerCenter(c, "操作", actionColumnWidth)
+func (m *Model) header() {
+	layout.TableHeader(layout.TableHeaderSpec{PadX: tablePadX, Gap: tableGap}, func() {
+		ui.Row().Width(dragColumnWidth)
+		headerText("模板名称", nameWeight, 120)
+		headerCenter("交易类型", typeColumnWidth)
+		headerMid("分类", categoryWeight, 90)
+		headerText("标签", tagsWeight, 110)
+		headerText("标记", markWeight, 70)
+		headerText("描述", descriptionWeight, 140)
+		headerCenter("操作", actionColumnWidth)
 	})
 }
 
-func headerText(c ui.C, text string, grow, minWidth float32) {
-	typography.Caption(c, text).Grow(grow).Basis(0).MinWidth(minWidth).Ellipsis()
+func headerText(text string, grow, minWidth float32) {
+	typography.Caption(text).Grow(grow).Basis(0).MinWidth(minWidth).Ellipsis()
 }
 
 // headerMid is headerText with the caption centred in its column, for a column
 // whose values are centred too.
-func headerMid(c ui.C, text string, grow, minWidth float32) {
-	typography.Caption(c, text).Grow(grow).Basis(0).MinWidth(minWidth).Ellipsis().TextCenter()
+func headerMid(text string, grow, minWidth float32) {
+	typography.Caption(text).Grow(grow).Basis(0).MinWidth(minWidth).Ellipsis().TextCenter()
 }
 
-func headerCenter(c ui.C, text string, width float32) {
-	typography.Caption(c, text).Width(width).TextCenter()
+func headerCenter(text string, width float32) {
+	typography.Caption(text).Width(width).TextCenter()
 }
 
 // empty is the table body while the ledger has no templates.
-func (m *Model) empty(c ui.C) {
-	emptystate.Page(c, nil, "暂无模板", "把常记的一笔存成模板，记一笔时可以直接选。", nil)
+func (m *Model) empty() {
+	emptystate.Page(nil, "暂无模板", "把常记的一笔存成模板，记一笔时可以直接选。", nil)
 }
 
 // row declares one template: drag handle, name, type chip, category, tags,
@@ -305,59 +305,59 @@ func (m *Model) row(row ui.ListRow) {
 		return
 	}
 	one := items[row.Index]
-	theme := row.C.Theme()
-	row.Element = layout.TableRow(row.C, row.Element).FillWidth().PadY(4).
+	theme := ui.PageTheme()
+	row.Element = layout.TableRow(row.Element).FillWidth().PadY(4).
 		Focus(ui.Look{}.Ring(2, theme.Ring))
 
-	ui.Row(row.C).Width(dragColumnWidth).Justify(ui.Center).Children(func() {
-		ui.Icon(row.C, icons.GripVertical).Size(16, 16).Color(theme.MutedForeground)
+	ui.Row().Width(dragColumnWidth).Justify(ui.Center).Children(func() {
+		ui.Icon(icons.GripVertical).Size(16, 16).Color(theme.MutedForeground)
 	})
-	typography.Body(row.C, one.Name).
+	typography.Body(one.Name).
 		Grow(nameWeight).Basis(0).MinWidth(120).Ellipsis()
 
-	ui.Row(row.C).Width(typeColumnWidth).Justify(ui.Center).Children(func() {
-		chip(row.C, domain.TransactionKindLabel(one.Kind), kindColor(one.Kind, *theme))
+	ui.Row().Width(typeColumnWidth).Justify(ui.Center).Children(func() {
+		chip(domain.TransactionKindLabel(one.Kind), kindColor(one.Kind, *theme))
 	})
 
 	// The category column is centred: a short, single value between two blocks
 	// of chips, and the same in the header.
 	if one.Category != "" {
-		typography.Body(row.C, one.Category).
+		typography.Body(one.Category).
 			Grow(categoryWeight).Basis(0).MinWidth(90).Ellipsis().TextCenter()
 	} else {
-		ui.Row(row.C).Grow(categoryWeight).Basis(0).MinWidth(90).
+		ui.Row().Grow(categoryWeight).Basis(0).MinWidth(90).
 			Justify(ui.Center).Children(func() {
-			dash(row.C)
+			dash()
 		})
 	}
 
-	ui.Flow(row.C).Grow(tagsWeight).Basis(0).MinWidth(110).Gap(4).Children(func() {
+	ui.Flow().Grow(tagsWeight).Basis(0).MinWidth(110).Gap(4).Children(func() {
 		if len(one.Tags) == 0 {
-			dash(row.C)
+			dash()
 			return
 		}
 		for _, name := range one.Tags {
-			tag.Chip(row.C, name)
+			tag.Chip(name)
 		}
 	})
 
-	ui.Row(row.C).Grow(markWeight).Basis(0).MinWidth(70).Items(ui.Start).Children(func() {
+	ui.Row().Grow(markWeight).Basis(0).MinWidth(70).Items(ui.Start).Children(func() {
 		if one.Outlier {
-			chip(row.C, "离群值", outlierColor(*theme))
+			chip("离群值", outlierColor(*theme))
 			return
 		}
-		dash(row.C)
+		dash()
 	})
 
 	if one.Description != "" {
-		typography.Body(row.C, one.Description).
+		typography.Body(one.Description).
 			Grow(descriptionWeight).Basis(0).MinWidth(140).Ellipsis()
 	} else {
-		dash(row.C).Grow(descriptionWeight).Basis(0).MinWidth(140)
+		dash().Grow(descriptionWeight).Basis(0).MinWidth(140)
 	}
 
-	ui.Row(row.C).Width(actionColumnWidth).Justify(ui.Center).Children(func() {
-		remove := ui.Button(row.C, "删除模板 "+one.Name).
+	ui.Row().Width(actionColumnWidth).Justify(ui.Center).Children(func() {
+		remove := ui.Button("删除模板 " + one.Name).
 			Ghost().Icon(icons.Trash2).IconOnly().Tooltip("删除模板")
 		if remove.Clicked() {
 			m.askDelete(one)
@@ -366,18 +366,18 @@ func (m *Model) row(row ui.ListRow) {
 }
 
 // chip is a semantic label: the type of a template, or its mark.
-func chip(c ui.C, text string, color gfx.Color) {
-	theme := c.Theme()
-	ui.Text(c, text).FontSize(typography.SizeCaption).
+func chip(text string, color gfx.Color) {
+	theme := ui.PageTheme()
+	ui.Text(text).FontSize(typography.SizeCaption).
 		Color(color).Background(theme.Background.Mix(color, 0.12)).
 		PadX(8).PadY(2).Radius(theme.Metrics.RadiusItem())
 }
 
 // dash is the table's empty cell: the muted em dash every table uses for a
 // missing value.
-func dash(c ui.C) ui.Box {
-	theme := c.Theme()
-	return ui.Text(c, "—").FontSize(typography.SizeBody).Color(theme.MutedForeground)
+func dash() ui.Box {
+	theme := ui.PageTheme()
+	return ui.Text("—").FontSize(typography.SizeBody).Color(theme.MutedForeground)
 }
 
 // kindColor and outlierColor come from the same semantic package the records
@@ -488,46 +488,46 @@ func (m *Model) confirmDelete() {
 }
 
 // formModal is 新建模板.
-func (m *Model) formModal(c ui.C) {
+func (m *Model) formModal() {
 	if !m.formOpen {
 		return
 	}
-	theme := c.Theme()
-	ui.Modal(c, &m.formOpen, "新建模板", ui.ModalSpec{Width: 520}, func() {
-		ui.Column(c).FillWidth().Gap(14).Children(func() {
-			ui.FormField(c, &m.fields.name, "模板名称").FillWidth().Height(64).Children(func() {
-				ui.TextField(c, &m.form.name, "模板名称", "例如：工作日午餐").FillWidth()
+	theme := ui.PageTheme()
+	ui.Modal(&m.formOpen, "新建模板", ui.ModalSpec{Width: 520}, func() {
+		ui.Column().FillWidth().Gap(14).Children(func() {
+			ui.FormField(&m.fields.name, "模板名称").FillWidth().Height(64).Children(func() {
+				ui.TextField(&m.form.name, "模板名称", "例如：工作日午餐").FillWidth()
 			})
-			ui.FormField(c, &m.fields.kind, "交易类型").FillWidth().Height(64).Children(func() {
-				if ui.Choice(c, &m.form.kind, domain.KindValues(domain.TransactionKinds[:]), func(value string) string { return domain.TransactionKind(value).Label() }).Changed() {
+			ui.FormField(&m.fields.kind, "交易类型").FillWidth().Height(64).Children(func() {
+				if ui.Choice(&m.form.kind, domain.KindValues(domain.TransactionKinds[:]), func(value string) string { return domain.TransactionKind(value).Label() }).Changed() {
 					m.changeKind()
 				}
 			})
-			ui.FormField(c, &m.fields.category, "分类").FillWidth().Height(64).Children(func() {
-				if selectbox.Select(c, &m.form.category, m.categories[m.form.kind], nil).
+			ui.FormField(&m.fields.category, "分类").FillWidth().Height(64).Children(func() {
+				if selectbox.Select(&m.form.category, m.categories[m.form.kind], nil).
 					Placeholder("选择分类").Label("分类").Changed() {
 					m.changeCategory()
 				}
 			})
-			ui.FormField(c, &m.fields.tags, "标签").FillWidth().Height(64).Children(func() {
-				m.tagField(c)
+			ui.FormField(&m.fields.tags, "标签").FillWidth().Height(64).Children(func() {
+				m.tagField()
 			})
-			ui.FormField(c, &m.fields.description, "描述").FillWidth().Height(64).Children(func() {
-				ui.TextField(c, &m.form.description, "描述", "例如：公司楼下的午餐").FillWidth()
+			ui.FormField(&m.fields.description, "描述").FillWidth().Height(64).Children(func() {
+				ui.TextField(&m.form.description, "描述", "例如：公司楼下的午餐").FillWidth()
 			})
-			ui.FormField(c, &m.fields.mark, "标记").FillWidth().Height(64).Children(func() {
-				ui.Checkbox(c, &m.form.outlier, "离群值")
+			ui.FormField(&m.fields.mark, "标记").FillWidth().Height(64).Children(func() {
+				ui.Checkbox(&m.form.outlier, "离群值")
 			})
 			if m.form.err != "" {
-				typography.Caption(c, m.form.err).Color(theme.Danger)
+				typography.Caption(m.form.err).Color(theme.Danger)
 			}
-			ui.Divider(c)
+			ui.Divider()
 		})
 	}, func() {
-		if ui.Button(c, "取消").Secondary().Clicked() {
+		if ui.Button("取消").Secondary().Clicked() {
 			m.closeForm()
 		}
-		if ui.Button(c, "创建").Clicked() {
+		if ui.Button("创建").Clicked() {
 			m.save()
 		}
 	})
@@ -535,7 +535,7 @@ func (m *Model) formModal(c ui.C) {
 
 // tagField paints the form's 标签 field. It is disabled (with a hint in the
 // placeholder) until the category has tags.
-func (m *Model) tagField(c ui.C) {
+func (m *Model) tagField() {
 	options := m.tagOptions()
 	disabled := len(options) == 0
 	placeholder := ""
@@ -545,7 +545,7 @@ func (m *Model) tagField(c ui.C) {
 	case disabled:
 		placeholder = "该分类下暂无标签"
 	}
-	m.tagSelect.View(c, tagpicker.Spec{
+	m.tagSelect.View(tagpicker.Spec{
 		Placeholder: placeholder,
 		Options:     func() []string { return options },
 		Disabled:    disabled,
@@ -589,18 +589,18 @@ func (m *Model) TagsEditor(id gfx.ID) *text.Editor {
 }
 
 // deleteModal is the 删除模板 confirmation.
-func (m *Model) deleteModal(c ui.C) {
+func (m *Model) deleteModal() {
 	if !m.deleteOpen {
 		return
 	}
-	ui.Modal(c, &m.deleteOpen, "删除模板「"+m.deleteName+"」？", ui.ModalSpec{
+	ui.Modal(&m.deleteOpen, "删除模板「"+m.deleteName+"」？", ui.ModalSpec{
 		Width:       380,
 		Description: "只删除模板，已经记下的记录不受影响。",
 	}, nil, func() {
-		if ui.Button(c, "取消").Secondary().Clicked() {
+		if ui.Button("取消").Secondary().Clicked() {
 			m.deleteOpen = false
 		}
-		if ui.Button(c, "删除").Destructive().Clicked() {
+		if ui.Button("删除").Danger().Clicked() {
 			m.confirmDelete()
 		}
 	})

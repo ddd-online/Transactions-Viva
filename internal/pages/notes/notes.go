@@ -571,24 +571,24 @@ func (m *Model) CloseOverlays() {
 }
 
 // View paints the section.
-func (m *Model) View(c ui.C) {
+func (m *Model) View() {
 	if m.repo != nil && !m.loaded {
 		m.Reload()
 	}
-	m.now = c.Canvas().Now()
+	m.now = ui.Canvas().Now()
 	// Events have no timestamp of their own; the canvas clock is read when the
 	// event arrives, so its time is the edit's, not the last frame's.
-	canvas := c.Canvas()
+	canvas := ui.Canvas()
 	m.draft.clock = func() time.Time { return time.Unix(0, int64(canvas.Now())) }
-	if m.selected != "" && !m.bodyKey.IsZero() && c.Canvas().Focused() == m.bodyKey {
-		if ui.Shortcut(c, ui.Primary, "z") && m.undoneAt != m.now {
+	if m.selected != "" && !m.bodyKey.IsZero() && ui.Canvas().Focused() == m.bodyKey {
+		if ui.Shortcut(ui.Primary, "z") && m.undoneAt != m.now {
 			m.undo()
 			m.undoneAt = m.now
 		}
-		m.blockShortcuts(c)
+		m.blockShortcuts()
 	}
 	m.noticeEdits()
-	m.settleDraft(c)
+	m.settleDraft()
 	if m.outlineDirty {
 		m.buildOutline()
 		m.outlineDirty = false
@@ -601,75 +601,75 @@ func (m *Model) View(c ui.C) {
 	}
 	m.blockMenu.wasOpen = m.blockMenu.open
 	if m.focusBody && !m.bodyKey.IsZero() {
-		c.Canvas().RequestFocus(m.bodyKey)
+		ui.Canvas().RequestFocus(m.bodyKey)
 		m.focusBody = false
 	}
 	if m.rowsDirty {
 		m.rebuildRows()
 	}
 	m.imageKey = noteImageKey{note: m.selected, paths: picturePaths(m.draft.blocks())}
-	ui.Effect(c, m.imageEffect, m.imageKey)
+	ui.Effect(m.imageEffect, m.imageKey)
 	if images, err, ok := m.imageEffect.Take(); ok {
 		if err == nil {
 			m.noteImages = images
 		}
 	}
 	m.settleSplit()
-	ui.Row(c).Grow(1).FillWidth().Children(func() {
+	ui.Row().Grow(1).FillWidth().Children(func() {
 		if !m.railHidden {
-			m.rail(c)
+			m.rail()
 			// The splitter is the column's edge: one hairline that the pointer can
 			// drag, instead of a fixed width and a divider.
-			ui.Splitter(c, &m.split).SplitterThickness(1).Mins(railMinWidth, editorMinWidth).
-				HitWith(ui.ID(c), "调整笔记目录宽度", gfx.HitOptions{
+			ui.Splitter(&m.split).SplitterThickness(1).Mins(railMinWidth, editorMinWidth).
+				HitWith(ui.ID(), "调整笔记目录宽度", gfx.HitOptions{
 					Role: gfx.RoleSeparator, SkipFocus: true, Cursor: gfx.PointerCursorResizeHorizontal,
 				})
 		}
-		m.detail(c)
+		m.detail()
 	})
-	m.formDialog(c)
-	m.deleteDialog(c)
-	m.lightboxView(c)
-	ui.Toasts(c, &m.toaster)
+	m.formDialog()
+	m.deleteDialog()
+	m.lightboxView()
+	ui.Toasts(&m.toaster)
 }
 
 // rail is the left column. Its header is the mode button: the notes directory
 // with the four tree commands, or the open note's outline with no commands. The
 // outline is derived from the note's headings, so it lives in this rail instead
 // of a second one on the right.
-func (m *Model) rail(c ui.C) {
+func (m *Model) rail() {
 	width := m.split.Pos
 	if width <= 0 {
 		width = layout.RailWidth
 	}
-	layout.Rail(c, width, func(c ui.C) {
-		layout.SectionHeader(c, layout.Inset).Children(func() {
-			m.railModeButton(c)
-			ui.Spacer(c)
+	layout.Rail(width, func() {
+		layout.SectionHeader(layout.Inset).Children(func() {
+			m.railModeButton()
+			ui.Spacer()
 			if m.railView == railDirectory {
-				m.toolbar(c)
+				m.toolbar()
 			}
 		})
 		if m.railView == railOutline {
-			ui.Divider(c)
-			m.outlineBody(c)
+			ui.Divider()
+			m.outlineBody()
 			return
 		}
-		m.treeBody(c)
+		m.treeBody()
 	})
 }
 
 // railModeButton is the rail's header: the current mode's name and a chevron,
 // opening the menu that switches between the note directory and the outline. It
 // lights while its menu is open, like the note's own menu.
-func (m *Model) railModeButton(c ui.C) {
-	theme := c.Theme()
+func (m *Model) railModeButton() {
+	theme := ui.PageTheme()
 	label := "目录"
 	if m.railView == railOutline {
 		label = "大纲"
 	}
-	row := ui.Row(c).Height(bandControlHeight).Gap(4).Items(ui.Center).PadX(6).
-		HitWith(ui.ID(c), "切换侧栏视图", gfx.HitOptions{
+	row := ui.Row().Height(bandControlHeight).Gap(4).Items(ui.Center).PadX(6).
+		HitWith(ui.ID(), "切换侧栏视图", gfx.HitOptions{
 			Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand,
 		}).Hover(ui.Look{}.Background(state.Hover(*theme))).
 		Focus(ui.Look{}.Ring(2, theme.Ring)).
@@ -678,13 +678,13 @@ func (m *Model) railModeButton(c ui.C) {
 		row.Background(state.Selected(*theme))
 	}
 	row.Children(func() {
-		typography.Section(c, label)
-		ui.Icon(c, icons.ChevronDown).Size(12, 12).Color(theme.MutedForeground)
+		typography.Section(label)
+		ui.Icon(icons.ChevronDown).Size(12, 12).Color(theme.MutedForeground)
 	})
 	if row.Clicked() {
 		m.railMenu = !m.railMenu
 	}
-	ui.Menu(c, row, &m.railMenu, func(items *ui.MenuItems) {
+	ui.Menu(row, &m.railMenu, func(items *ui.MenuItems) {
 		items.WidthRange(160, 160)
 		if items.Item("笔记目录").Checked(m.railView == railDirectory).Clicked() {
 			m.setRailView(railDirectory)
@@ -711,7 +711,7 @@ func (m *Model) setRailView(view railView) {
 
 // treeBody is the directory: the title search while 搜索笔记 has it open, then
 // the tree.
-func (m *Model) treeBody(c ui.C) {
+func (m *Model) treeBody() {
 	text := strings.TrimSpace(m.filter.Text())
 	if text != m.filterText {
 		m.filterText = text
@@ -719,16 +719,16 @@ func (m *Model) treeBody(c ui.C) {
 		m.rebuildRows()
 	}
 	if m.searchOpen {
-		ui.Column(c).FillWidth().PadX(layout.Inset).PadBottom(4).Children(func() {
-			c.Key("note-search")
-			m.filterID = ui.ID(c)
+		ui.Column().FillWidth().PadX(layout.Inset).PadBottom(4).Children(func() {
+			ui.Key("note-search")
+			m.filterID = ui.ID()
 			// The button that opened it painted before this field in the
 			// same pass, so the request lands on the field the pass declares.
 			if m.findFocus {
-				c.Canvas().RequestFocus(m.filterID)
+				ui.Canvas().RequestFocus(m.filterID)
 				m.findFocus = false
 			}
-			field := ui.TextField(c, &m.filter, "过滤笔记", "搜索文件夹、笔记", ui.WithID(m.filterID)).FillWidth()
+			field := ui.TextField(&m.filter, "过滤笔记", "搜索文件夹、笔记", ui.WithID(m.filterID)).FillWidth()
 			field.OnKey(func(event gfx.KeyEvent) gfx.EventResult {
 				if event.Key != gfx.KeyEscape {
 					return gfx.EventResult{}
@@ -740,16 +740,16 @@ func (m *Model) treeBody(c ui.C) {
 	}
 	// The rule under the header stays; the rows begin right below it, so
 	// the header and its tree are one block with no gap between them.
-	ui.Divider(c)
+	ui.Divider()
 	if len(m.rows) == 0 && m.filterText != "" {
-		emptystate.Notice(c, "没有匹配的笔记或文件夹")
+		emptystate.Notice("没有匹配的笔记或文件夹")
 	} else {
 		// The tree keeps the page's inset on both sides, so a row's highlight
 		// floats inside the rail instead of touching its edges, and the trees' own
 		// inset above, so the first row starts below the header's rule.
-		ui.Column(c).Grow(1).FillWidth().PadX(layout.Inset).PadTop(layout.TreeTopInset).Children(func() {
-			ui.Tree(c, &m.tree, len(m.rows), m.rowLabel, func(index int) {
-				m.rowContent(c, index)
+		ui.Column().Grow(1).FillWidth().PadX(layout.Inset).PadTop(layout.TreeTopInset).Children(func() {
+			ui.Tree(&m.tree, len(m.rows), m.rowLabel, func(index int) {
+				m.rowContent(index)
 			}).Label("笔记列表").Grow(1)
 		})
 		m.treeChanges()
@@ -760,19 +760,19 @@ func (m *Model) treeBody(c ui.C) {
 // order, with the rail header naming it above and none of the directory's
 // commands. It shares the list state that carries the keyboard, the active fill
 // and the rail's own scroll.
-func (m *Model) outlineBody(c ui.C) {
+func (m *Model) outlineBody() {
 	if m.selected == "" {
-		m.outlineHint(c)
+		m.outlineHint()
 		return
 	}
 	if len(m.outline) == 0 {
-		emptystate.Notice(c, "暂无标题")
+		emptystate.Notice("暂无标题")
 		return
 	}
-	m.syncOutline(c)
-	ui.Column(c).Grow(1).FillWidth().PadX(layout.Inset).PadTop(layout.TreeTopInset).
+	m.syncOutline()
+	ui.Column().Grow(1).FillWidth().PadX(layout.Inset).PadTop(layout.TreeTopInset).
 		Children(func() {
-			ui.List(c, &m.outlineList, len(m.outline), m.outlineRow).
+			ui.List(&m.outlineList, len(m.outline), m.outlineRow).
 				Label("笔记大纲").Grow(1)
 			// Enter and a double click submit the row the keyboard is on;
 			// a single click jumps in outlineRow, where the row itself is.
@@ -786,17 +786,17 @@ func (m *Model) outlineBody(c ui.C) {
 // carries the page's 选择一篇笔记 empty state, so the rail does not repeat that
 // headline: it offers the way back to the directory as one actionable line under
 // the header rule.
-func (m *Model) outlineHint(c ui.C) {
-	theme := c.Theme()
-	ui.Column(c).FillWidth().PadX(layout.Inset).PadTop(8).Children(func() {
-		row := ui.Row(c).Height(28).FillWidth().Items(ui.Center).
-			HitWith(ui.ID(c), "回到笔记目录", gfx.HitOptions{
+func (m *Model) outlineHint() {
+	theme := ui.PageTheme()
+	ui.Column().FillWidth().PadX(layout.Inset).PadTop(8).Children(func() {
+		row := ui.Row().Height(28).FillWidth().Items(ui.Center).
+			HitWith(ui.ID(), "回到笔记目录", gfx.HitOptions{
 				Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand,
 			}).Hover(ui.Look{}.Background(state.Hover(*theme))).
 			Focus(ui.Look{}.Ring(2, theme.Ring)).
 			Radius(theme.Metrics.RadiusControl)
 		row.Children(func() {
-			typography.Body(c, "在「目录」里选择一篇笔记").Color(theme.Primary)
+			typography.Body("在「目录」里选择一篇笔记").Color(theme.Primary)
 		})
 		if row.Clicked() {
 			m.setRailView(railDirectory)
@@ -810,7 +810,7 @@ func (m *Model) outlineHint(c ui.C) {
 // position moves the fill.
 func (m *Model) outlineRow(row ui.ListRow) {
 	item := m.outline[row.Index]
-	theme := row.C.Theme()
+	theme := ui.PageTheme()
 	active := m.outlineActive == row.Index
 	element := row.Element.Height(layout.TreeRowHeight).FillWidth().PadX(8).
 		Items(ui.Center).Radius(theme.Metrics.RadiusItem())
@@ -821,7 +821,7 @@ func (m *Model) outlineRow(row ui.ListRow) {
 		element = element.Hover(ui.Look{}.Background(state.Hover(*theme)))
 	}
 	element.Focus(ui.Look{}.Ring(2, theme.Ring)).Children(func() {
-		ui.Text(row.C, item.text).FontSize(typography.SizeBody).
+		ui.Text(item.text).FontSize(typography.SizeBody).
 			MaxLines(1).Ellipsis().MinWidth(0).Grow(1).
 			PadLeft(float32(item.level-1) * outlineIndent)
 	})
@@ -842,8 +842,8 @@ func (m *Model) outlineLabel(row int) string {
 // syncOutline keeps the list's keyboard row and its scroll on the section the
 // reader is in. The fill follows the reader even when the keyboard is somewhere
 // else, so the list is scrolled only when that section leaves the rail.
-func (m *Model) syncOutline(c ui.C) {
-	m.outlineActive = m.activeOutlineIndex(c)
+func (m *Model) syncOutline() {
+	m.outlineActive = m.activeOutlineIndex()
 	if m.outlineActive < 0 {
 		return
 	}
@@ -859,11 +859,11 @@ func (m *Model) syncOutline(c ui.C) {
 // section when the body has the keyboard and the caret is in sight, otherwise
 // the last heading at or above the top of the body's viewport. Before the first
 // heading there is no section, so no row is active.
-func (m *Model) activeOutlineIndex(c ui.C) int {
+func (m *Model) activeOutlineIndex() int {
 	if len(m.outline) == 0 || m.area == nil {
 		return -1
 	}
-	if !m.bodyKey.IsZero() && c.Canvas().Focused() == m.bodyKey {
+	if !m.bodyKey.IsZero() && ui.Canvas().Focused() == m.bodyKey {
 		block, inLine := m.draft.position(m.draft.editor().Caret())
 		if row, ok := m.rowOf(block, inLine); ok {
 			top := bodyTopInset + row.y
@@ -973,27 +973,27 @@ func (m *Model) settleSplit() {
 // toolbar is the column's four commands, the row that sits above its tree:
 // search, a note, a folder, and opening or closing every folder. They are bare
 // icons with the appearance toggle's hover and press, not outlined buttons.
-func (m *Model) toolbar(c ui.C) {
-	ui.Row(c).Gap(2).Shrink(0).Children(func() {
-		search := m.iconButton(c, "搜索笔记", icons.Search, m.toggleSearch)
+func (m *Model) toolbar() {
+	ui.Row().Gap(2).Shrink(0).Children(func() {
+		search := m.iconButton("搜索笔记", icons.Search, m.toggleSearch)
 		if m.searchOpen {
 			// The command holds the field open, so it reads as on.
-			search.Background(state.Selected(*c.Theme()))
+			search.Background(state.Selected(*ui.PageTheme()))
 		}
-		m.iconButton(c, "新建笔记", icons.SquarePen, m.createNote)
-		m.iconButton(c, "新建文件夹", icons.FolderPlus, m.openCreateFolder)
+		m.iconButton("新建笔记", icons.SquarePen, m.createNote)
+		m.iconButton("新建文件夹", icons.FolderPlus, m.openCreateFolder)
 		label, icon := "展开全部", icons.ListTree
 		if m.allExpanded() {
 			label, icon = "收起全部", icons.ListX
 		}
-		m.iconButton(c, label, icon, m.toggleExpandAll)
+		m.iconButton(label, icon, m.toggleExpandAll)
 	})
 }
 
 // iconButton is one bare icon command of the page: the toolbar's four and the
 // band's panel button.
-func (m *Model) iconButton(c ui.C, label string, icon gfx.Icon, action func()) ui.Box {
-	return components.IconKey(c, label, icon, action)
+func (m *Model) iconButton(label string, icon gfx.Icon, action func()) ui.Box {
+	return components.IconKey(label, icon, action)
 }
 
 // allExpanded reports whether every folder that holds something is open, which
@@ -1114,7 +1114,7 @@ func (m *Model) rowName(node domain.NoteNode) string {
 // rowContent declares what one row holds: the icon, the name, and the actions
 // menu's button where the row is lit. The tree owns the row itself, so the
 // chevron, the indent, the selected fill and the drop marks are its work.
-func (m *Model) rowContent(c ui.C, index int) {
+func (m *Model) rowContent(index int) {
 	if index < 0 || index >= len(m.rows) {
 		return
 	}
@@ -1122,7 +1122,7 @@ func (m *Model) rowContent(c ui.C, index int) {
 	if !ok {
 		return
 	}
-	theme := c.Theme()
+	theme := ui.PageTheme()
 	// A folder wears the tree's one hue and a note the secondary ink: the colour
 	// marks the rows that hold other rows, so a note never reads as a link.
 	icon, color := icons.Note, semantic.LeafInk(*theme)
@@ -1135,37 +1135,37 @@ func (m *Model) rowContent(c ui.C, index int) {
 	if !(node.Kind == domain.NoteKindFolder && len(m.children[node.ID]) > 0) {
 		inset = leafInset
 	}
-	ui.Row(c).FillWidth().PadLeft(inset).Gap(1).Items(ui.Center).Children(func() {
-		ui.Icon(c, icon).Size(15, 15).Color(color).Shrink(0)
-		typography.Body(c, m.rowName(node)).Grow(1).MinWidth(0).MaxLines(1).Ellipsis()
+	ui.Row().FillWidth().PadLeft(inset).Gap(1).Items(ui.Center).Children(func() {
+		ui.Icon(icon).Size(15, 15).Color(color).Shrink(0)
+		typography.Body(m.rowName(node)).Grow(1).MinWidth(0).MaxLines(1).Ellipsis()
 
 		// A right click on the row is the same command as the actions key: it opens
 		// the row's menu, and the key appears for it in the same paint, so the menu
 		// has its anchor. Consume keeps the tree from reading the press as a click.
 		if rowID := m.tree.RowID(index); !rowID.IsZero() {
-			if event, ok := c.Canvas().PointerOn(rowID); ok &&
+			if event, ok := ui.Canvas().PointerOn(rowID); ok &&
 				event.Kind == gfx.PointerDown && event.Button == gfx.PointerButtonSecondary {
 				m.rowMenu = rowMenuState{open: true, node: node.ID}
-				c.Canvas().Consume()
+				ui.Canvas().Consume()
 			}
 		}
 		// The key names its identity before it is declared: while the pointer is on
 		// the key itself the row is no longer the hovered target, and without this
 		// the row would un-light, the key would vanish under the pointer, the pointer
 		// would fall back on the row — the two flicker and the click never lands.
-		c.Key("note-row-menu-" + node.ID)
-		keyID := ui.ID(c)
+		ui.Key("note-row-menu-" + node.ID)
+		keyID := ui.ID()
 		// The actions are quiet until the row is lit: the pointer is on it or on its
 		// key, it has the keyboard, it is the row the menu belongs to, or it is the
 		// row the editor shows.
 		lit := m.rowMenu.open && m.rowMenu.node == node.ID
 		if rowID := m.tree.RowID(index); !rowID.IsZero() {
-			lit = lit || c.Canvas().Hovered() == rowID || c.Canvas().FocusVisible() == rowID
+			lit = lit || ui.Canvas().Hovered() == rowID || ui.Canvas().FocusVisible() == rowID
 		}
-		if lit = lit || c.Canvas().Hovered() == keyID || node.ID == m.selected; !lit {
+		if lit = lit || ui.Canvas().Hovered() == keyID || node.ID == m.selected; !lit {
 			return
 		}
-		button := ui.ButtonBase(c, "更多操作 "+m.rowName(node)).Size(24, 24).
+		button := ui.ButtonBase("更多操作 "+m.rowName(node)).Size(24, 24).
 			HitWith(keyID, "更多操作 "+m.rowName(node), gfx.HitOptions{
 				Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand,
 			}).
@@ -1175,7 +1175,7 @@ func (m *Model) rowContent(c ui.C, index int) {
 			Focus(ui.Look{}.Ring(2, theme.Ring)).
 			Tooltip("更多操作").Shrink(0)
 		button.Children(func() {
-			ui.Icon(c, icons.Ellipsis).Size(15, 15).Color(theme.MutedForeground)
+			ui.Icon(icons.Ellipsis).Size(15, 15).Color(theme.MutedForeground)
 		})
 		if button.Clicked() {
 			m.rowMenu = rowMenuState{open: true, node: node.ID}
@@ -1184,7 +1184,7 @@ func (m *Model) rowContent(c ui.C, index int) {
 		// paint the same items twice, once under the chosen row and once under
 		// whichever row happens to be under the pointer.
 		if m.rowMenu.open && m.rowMenu.node == node.ID {
-			ui.Menu(c, button, &m.rowMenu.open, func(items *ui.MenuItems) {
+			ui.Menu(button, &m.rowMenu.open, func(items *ui.MenuItems) {
 				m.rowMenuItems(items, node)
 			})
 		}
@@ -1310,59 +1310,59 @@ func (m *Model) moveRow(from, parent string, position int) {
 // detail is the right column: the note's band, then the block editor. The band
 // spans the column the way 日记's day band does, so the page opens on the note
 // with its title where a document's title belongs.
-func (m *Model) detail(c ui.C) {
+func (m *Model) detail() {
 	if m.selected == "" {
 		// A hidden tree leaves the empty state without its command, so the
 		// band comes back for the button that shows the tree again.
 		if m.railHidden {
-			layout.SectionHeader(c, layout.Inset).Children(func() { m.railButton(c) })
-			ui.Divider(c)
+			layout.SectionHeader(layout.Inset).Children(func() { m.railButton() })
+			ui.Divider()
 		}
-		emptystate.Page(c, &icons.Note, "选择一篇笔记",
+		emptystate.Page(&icons.Note, "选择一篇笔记",
 			"新建一篇，或在目录里选一篇已有的。", func() {
-				if ui.Button(c, "新建文件夹").Secondary().Clicked() {
+				if ui.Button("新建文件夹").Secondary().Clicked() {
 					m.openCreateFolder()
 				}
-				if ui.Button(c, "新建笔记").Clicked() {
+				if ui.Button("新建笔记").Clicked() {
 					m.createNote()
 				}
 			})
 		return
 	}
-	ui.Column(c).Grow(1).FillHeight().FillWidth().Children(func() {
-		layout.SectionHeader(c, layout.Inset).Children(func() {
-			m.titleBar(c)
+	ui.Column().Grow(1).FillHeight().FillWidth().Children(func() {
+		layout.SectionHeader(layout.Inset).Children(func() {
+			m.titleBar()
 		})
-		ui.Divider(c)
-		m.editorBand(c)
-		ui.Column(c).Grow(1).FillWidth().PadX(layout.Inset).Children(func() {
-			m.bodyView(c)
+		ui.Divider()
+		m.editorBand()
+		ui.Column().Grow(1).FillWidth().PadX(layout.Inset).Children(func() {
+			m.bodyView()
 		})
-		m.footer(c)
+		m.footer()
 	})
 }
 
 // titleBar is the band: the note's title as a field. The title is always the field,
 // as the reference application has it: a title is read and typed in the same place.
 // The commands that act on the body's words live in the band below, beside 链接.
-func (m *Model) titleBar(c ui.C) {
+func (m *Model) titleBar() {
 	// The title takes the body's measure and its centre: on a wide window the
 	// note's name starts where the note's text starts, instead of staying behind
 	// at the band's edge. The two gaps keep that column centred, as the body's is.
 	// The directory toggle lives in the band below, against the path it opens.
-	ui.Spacer(c).Grow(1).Shrink(1).Basis(0).MinWidth(pageMargin)
-	m.titleField(c)
-	ui.Spacer(c).Grow(1).Shrink(1).Basis(0).MinWidth(pageMargin)
+	ui.Spacer().Grow(1).Shrink(1).Basis(0).MinWidth(pageMargin)
+	m.titleField()
+	ui.Spacer().Grow(1).Shrink(1).Basis(0).MinWidth(pageMargin)
 }
 
 // railButton shows or hides the tree column. It lives in the band rather than
 // the tree, so it is still there to bring the tree back.
-func (m *Model) railButton(c ui.C) {
+func (m *Model) railButton() {
 	label := "隐藏目录"
 	if m.railHidden {
 		label = "显示目录"
 	}
-	m.iconButton(c, label, icons.PanelLeft, m.toggleRail)
+	m.iconButton(label, icons.PanelLeft, m.toggleRail)
 }
 
 // titleField is the note's title, one field the band always shows. It keeps the
@@ -1373,10 +1373,10 @@ func (m *Model) railButton(c ui.C) {
 // starts on the same left edge as the first line of its text. A4 gives it the
 // sheet's width and lets a narrow window shrink it; the scaled mode gives it the
 // same share of the band the body takes of its pane.
-func (m *Model) titleField(c ui.C) {
-	c.Key("note-title")
-	m.titleID = ui.ID(c)
-	field := ui.TextField(c, &m.title, "笔记标题", "未命名笔记", ui.WithID(m.titleID)).
+func (m *Model) titleField() {
+	ui.Key("note-title")
+	m.titleID = ui.ID()
+	field := ui.TextField(&m.title, "笔记标题", "未命名笔记", ui.WithID(m.titleID)).
 		FontSize(typography.SizeSection).Weight(gfx.WeightBold).
 		Grow(0).Shrink(1).MinWidth(0)
 	if m.pageSize.A4 {
@@ -1385,13 +1385,13 @@ func (m *Model) titleField(c ui.C) {
 		field = field.WidthPercent(m.pageSize.Scale * 100)
 	}
 	if m.focusTitle {
-		c.Canvas().RequestFocus(m.titleID)
+		ui.Canvas().RequestFocus(m.titleID)
 		m.focusTitle = false
 	}
 	if field.Submitted() {
 		// Enter in the title goes on in the body, the way a document's title
 		// leads into its text.
-		c.Canvas().RequestFocus(m.bodyKey)
+		ui.Canvas().RequestFocus(m.bodyKey)
 	}
 }
 
@@ -1399,8 +1399,8 @@ func (m *Model) titleField(c ui.C) {
 // waiting for the pause, or failed. It is the footer's leading edge the way the note's
 // size is its trailing one, and it keeps its own room so a narrow window shortens
 // nothing that matters — three characters are never the thing to cut.
-func (m *Model) saveState(c ui.C) {
-	theme := c.Theme()
+func (m *Model) saveState() {
+	theme := ui.PageTheme()
 	label, color := "已保存", theme.MutedForeground
 	switch m.draft.phase {
 	case savePending:
@@ -1408,7 +1408,7 @@ func (m *Model) saveState(c ui.C) {
 	case saveFailed:
 		label, color = "保存失败", theme.Danger
 	}
-	typography.Caption(c, label).Color(color).Shrink(0)
+	typography.Caption(label).Color(color).Shrink(0)
 }
 
 // rebuildRows flattens the tree into the visible rows, honouring the folded
@@ -1635,7 +1635,7 @@ func (m *Model) askDelete(id string) {
 }
 
 // formDialog is 新建文件夹 / 重命名.
-func (m *Model) formDialog(c ui.C) {
+func (m *Model) formDialog() {
 	title := "新建文件夹"
 	placeholder := "文件夹名称"
 	if m.form.mode == "rename" {
@@ -1646,22 +1646,22 @@ func (m *Model) formDialog(c ui.C) {
 	if m.form.err != "" && m.form.field.Text() != m.form.errOn {
 		m.form.err, m.form.errOn = "", ""
 	}
-	theme := c.Theme()
-	ui.Modal(c, &m.form.open, title, ui.ModalSpec{Width: 380}, func() {
-		ui.Column(c).FillWidth().Gap(6).Children(func() {
-			typography.Caption(c, "名称")
-			field := ui.TextField(c, &m.form.field, "名称", placeholder).AutoFocus()
+	theme := ui.PageTheme()
+	ui.Modal(&m.form.open, title, ui.ModalSpec{Width: 380}, func() {
+		ui.Column().FillWidth().Gap(6).Children(func() {
+			typography.Caption("名称")
+			field := ui.TextField(&m.form.field, "名称", placeholder).AutoFocus()
 			if m.form.err != "" {
 				field.Invalid(true)
-				typography.Caption(c, m.form.err).Color(theme.Danger)
+				typography.Caption(m.form.err).Color(theme.Danger)
 			}
 		})
 	}, func() {
-		ui.Row(c).Gap(layout.Gap).Justify(ui.End).Children(func() {
-			if ui.Button(c, "取消").Secondary().Clicked() {
+		ui.Row().Gap(layout.Gap).Justify(ui.End).Children(func() {
+			if ui.Button("取消").Secondary().Clicked() {
 				m.form.open = false
 			}
-			if ui.Button(c, "确定").Clicked() {
+			if ui.Button("确定").Clicked() {
 				m.submitForm()
 			}
 		})
@@ -1718,18 +1718,18 @@ func (m *Model) formFail(sentence string) {
 }
 
 // deleteDialog confirms deleting a node and its subtree.
-func (m *Model) deleteDialog(c ui.C) {
+func (m *Model) deleteDialog() {
 	sentence := "删除后无法恢复。"
 	if node, ok := m.nodes[m.remove.node]; ok && node.Kind == domain.NoteKindFolder {
 		sentence = "文件夹里的笔记和图片会一并删除，无法恢复。"
 	}
-	ui.Modal(c, &m.remove.open, "删除「"+m.remove.title+"」？",
+	ui.Modal(&m.remove.open, "删除「"+m.remove.title+"」？",
 		ui.ModalSpec{Width: 420, Description: sentence}, nil, func() {
-			ui.Row(c).Gap(layout.Gap).Justify(ui.End).Children(func() {
-				if ui.Button(c, "取消").Secondary().Clicked() {
+			ui.Row().Gap(layout.Gap).Justify(ui.End).Children(func() {
+				if ui.Button("取消").Secondary().Clicked() {
 					m.remove.open = false
 				}
-				if ui.Button(c, "删除").Destructive().Clicked() {
+				if ui.Button("删除").Danger().Clicked() {
 					m.confirmDelete()
 				}
 			})
@@ -1805,13 +1805,13 @@ func (m *Model) markDirty() { m.edited() }
 // settleDraft writes the draft when the pause elapsed. An input method owns the
 // text until it commits: saving under an open preedit would take the editor the
 // preedit lives in, and the letters still being converted would stay in the note.
-func (m *Model) settleDraft(c ui.C) {
+func (m *Model) settleDraft() {
 	if !m.draft.dirty || m.draft.editor().CompositionActive() {
 		return
 	}
 	wait := saveDelay - m.draft.now().Sub(m.draft.editedAt)
 	if wait > 0 {
-		c.Canvas().RequestFrameIn(wait)
+		ui.Canvas().RequestFrameIn(wait)
 		return
 	}
 	m.flush()

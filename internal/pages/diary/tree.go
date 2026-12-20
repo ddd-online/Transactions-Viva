@@ -101,16 +101,16 @@ func (m *Model) rowKey(index int) int {
 // The year and the month keep the count at the trailing edge, the day puts the
 // mood beside its number and the word count after it, so a column of days reads
 // down the numbers and across the moods.
-func (m *Model) rowContent(c ui.C, index int) {
+func (m *Model) rowContent(index int) {
 	if index < 0 || index >= len(m.rows) {
 		return
 	}
 	one := m.rows[index]
-	theme := c.Theme()
+	theme := ui.PageTheme()
 	// A figure is mono in this application: the counts and the day numbers line
 	// up down the tree the way an amount lines up in a table.
 	number := func(text string) ui.Box {
-		return ui.Text(c, text).FontSize(typography.SizeCaption).
+		return ui.Text(text).FontSize(typography.SizeCaption).
 			Color(theme.MutedForeground).Mono()
 	}
 	selected := one.kind == rowDay && one.date == m.selected
@@ -118,69 +118,69 @@ func (m *Model) rowContent(c ui.C, index int) {
 		// MutedForeground on the selection fill is 4.24:1 at 12px, under the
 		// floor; the selected row's figure is the foreground instead.
 		number = func(text string) ui.Box {
-			return ui.Text(c, text).FontSize(typography.SizeCaption).
+			return ui.Text(text).FontSize(typography.SizeCaption).
 				Color(theme.AccentForeground).Mono()
 		}
 	}
 	switch one.kind {
 	case rowYear:
-		typography.Body(c, fmt.Sprintf("%d年", one.year)).Grow(1).Ellipsis()
+		typography.Body(fmt.Sprintf("%d年", one.year)).Grow(1).Ellipsis()
 		number(fmt.Sprintf("%d 篇", one.count))
 	case rowMonth:
-		typography.Body(c, fmt.Sprintf("%d月", one.month)).Grow(1).Ellipsis()
+		typography.Body(fmt.Sprintf("%d月", one.month)).Grow(1).Ellipsis()
 		number(fmt.Sprintf("%d 篇", one.count))
 	case rowDay:
 		// The day number sits on its own right-aligned column and the word count
 		// on the same trailing edge as the counts above it, so a column of days
 		// reads down two straight lines.
-		ui.Text(c, strconv.Itoa(one.day)).FontSize(typography.SizeBody).Mono().
+		ui.Text(strconv.Itoa(one.day)).FontSize(typography.SizeBody).Mono().
 			Width(dayNumberWidth).TextEnd()
 		mood := domain.NormalizeDiaryMood(one.mood)
 		if mood == "" {
-			blank(c, moodWidth)
+			blank(moodWidth)
 		} else {
-			ui.Text(c, mood).FontSize(typography.SizeBody).Width(moodWidth)
+			ui.Text(mood).FontSize(typography.SizeBody).Width(moodWidth)
 		}
 		number(fmt.Sprintf("%d 字", one.wordCount)).Grow(1).TextEnd()
 	}
-	m.rowTail(c, index, one)
+	m.rowTail(index, one)
 }
 
 // blank is an empty box that holds a column open. ui.Spacer is wrong here: it
 // grows, so an empty slot would take the room from the column beside it and a day
 // without a mood would push its word count out of line with the days that have one.
-func blank(c ui.C, width float32) ui.Box {
-	return ui.Row(c).Width(width).Shrink(0)
+func blank(width float32) ui.Box {
+	return ui.Row().Width(width).Shrink(0)
 }
 
 // rowTail is the trailing slot every row keeps: the day's delete key while the row
 // is lit, empty space the rest of the time. Year and month rows hold nothing to
 // delete, but they keep the slot too, so the counts above and below stay on one
 // right edge whether a key is showing or not.
-func (m *Model) rowTail(c ui.C, index int, one row) {
+func (m *Model) rowTail(index int, one row) {
 	if one.kind != rowDay {
-		blank(c, rowTailWidth)
+		blank(rowTailWidth)
 		return
 	}
-	theme := c.Theme()
+	theme := ui.PageTheme()
 	// The key's identity is named before it is declared, so that the row stays lit
 	// while the pointer is on the key: without it, moving onto the key un-hovers
 	// the row, the key disappears, and the pointer falls back on the row — the two
 	// flicker against each other and the click never lands.
-	c.Key("diary-row-delete-" + one.date)
-	keyID := ui.ID(c)
+	ui.Key("diary-row-delete-" + one.date)
+	keyID := ui.ID()
 	// The key is quiet until the row is lit: the pointer is on it, it has the
 	// keyboard, or it is the day the editor shows — the toolbar used to carry the
 	// delete command, and this is where the entry lives.
-	lit := one.date == m.selected || c.Canvas().Hovered() == keyID
+	lit := one.date == m.selected || ui.Canvas().Hovered() == keyID
 	if rowID := m.tree.RowID(index); !rowID.IsZero() {
-		lit = lit || c.Canvas().Hovered() == rowID || c.Canvas().FocusVisible() == rowID
+		lit = lit || ui.Canvas().Hovered() == rowID || ui.Canvas().FocusVisible() == rowID
 	}
 	if !lit {
-		blank(c, rowTailWidth)
+		blank(rowTailWidth)
 		return
 	}
-	button := ui.Row(c).Size(rowTailWidth, rowTailWidth).Center().
+	button := ui.Row().Size(rowTailWidth, rowTailWidth).Center().
 		Radius(theme.Metrics.RadiusControl).
 		HitWith(keyID, "删除日记 "+domain.DiaryDateCn(one.date), gfx.HitOptions{
 			Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand,
@@ -190,7 +190,7 @@ func (m *Model) rowTail(c ui.C, index int, one row) {
 		Focus(ui.Look{}.Ring(2, theme.Ring)).
 		Tooltip("删除日记")
 	button.Children(func() {
-		ui.Icon(c, icons.Trash2).Size(16, 16).Color(theme.MutedForeground)
+		ui.Icon(icons.Trash2).Size(16, 16).Color(theme.MutedForeground)
 	})
 	if button.Clicked() {
 		m.askDeleteDate(one.date)

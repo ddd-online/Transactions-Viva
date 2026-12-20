@@ -133,36 +133,36 @@ func (p *accountPanel) Key(event gfx.KeyEvent) gfx.EventResult {
 
 // body declares the 资产 pane under the merged 账户 screen's toolbar. The
 // toolbar's account picker and 资产 / 持仓 switch stay with the screen.
-func (p *accountPanel) body(c ui.C) {
+func (p *accountPanel) body() {
 	if p.repo == nil || p.active() == "" {
-		emptyAccountPage(c)
+		emptyAccountPage()
 		return
 	}
 	overview := p.overview()
 	if p.errorMessage != "" {
-		layout.ErrorBanner(c, p.errorMessage)
+		layout.ErrorBanner(p.errorMessage)
 	}
 	// The page fills its card: the summary keeps its height, the fund table
 	// takes the rest and its pager sits on the bottom edge, so a tall window
 	// grows the table instead of leaving a blank strip under the pager.
-	ui.Column(c).Grow(1).MinHeight(0).Children(func() {
-		p.hero(c, overview)
-		ui.Divider(c)
-		p.metrics(c, overview)
-		ui.Divider(c)
-		p.fundSection(c)
+	ui.Column().Grow(1).MinHeight(0).Children(func() {
+		p.hero(overview)
+		ui.Divider()
+		p.metrics(overview)
+		ui.Divider()
+		p.fundSection()
 	})
 }
 
-func (p *accountPanel) hero(c ui.C, overview domain.StockOverview) {
-	ui.Column(c).FillWidth().PadX(layout.Inset).PadY(layout.BlockGap).
+func (p *accountPanel) hero(overview domain.StockOverview) {
+	ui.Column().FillWidth().PadX(layout.Inset).PadY(layout.BlockGap).
 		Gap(4).Children(func() {
-		typography.Caption(c, "总资产")
-		typography.Metric(c, money(overview.TotalAssets))
+		typography.Caption("总资产")
+		typography.Metric(money(overview.TotalAssets))
 	})
 }
 
-func (p *accountPanel) metrics(c ui.C, overview domain.StockOverview) {
+func (p *accountPanel) metrics(overview domain.StockOverview) {
 	metrics := []struct {
 		label string
 		value string
@@ -177,40 +177,40 @@ func (p *accountPanel) metrics(c ui.C, overview domain.StockOverview) {
 		{"可用现金", money(overview.AvailableCash), nil},
 		{"仓位", percentOrDash(overview.PositionRatio), nil},
 	}
-	ui.Column(c).FillWidth().PadX(layout.Inset).
+	ui.Column().FillWidth().PadX(layout.Inset).
 		PadTop(layout.BlockGap).PadBottom(layout.Inset).Children(func() {
-		layout.MetricGrid(c, len(metrics), 4, func(c ui.C, index int) {
+		layout.MetricGrid(len(metrics), 4, func(index int) {
 			metric := metrics[index]
-			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(4).Children(func() {
-				typography.Caption(c, metric.label)
-				value := typography.Figure(c, metric.value).Ellipsis()
+			ui.Column().Grow(1).Basis(0).MinWidth(0).Gap(4).Children(func() {
+				typography.Caption(metric.label)
+				value := typography.Figure(metric.value).Ellipsis()
 				if metric.pnl != nil {
-					value.Color(pnlColor(*c.Theme(), *metric.pnl))
+					value.Color(pnlColor(*ui.PageTheme(), *metric.pnl))
 				}
 			})
 		})
 	})
 }
 
-func (p *accountPanel) fundSection(c ui.C) {
-	ui.Column(c).Grow(1).MinHeight(0).Children(func() {
-		layout.SectionHeader(c, layout.Inset).Children(func() {
-			typography.Section(c, "资金变化记录")
-			ui.Spacer(c)
+func (p *accountPanel) fundSection() {
+	ui.Column().Grow(1).MinHeight(0).Children(func() {
+		layout.SectionHeader(layout.Inset).Children(func() {
+			typography.Section("资金变化记录")
+			ui.Spacer()
 		})
 		if p.fund.Total == 0 {
-			ui.Column(c).Grow(1).MinHeight(0).Center().Children(func() {
-				typography.Body(c, "暂无资金记录").Muted()
+			ui.Column().Grow(1).MinHeight(0).Center().Children(func() {
+				typography.Body("暂无资金记录").Muted()
 			})
 			return
 		}
-		fundHeader(c)
-		p.pageScroll.Area(ui.Scroll(c).Grow(1).MinHeight(0)).Children(func() {
+		fundHeader()
+		p.pageScroll.Area(ui.Scroll().Grow(1).MinHeight(0)).Children(func() {
 			for _, record := range p.fund.Items {
-				fundRow(c, record)
+				fundRow(record)
 			}
 		})
-		pagination.Bar(c, pagination.Spec{
+		pagination.Bar(pagination.Spec{
 			Total: p.fund.Total, Page: p.page, Size: &p.pageSize,
 			PageSizes: []int{10, 20, 50},
 			OnPage: func(page int) {
@@ -236,27 +236,27 @@ const (
 	fundEventMin    = float32(140)
 )
 
-func fundHeader(c ui.C) {
-	layout.TableHeader(c, layout.TableHeaderSpec{PadX: layout.Inset, Gap: layout.ColumnGap}, func(c ui.C) {
-		typography.Caption(c, "日期").Width(fundDateWidth).TextCenter()
-		typography.Caption(c, "事件").Grow(1).MinWidth(fundEventMin)
-		typography.Caption(c, "金额变化").Width(fundAmountWidth).TextEnd()
-		typography.Caption(c, "现金余额").Width(fundAmountWidth).TextEnd()
-		typography.Caption(c, "备注").Width(fundRemarkWidth).TextEnd()
+func fundHeader() {
+	layout.TableHeader(layout.TableHeaderSpec{PadX: layout.Inset, Gap: layout.ColumnGap}, func() {
+		typography.Caption("日期").Width(fundDateWidth).TextCenter()
+		typography.Caption("事件").Grow(1).MinWidth(fundEventMin)
+		typography.Caption("金额变化").Width(fundAmountWidth).TextEnd()
+		typography.Caption("现金余额").Width(fundAmountWidth).TextEnd()
+		typography.Caption("备注").Width(fundRemarkWidth).TextEnd()
 	})
 }
 
-func fundRow(c ui.C, record domain.StockFundRecord) {
-	theme := c.Theme()
-	ui.Row(c).MinHeight(layout.RowHeight).FillWidth().PadX(layout.Inset).
+func fundRow(record domain.StockFundRecord) {
+	theme := ui.PageTheme()
+	ui.Row().MinHeight(layout.RowHeight).FillWidth().PadX(layout.Inset).
 		Gap(layout.ColumnGap).Items(ui.Center).Children(func() {
-		typography.Body(c, record.RecordDate).Mono().Width(fundDateWidth).TextCenter()
-		typography.Body(c, record.EventText).Grow(1).MinWidth(fundEventMin).MaxLines(2)
-		typography.Body(c, signedMoney(record.AmountChangeCents)).Mono().
+		typography.Body(record.RecordDate).Mono().Width(fundDateWidth).TextCenter()
+		typography.Body(record.EventText).Grow(1).MinWidth(fundEventMin).MaxLines(2)
+		typography.Body(signedMoney(record.AmountChangeCents)).Mono().
 			Width(fundAmountWidth).TextEnd().Color(pnlColor(*theme, record.AmountChangeCents))
-		typography.Body(c, money(record.CashBalanceCents)).Mono().
+		typography.Body(money(record.CashBalanceCents)).Mono().
 			Width(fundAmountWidth).TextEnd()
-		typography.Body(c, record.Remark).Muted().
+		typography.Body(record.Remark).Muted().
 			Width(fundRemarkWidth).TextEnd().Ellipsis()
 	})
 }
@@ -331,18 +331,18 @@ func (p *accountPanel) amountTitle() string {
 	return "追加本金"
 }
 
-func (p *accountPanel) amountModal(c ui.C) {
+func (p *accountPanel) amountModal() {
 	if !p.amount.open {
 		return
 	}
-	ui.Modal(c, &p.amount.open, p.amountTitle(), ui.ModalSpec{}, func() {
-		ui.Column(c).Gap(layout.BlockGap).Children(func() {
-			typography.Caption(c, "金额（元）")
-			ui.TextField(c, &p.amountText, "金额（元）", "0.00").Grow(1).Mono()
-			dialogError(c, p.amount.error)
+	ui.Modal(&p.amount.open, p.amountTitle(), ui.ModalSpec{}, func() {
+		ui.Column().Gap(layout.BlockGap).Children(func() {
+			typography.Caption("金额（元）")
+			ui.TextField(&p.amountText, "金额（元）", "0.00").Grow(1).Mono()
+			dialogError(p.amount.error)
 		})
 	}, func() {
-		dialogFooter(c, dialogAction{label: p.amountTitle(), run: p.submitAmount}, p.amount.close)
+		dialogFooter(dialogAction{label: p.amountTitle(), run: p.submitAmount}, p.amount.close)
 	})
 }
 
@@ -414,6 +414,6 @@ func percentOrDash(value *float64) string {
 	return strconv.FormatFloat(*value, 'f', 2, 64) + "%"
 }
 
-func emptyAccountPage(c ui.C) {
-	emptystate.Page(c, &icons.ChartCandlestick, "还没有股票账户", "工作空间里至少会有一个股票账户。", nil)
+func emptyAccountPage() {
+	emptystate.Page(&icons.ChartCandlestick, "还没有股票账户", "工作空间里至少会有一个股票账户。", nil)
 }

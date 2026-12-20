@@ -112,21 +112,21 @@ func Rect(spec Spec, width float32) gfx.Rect {
 // Show draws the bar. The groups are drawn left to right with a hairline between
 // them; an empty group is skipped. With Visible false the panel's box is declared
 // and left empty.
-func Show(c ui.C, spec Spec, groups ...[]Item) {
+func Show(spec Spec, groups ...[]Item) {
 	width := Width(groups...)
 	if width <= 0 {
 		return
 	}
 	rect := Rect(spec, width)
-	theme := c.Theme()
+	theme := ui.PageTheme()
 	// The bar is a floating panel like the menus, so it takes the popup recipe's
 	// surface and elevation rather than a fill of its own.
 	look := vivacomponents.PopupRecipe(*theme)
-	ui.Overlay(c, ui.OverlaySpec{Band: ui.LayerPaneChrome, Bounds: rect}).Children(func() {
+	ui.Overlay(ui.OverlaySpec{Band: ui.LayerPaneChrome, Bounds: rect}).Children(func() {
 		if !spec.Visible {
 			return
 		}
-		ui.Row(c).FillWidth().FillHeight().Pad(inset).Gap(0).Items(ui.Center).
+		ui.Row().FillWidth().FillHeight().Pad(inset).Gap(0).Items(ui.Center).
 			Radius(look.Radius).Background(look.Fill).Border(1, look.Border).
 			Shadow(look.Shadow).Children(func() {
 			drawn := false
@@ -135,18 +135,18 @@ func Show(c ui.C, spec Spec, groups ...[]Item) {
 					continue
 				}
 				if drawn {
-					ui.Divider(c).Height(hairlineHeight).MarginX(groupGap)
+					ui.Divider().Height(hairlineHeight).MarginX(groupGap)
 				}
 				drawn = true
 				for index, item := range group {
 					if index > 0 {
-						ui.Spacer(c).Width(keyGap)
+						ui.Spacer().Width(keyGap)
 					}
 					size := item.Size
 					if size <= 0 {
 						size = markSize
 					}
-					components.IconKeySized(c, item.Label, item.Icon, size, item.Action)
+					components.IconKeySized(item.Label, item.Icon, size, item.Action)
 				}
 			}
 		})

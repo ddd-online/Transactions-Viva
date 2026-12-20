@@ -5,6 +5,7 @@ import (
 
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 )
 
 // TestBackupPickerOpensAfterThePaint is the crash behind 选择工作空间… opening
@@ -29,12 +30,12 @@ func TestBackupPickerOpensAfterThePaint(t *testing.T) {
 		},
 	}
 	model.SetSnapshot(spec)
-	page := ui.NewPage(ui.PageConfig{View: func(c ui.C) {
+	page := ui.NewPage(ui.PageConfig{View: func() {
 		declaring = true
 		defer func() { declaring = false }()
-		model.View(c)
+		model.View()
 	}})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1100, Height: 1600}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 1100, Height: 1600}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,12 +75,12 @@ func TestBackupOpenRunsAfterThePaint(t *testing.T) {
 		},
 	}
 	model.SetSnapshot(spec)
-	page := ui.NewPage(ui.PageConfig{View: func(c ui.C) {
+	page := ui.NewPage(ui.PageConfig{View: func() {
 		declaring = true
 		defer func() { declaring = false }()
-		model.View(c)
+		model.View()
 	}})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1100, Height: 1600}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 1100, Height: 1600}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

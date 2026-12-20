@@ -45,11 +45,11 @@ func (g dialogGroup) closeAll() {
 }
 
 // dialogError paints a dialog's error line, or nothing when it has none.
-func dialogError(c ui.C, message string) {
+func dialogError(message string) {
 	if message == "" {
 		return
 	}
-	typography.Caption(c, message).Color(c.Theme().Danger)
+	typography.Caption(message).Color(ui.PageTheme().Danger)
 }
 
 // dialogAction is the primary button of a dialog footer. A destructive action
@@ -62,13 +62,13 @@ type dialogAction struct {
 
 // dialogFooter is the footer every stock dialog shares: 取消 beside the primary
 // action, in that order.
-func dialogFooter(c ui.C, primary dialogAction, cancel func()) {
-	if ui.Button(c, "取消").Outline().Clicked() {
+func dialogFooter(primary dialogAction, cancel func()) {
+	if ui.Button("取消").Outline().Clicked() {
 		cancel()
 	}
-	button := ui.Button(c, primary.label)
+	button := ui.Button(primary.label)
 	if primary.danger {
-		button = button.Destructive()
+		button = button.Danger()
 	}
 	if button.Clicked() {
 		primary.run()

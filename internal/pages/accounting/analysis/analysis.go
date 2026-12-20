@@ -301,30 +301,30 @@ func (m *Model) selectedChart() *domain.Chart {
 }
 
 // View paints the toolbars, chart rail, canvas, the chart table and the totals.
-func (m *Model) View(c ui.C) {
-	m.bounds = c.Bounds()
+func (m *Model) View() {
+	m.bounds = ui.PageBounds()
 	if m.rangeStale {
 		m.rangeStale = false
 		m.loadSelected()
 	}
-	layout.Page(c, m.toolbar, func(c ui.C) {
-		ui.Row(c).Grow(1).FillWidth().Children(func() {
-			m.chartRail(c)
-			ui.Divider(c)
-			m.detail(c)
+	layout.Page(m.toolbar, func() {
+		ui.Row().Grow(1).FillWidth().Children(func() {
+			m.chartRail()
+			ui.Divider()
+			m.detail()
 		})
 	})
-	m.modals(c)
-	ui.Toasts(c, &m.toaster)
+	m.modals()
+	ui.Toasts(&m.toaster)
 }
 
-func (m *Model) toolbar(c ui.C) {
-	layout.Toolbar(c, func() {
-		if ledger.Picker(c, m.ledgers) && m.onLedgerChanged != nil {
+func (m *Model) toolbar() {
+	layout.Toolbar(func() {
+		if ledger.Picker(m.ledgers) && m.onLedgerChanged != nil {
 			m.onLedgerChanged()
 		}
-		ui.Divider(c).Height(24)
-		datepicker.Picker(c, &m.rangePick, datepicker.Spec{
+		ui.Divider().Height(24)
+		datepicker.Picker(&m.rangePick, datepicker.Spec{
 			Label: "选择分析范围", Start: m.rangeStart, End: m.rangeEnd,
 			Grain: m.rangeGrain, Grains: true, Periods: true, Viewport: m.bounds,
 			OnGrain: func(grain datepicker.Grain) {
@@ -334,24 +334,24 @@ func (m *Model) toolbar(c ui.C) {
 				m.rangeStart, m.rangeEnd, m.rangeStale = start, end, true
 			},
 		})
-		ui.Spacer(c)
-		if ui.Button(c, "新增图表").Icon(icons.Plus).Clicked() {
+		ui.Spacer()
+		if ui.Button("新增图表").Icon(icons.Plus).Clicked() {
 			m.openCreate()
 		}
 	})
 }
 
-func (m *Model) chartRail(c ui.C) {
-	layout.Rail(c, layout.RailWidth, func(c ui.C) {
-		layout.SectionHeader(c, layout.Inset).Children(func() {
-			typography.Section(c, "图表")
-			ui.Spacer(c)
+func (m *Model) chartRail() {
+	layout.Rail(layout.RailWidth, func() {
+		layout.SectionHeader(layout.Inset).Children(func() {
+			typography.Section("图表")
+			ui.Spacer()
 		})
 		if len(m.charts) == 0 {
-			emptystate.Notice(c, "暂无图表")
+			emptystate.Notice("暂无图表")
 			return
 		}
-		ui.List(c, &m.list, len(m.charts), m.chartRow).Label("图表").Grow(1)
+		ui.List(&m.list, len(m.charts), m.chartRow).Label("图表").Grow(1)
 		if m.list.Changed() {
 			index := m.list.Selected()
 			if index >= 0 && index < len(m.charts) {
@@ -363,7 +363,7 @@ func (m *Model) chartRail(c ui.C) {
 }
 
 func (m *Model) chartRow(row ui.ListRow) {
-	theme := row.C.Theme()
+	theme := ui.PageTheme()
 	if row.Index >= len(m.charts) {
 		return
 	}
@@ -379,10 +379,10 @@ func (m *Model) chartRow(row ui.ListRow) {
 	if chart.ChartID == m.selectedID {
 		row.Element.Background(theme.Accent)
 	}
-	ui.Icon(row.C, icons.GripVertical).Size(16, 16).Color(theme.MutedForeground)
-	typography.Body(row.C, chart.Title).Grow(1).Ellipsis()
+	ui.Icon(icons.GripVertical).Size(16, 16).Color(theme.MutedForeground)
+	typography.Body(chart.Title).Grow(1).Ellipsis()
 	if chart.ChartType == chartPie {
-		typography.Caption(row.C, "饼图")
+		typography.Caption("饼图")
 	}
 	m.chartDelete(row, chart)
 }
@@ -399,18 +399,18 @@ const chartDeleteSize float32 = 24
 // row would un-hover, the key would vanish under the pointer, and the two would
 // flicker until the click never lands.
 func (m *Model) chartDelete(row ui.ListRow, chart domain.Chart) {
-	theme := row.C.Theme()
-	row.C.Key("chart-row-delete-" + chart.ChartID)
-	keyID := ui.ID(row.C)
-	lit := chart.ChartID == m.selectedID || row.C.Canvas().Hovered() == keyID
+	theme := ui.PageTheme()
+	ui.Key("chart-row-delete-" + chart.ChartID)
+	keyID := ui.ID()
+	lit := chart.ChartID == m.selectedID || ui.Canvas().Hovered() == keyID
 	if id := m.list.RowID(row.Index); !id.IsZero() {
-		lit = lit || row.C.Canvas().Hovered() == id || row.C.Canvas().FocusVisible() == id
+		lit = lit || ui.Canvas().Hovered() == id || ui.Canvas().FocusVisible() == id
 	}
 	if !lit {
-		ui.Row(row.C).Width(chartDeleteSize).Shrink(0)
+		ui.Row().Width(chartDeleteSize).Shrink(0)
 		return
 	}
-	remove := ui.ButtonBase(row.C, "删除图表 "+chart.Title).Size(chartDeleteSize, chartDeleteSize).
+	remove := ui.ButtonBase("删除图表 "+chart.Title).Size(chartDeleteSize, chartDeleteSize).
 		Radius(theme.Metrics.RadiusControl).
 		HitWith(keyID, "删除图表 "+chart.Title, gfx.HitOptions{
 			Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand,
@@ -420,7 +420,7 @@ func (m *Model) chartDelete(row ui.ListRow, chart domain.Chart) {
 		Focus(ui.Look{}.Ring(2, theme.Ring)).
 		Tooltip("删除图表")
 	remove.Children(func() {
-		ui.Icon(row.C, icons.Trash2).Size(16, 16).Color(theme.MutedForeground)
+		ui.Icon(icons.Trash2).Size(16, 16).Color(theme.MutedForeground)
 	})
 	if remove.Clicked() {
 		m.askDelete(chart)
@@ -436,45 +436,45 @@ func (m *Model) chartDelete(row ui.ListRow, chart domain.Chart) {
 // plot takes the height it can use, the table says what the plot draws, and the
 // band at the bottom carries the range's totals. The rail and this column end
 // on the same line.
-func (m *Model) detail(c ui.C) {
-	ui.Column(c).Grow(1).FillHeight().Children(func() {
+func (m *Model) detail() {
+	ui.Column().Grow(1).FillHeight().Children(func() {
 		chart := m.selectedChart()
 		if chart == nil {
-			emptystate.Notice(c, "选择左侧图表，或点右上角「新增图表」")
+			emptystate.Notice("选择左侧图表，或点右上角「新增图表」")
 			return
 		}
-		m.header(c, chart)
+		m.header(chart)
 		if m.loadErr != "" {
-			layout.ErrorBanner(c, m.loadErr)
+			layout.ErrorBanner(m.loadErr)
 		}
-		ui.Column(c).Grow(1).FillWidth().Pad(layout.Inset).Gap(layout.BlockGap).
+		ui.Column().Grow(1).FillWidth().Pad(layout.Inset).Gap(layout.BlockGap).
 			Children(func() {
-				m.canvas(c, chart)
-				m.chartTable(c, chart)
+				m.canvas(chart)
+				m.chartTable(chart)
 			})
-		ui.Divider(c)
-		m.footer(c, chart)
+		ui.Divider()
+		m.footer(chart)
 	})
 }
 
 // header names the chart and carries its own controls. The band is the same
 // height as the rail's header, so the two rules under them run across the page
 // on one line.
-func (m *Model) header(c ui.C, chart *domain.Chart) {
-	layout.SectionHeader(c, layout.Inset).Children(func() {
-		typography.Title(c, chart.Title).Shrink(1).Ellipsis()
+func (m *Model) header(chart *domain.Chart) {
+	layout.SectionHeader(layout.Inset).Children(func() {
+		typography.Title(chart.Title).Shrink(1).Ellipsis()
 		meta := chartTypeLabel(chart.ChartType)
 		if chart.IsPreset {
 			meta += " · 预设"
 		}
-		typography.Caption(c, meta).Shrink(0)
-		ui.Spacer(c)
+		typography.Caption(meta).Shrink(0)
+		ui.Spacer()
 		if chart.ChartType == chartLine {
 			m.granularityPick = chart.Granularity
 			if m.granularityPick != granularityYear {
 				m.granularityPick = granularityMonth
 			}
-			if selectbox.Select(c, &m.granularityPick, granularityValues[:], func(value string) string {
+			if selectbox.Select(&m.granularityPick, granularityValues[:], func(value string) string {
 				if value == granularityYear {
 					return "年"
 				}
@@ -483,22 +483,22 @@ func (m *Model) header(c ui.C, chart *domain.Chart) {
 				m.changeGranularity(chart, m.granularityPick)
 			}
 		} else {
-			m.groupControls(c, chart)
+			m.groupControls(chart)
 		}
 		if !chart.IsPreset {
-			if ui.Button(c, "重命名").Small().Secondary().Clicked() {
+			if ui.Button("重命名").Small().Secondary().Clicked() {
 				m.openRename(chart)
 			}
 		}
 	})
 }
 
-func (m *Model) groupControls(c ui.C, chart *domain.Chart) {
+func (m *Model) groupControls(chart *domain.Chart) {
 	m.groupFieldPick = chart.GroupField
 	if m.groupFieldPick != groupCategory && m.groupFieldPick != groupTag {
 		m.groupFieldPick = groupType
 	}
-	if selectbox.Select(c, &m.groupFieldPick, groupValues[:], groupLabel).Label("饼图分组").Disabled(chart.IsPreset).Changed() {
+	if selectbox.Select(&m.groupFieldPick, groupValues[:], groupLabel).Label("饼图分组").Disabled(chart.IsPreset).Changed() {
 		m.changeGrouping(chart, m.groupFieldPick, chart.GroupTransactionType, chart.GroupCategory)
 	}
 	if m.groupFieldPick != groupType {
@@ -506,7 +506,7 @@ func (m *Model) groupControls(c ui.C, chart *domain.Chart) {
 		if !validLineType(m.groupKindPick) {
 			m.groupKindPick = "expense"
 		}
-		if selectbox.Select(c, &m.groupKindPick, lineTypeValues[:], lineTypeLabel).Label("交易类型").Disabled(chart.IsPreset).Changed() {
+		if selectbox.Select(&m.groupKindPick, lineTypeValues[:], lineTypeLabel).Label("交易类型").Disabled(chart.IsPreset).Changed() {
 			m.changeGrouping(chart, m.groupFieldPick, m.groupKindPick, chart.GroupCategory)
 		}
 		if m.groupFieldPick == groupTag {
@@ -515,7 +515,7 @@ func (m *Model) groupControls(c ui.C, chart *domain.Chart) {
 			if !contains(names, m.categoryPick) {
 				m.categoryPick = ""
 			}
-			if selectbox.Select(c, &m.categoryPick, names, nil).Placeholder("选择分类").Label("分类").Disabled(chart.IsPreset).Changed() {
+			if selectbox.Select(&m.categoryPick, names, nil).Placeholder("选择分类").Label("分类").Disabled(chart.IsPreset).Changed() {
 				m.changeGrouping(chart, m.groupFieldPick, m.groupKindPick, m.categoryPick)
 			}
 		}
@@ -524,8 +524,8 @@ func (m *Model) groupControls(c ui.C, chart *domain.Chart) {
 
 // ------------------------------------------------------------------ small helpers
 
-func dot(c ui.C, color gfx.Color) {
-	ui.Row(c).Size(8, 8).Radius(4).Background(color)
+func dot(color gfx.Color) {
+	ui.Row().Size(8, 8).Radius(4).Background(color)
 }
 
 func seriesColor(theme gfx.Theme, index int) gfx.Color {

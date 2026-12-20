@@ -266,61 +266,61 @@ func (m *Model) Key(event gfx.KeyEvent) gfx.EventResult {
 	return m.pageScroll.Key(event)
 }
 
-func (m *Model) View(c ui.C) {
-	m.bounds = c.Bounds()
+func (m *Model) View() {
+	m.bounds = ui.PageBounds()
 	m.sync()
-	layout.Page(c, m.toolbar, func(c ui.C) {
-		m.body(c)
+	layout.Page(m.toolbar, func() {
+		m.body()
 	})
-	m.itemFormView(c)
-	m.deleteCardView(c)
-	m.deleteItemView(c)
-	m.progressView(c)
-	ui.Toasts(c, &m.toaster)
+	m.itemFormView()
+	m.deleteCardView()
+	m.deleteItemView()
+	m.progressView()
+	ui.Toasts(&m.toaster)
 }
 
-func (m *Model) toolbar(c ui.C) {
-	layout.Toolbar(c, func() {
+func (m *Model) toolbar() {
+	layout.Toolbar(func() {
 		if m.tab == tabBoard {
 			current := "列表"
 			if m.view == viewQuadrant {
 				current = "四象限"
 			}
-			if ui.Choice(c, &current, []string{"列表", "四象限"}, nil).Changed() {
+			if ui.Choice(&current, []string{"列表", "四象限"}, nil).Changed() {
 				if current == "四象限" {
 					m.view = viewQuadrant
 				} else {
 					m.view = viewBoard
 				}
 			}
-			ui.Spacer(c)
-			if ui.Button(c, "新建事项").Icon(icons.Plus).Clicked() {
+			ui.Spacer()
+			if ui.Button("新建事项").Icon(icons.Plus).Clicked() {
 				m.openItemForm("", nil)
 			}
 		} else {
-			ui.Spacer(c)
-			typography.Caption(c, fmt.Sprintf("已完成 %d 项 · 按完成时间倒序", len(m.history)))
+			ui.Spacer()
+			typography.Caption(fmt.Sprintf("已完成 %d 项 · 按完成时间倒序", len(m.history)))
 		}
 	})
 }
 
-func (m *Model) body(c ui.C) {
+func (m *Model) body() {
 	if m.todos == nil {
-		emptystate.Page(c, &icons.Todo, "还没有打开工作空间",
+		emptystate.Page(&icons.Todo, "还没有打开工作空间",
 			"打开工作空间后，这里的待办会保存在工作空间里。", nil)
 		return
 	}
 	if m.err != "" {
-		ui.Row(c).FillWidth().PadSides(layout.Inset, layout.Inset, 8, layout.Inset).Children(func() {
-			typography.Caption(c, m.err).Color(c.Theme().Danger)
+		ui.Row().FillWidth().PadSides(layout.Inset, layout.Inset, 8, layout.Inset).Children(func() {
+			typography.Caption(m.err).Color(ui.PageTheme().Danger)
 		})
 	}
 	switch {
 	case m.tab == tabHistory:
-		m.historyView(c)
+		m.historyView()
 	case m.view == viewQuadrant:
-		m.quadrant(c)
+		m.quadrant()
 	default:
-		m.board(c)
+		m.board()
 	}
 }

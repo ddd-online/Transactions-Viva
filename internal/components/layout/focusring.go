@@ -10,11 +10,11 @@ import (
 // right is cut away by the table's clip — only a sliver of the outer edge would
 // show — so a row wears the ring inset, where nothing can cut it. The wash stays
 // what it always meant: the row that is chosen.
-func FocusRing(c ui.C, row ui.Box, focused bool) ui.Box {
+func FocusRing(row ui.Box, focused bool) ui.Box {
 	if !focused {
 		return row
 	}
-	theme := c.Theme()
+	theme := ui.PageTheme()
 	return row.DrawOver(func(d *ui.DrawContext) {
 		// A row is square: four 2px bars inside its own bounds, which no table
 		// edge can cut.

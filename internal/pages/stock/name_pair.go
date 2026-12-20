@@ -116,17 +116,17 @@ func (p *namePair) TypedName() { p.autoName = "" }
 
 // ensure runs both directions for this paint, after the dialog decides the pair
 // is the one being edited.
-func (p *namePair) ensure(c ui.C) {
+func (p *namePair) ensure() {
 	if !p.open {
 		return
 	}
-	p.ensureName(c)
-	p.ensureCode(c)
+	p.ensureName()
+	p.ensureCode()
 }
 
 // ensureName fills the name of a code just typed, once per code, and never over
 // a name the person wrote.
-func (p *namePair) ensureName(c ui.C) {
+func (p *namePair) ensureName() {
 	if p.name != "" && p.name != p.autoName {
 		return
 	}
@@ -140,7 +140,7 @@ func (p *namePair) ensureName(c ui.C) {
 	if p.nameDone == p.nameKey {
 		return
 	}
-	ui.Effect(c, p.nameEffect, positionsNameRequest{
+	ui.Effect(p.nameEffect, positionsNameRequest{
 		Key: p.mode + "|" + code, Code: code, Mode: p.mode,
 	})
 	result, _, ok := p.nameEffect.Take()
@@ -165,7 +165,7 @@ func (p *namePair) ensureName(c ui.C) {
 // 股票代码, so a stock can be recorded from the name alone. It only fills a
 // code nobody wrote by hand, answers each spelling once, and leaves the name
 // exactly as typed — rewriting it would fight whoever is still typing.
-func (p *namePair) ensureCode(c ui.C) {
+func (p *namePair) ensureCode() {
 	name := strings.TrimSpace(p.name)
 	if name == "" || name == p.autoName || !stockNameQuery(name) {
 		return
@@ -179,7 +179,7 @@ func (p *namePair) ensureCode(c ui.C) {
 	if p.searchDone == p.searchKey {
 		return
 	}
-	ui.Effect(c, p.search, name)
+	ui.Effect(p.search, name)
 	result, _, ok := p.search.Take()
 	if !ok {
 		return

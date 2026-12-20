@@ -17,21 +17,21 @@ func (m *Model) find(id string) *record {
 }
 
 // deleteView declares the delete confirmation while one is pending.
-func (m *Model) deleteView(c ui.C) {
+func (m *Model) deleteView() {
 	if m.deletingID == "" {
 		return
 	}
 	// The confirmation was the question alone. The description states
 	// the one fact the title does not; a body line repeating it only made the
 	// dialog longer.
-	ui.Modal(c, &m.deleteConfirm, "删除这条记录？", ui.ModalSpec{
+	ui.Modal(&m.deleteConfirm, "删除这条记录？", ui.ModalSpec{
 		Width:       380,
 		Description: "删除后无法恢复。",
 	}, nil, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
+		if ui.Button("取消").Outline().Clicked() {
 			m.deleteConfirm = false
 		}
-		if ui.Button(c, "删除").Destructive().Clicked() {
+		if ui.Button("删除").Danger().Clicked() {
 			m.deleteRecord(m.deletingID)
 		}
 	})

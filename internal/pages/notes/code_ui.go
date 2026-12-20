@@ -319,7 +319,7 @@ func (m *Model) followCodeScroll(canvas *gfx.Canvas, block int, surface gfx.Rect
 // codeLanguageMenu declares the language menu of the code block whose head was
 // clicked. It is a context menu at the language control, not a second dropdown
 // implementation.
-func (m *Model) codeLanguageMenu(c ui.C, body ui.Box) {
+func (m *Model) codeLanguageMenu(body ui.Box) {
 	if !m.codeMenu.open {
 		return
 	}
@@ -329,7 +329,7 @@ func (m *Model) codeLanguageMenu(c ui.C, body ui.Box) {
 		m.codeMenu.open = false
 		return
 	}
-	ui.ContextMenuAt(c, body, &m.codeMenu.open, m.codeMenu.at, func(items *ui.MenuItems) {
+	ui.ContextMenuAt(body, &m.codeMenu.open, m.codeMenu.at, func(items *ui.MenuItems) {
 		current := m.draft.blocks()[block].Language
 		for _, option := range codeLanguages {
 			item := items.Item(option.label).Chosen(option.value == current)

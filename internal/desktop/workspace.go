@@ -217,28 +217,28 @@ func (m *Model) leavePages() {
 // workspaceGate is the content shown while no workspace is open: the app cannot
 // read or write accounting data until the user chooses a directory. Settings
 // stays reachable from the navigation rail.
-func (m *Model) workspaceGate(c ui.C) {
-	theme := c.Theme()
-	ui.Column(c).Fill().Center().Pad(32).Children(func() {
-		ui.Column(c).Width(470).Gap(14).Pad(28).
+func (m *Model) workspaceGate() {
+	theme := ui.PageTheme()
+	ui.Column().Fill().Center().Pad(32).Children(func() {
+		ui.Column().Width(470).Gap(14).Pad(28).
 			Radius(theme.Metrics.RadiusSurface).
 			Border(1, theme.Border).
 			Background(theme.Card).Children(func() {
-			typography.Title(c, "打开工作空间")
-			typography.BodyParagraph(c, "账本、记录、分类标签与模板都保存在你选择的本地目录里。选择一个目录开始使用。", 3).Muted()
+			typography.Title("打开工作空间")
+			typography.BodyParagraph("账本、记录、分类标签与模板都保存在你选择的本地目录里。选择一个目录开始使用。", 3).Muted()
 			if m.workspaceErr != "" {
 				// A backend message can be a sentence or three; let it wrap
 				// instead of running off the card.
-				typography.CaptionParagraph(c, "打开失败："+m.workspaceErr, 4).Color(theme.Danger)
+				typography.CaptionParagraph("打开失败："+m.workspaceErr, 4).Color(theme.Danger)
 			}
-			if ui.Button(c, "选择工作空间").Clicked() {
-				c.After(func() {
+			if ui.Button("选择工作空间").Clicked() {
+				ui.After(func() {
 					if err := m.pickWorkspaceDir(); err != nil {
 						m.workspaceErr = err.Error()
 					}
 				})
 			}
-			typography.CaptionParagraph(c, "也可以从左侧进入「设置 → 通用设置 → 工作空间」选择目录。", 2)
+			typography.CaptionParagraph("也可以从左侧进入「设置 → 通用设置 → 工作空间」选择目录。", 2)
 		})
 	})
 }

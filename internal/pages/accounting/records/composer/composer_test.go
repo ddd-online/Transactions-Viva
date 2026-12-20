@@ -4,8 +4,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/vivaui/viva/ui"
-
 	"transactions/internal/domain"
 	tpl "transactions/internal/pages/accounting/template"
 	"transactions/internal/pages/pagetest"
@@ -74,8 +72,8 @@ func TestSaveTemplateReportsTheStoredTemplate(t *testing.T) {
 func TestEmptyTemplatesSaysSo(t *testing.T) {
 	state := New()
 	state.Open(Draft{Kind: "支出", Date: "2026-01-02"})
-	driver := pagetest.Run(t, func(c ui.C) {
-		state.View(c, Spec{
+	driver := pagetest.Run(t, func() {
+		state.View(Spec{
 			Templates:  func() []tpl.Template { return nil },
 			Categories: func(string, string) []string { return []string{"餐饮美食"} },
 			TagOptions: func(string, string) []string { return nil },

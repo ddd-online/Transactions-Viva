@@ -3,8 +3,6 @@ package selectbox
 import (
 	"testing"
 
-	"github.com/vivaui/viva/ui"
-
 	"transactions/internal/pages/pagetest"
 )
 
@@ -13,8 +11,8 @@ import (
 // ignore every press.
 func TestSelectWithNoChoicesIsDisabled(t *testing.T) {
 	value := ""
-	driver := pagetest.Run(t, func(c ui.C) {
-		Select(c, &value, []string{}, nil).Placeholder("还没有模板")
+	driver := pagetest.Run(t, func() {
+		Select(&value, []string{}, nil).Placeholder("还没有模板")
 	})
 	for _, hit := range driver.Snapshot().Hits {
 		if hit.Label == "还没有模板" {
@@ -31,8 +29,8 @@ func TestSelectWithNoChoicesIsDisabled(t *testing.T) {
 // something to choose.
 func TestSelectWithChoicesStaysEnabled(t *testing.T) {
 	value := ""
-	driver := pagetest.Run(t, func(c ui.C) {
-		Select(c, &value, []string{"甲", "乙"}, nil).Placeholder("选择")
+	driver := pagetest.Run(t, func() {
+		Select(&value, []string{"甲", "乙"}, nil).Placeholder("选择")
 	})
 	for _, hit := range driver.Snapshot().Hits {
 		if hit.Label == "选择" && hit.Disabled {

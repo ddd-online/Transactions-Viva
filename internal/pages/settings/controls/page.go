@@ -32,22 +32,22 @@ type GroupSpec struct {
 //
 // The page owns the scroll viewport, not the window: a long section scrolls
 // under the fixed title and the fixed left navigation.
-func Page(c ui.C, scroll *layout.PageScroll, title string, groups ...GroupSpec) {
-	ui.Column(c).Grow(1).FillHeight().Children(func() {
+func Page(scroll *layout.PageScroll, title string, groups ...GroupSpec) {
+	ui.Column().Grow(1).FillHeight().Children(func() {
 		// The section name stays put; only the groups below it scroll.
-		ui.Column(c).FillWidth().Items(ui.Center).Children(func() {
-			ui.Column(c).FillWidth().MaxWidth(PageMaxWidth).
+		ui.Column().FillWidth().Items(ui.Center).Children(func() {
+			ui.Column().FillWidth().MaxWidth(PageMaxWidth).
 				MarginSides(pageTop, pageSide, 0, pageSide).
 				MarginBottom(layout.GroupGap).
 				Children(func() {
-					typography.Title(c, title)
+					typography.Title(title)
 				})
 		})
-		scroll.Area(ui.Scroll(c).Grow(1).FillWidth().Items(ui.Center)).Children(func() {
-			ui.Column(c).FillWidth().MaxWidth(PageMaxWidth).
+		scroll.Area(ui.Scroll().Grow(1).FillWidth().Items(ui.Center)).Children(func() {
+			ui.Column().FillWidth().MaxWidth(PageMaxWidth).
 				MarginSides(0, pageSide, pageBottom, pageSide).
 				Children(func() {
-					ui.Column(c).FillWidth().Gap(layout.GroupGap).Children(func() {
+					ui.Column().FillWidth().Gap(layout.GroupGap).Children(func() {
 						for _, group := range groups {
 							group := group
 							if group.Body == nil {
@@ -57,7 +57,7 @@ func Page(c ui.C, scroll *layout.PageScroll, title string, groups ...GroupSpec) 
 								group.Body()
 								continue
 							}
-							Group(c, group.Title, group.Body)
+							Group(group.Title, group.Body)
 						}
 					})
 				})

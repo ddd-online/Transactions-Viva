@@ -316,50 +316,50 @@ func (m *Model) CloseOverlays() {
 }
 
 // View paints the toolbar, the date tree and the editor.
-func (m *Model) View(c ui.C) {
-	m.bounds = c.Bounds()
+func (m *Model) View() {
+	m.bounds = ui.PageBounds()
 	if m.repo != nil && len(m.books) == 0 {
 		// No book loaded yet (the page was opened before a workspace, or the
 		// settings page removed the one that was showing).
 		m.Reload()
 	}
-	m.noticeEdits(c.Canvas().Now())
-	m.settleDraft(c)
-	layout.Page(c, m.toolbar, func(c ui.C) {
-		ui.Row(c).Grow(1).FillWidth().Children(func() {
-			m.rail(c)
-			ui.Divider(c)
-			m.editor(c)
+	m.noticeEdits(ui.Canvas().Now())
+	m.settleDraft()
+	layout.Page(m.toolbar, func() {
+		ui.Row().Grow(1).FillWidth().Children(func() {
+			m.rail()
+			ui.Divider()
+			m.editor()
 		})
 	})
-	m.deleteDialog(c)
-	ui.Toasts(c, &m.toaster)
+	m.deleteDialog()
+	ui.Toasts(&m.toaster)
 }
 
 // toolbar is the band above the two columns: the diary book, 今天, the date field,
 // and the draft's state at the right. Deleting a day belongs to that day's row in
 // the tree, not to the band: the row is where the entry lives.
-func (m *Model) toolbar(c ui.C) {
-	layout.Toolbar(c, func() {
-		m.bookPicker(c)
-		ui.Divider(c).Height(24)
-		if ui.Button(c, "今天").Secondary().Clicked() {
+func (m *Model) toolbar() {
+	layout.Toolbar(func() {
+		m.bookPicker()
+		ui.Divider().Height(24)
+		if ui.Button("今天").Secondary().Clicked() {
 			m.selectDate(domain.Today())
 		}
-		datepicker.Picker(c, &m.pick, datepicker.Spec{
+		datepicker.Picker(&m.pick, datepicker.Spec{
 			Label: "日记日期", Start: m.selected, Grain: datepicker.ByDay,
 			Placeholder: "选择日期", CloseOnPick: true, Viewport: m.bounds,
 			OnRange: func(start, _ string) { m.selectDate(start) },
 		})
-		ui.Spacer(c)
-		m.saveState(c)
+		ui.Spacer()
+		m.saveState()
 	})
 }
 
 // saveState is the quiet line at the toolbar's trailing edge: a normal state stays
 // in the muted tone, only a failure takes color.
-func (m *Model) saveState(c ui.C) {
-	theme := c.Theme()
+func (m *Model) saveState() {
+	theme := ui.PageTheme()
 	label, color := "已保存", theme.MutedForeground
 	switch m.phase {
 	case savePending:
@@ -367,27 +367,27 @@ func (m *Model) saveState(c ui.C) {
 	case saveFailed:
 		label, color = "保存失败", theme.Danger
 	}
-	typography.Caption(c, label).Color(color)
+	typography.Caption(label).Color(color)
 }
 
 // expandAllButton is the one command of the tree header: it opens every year and
 // month, or closes them back to the years. It is the notes tree's key with the same
 // two labels and the same two marks, and the same shared key body, so the two rails
 // are read the same way.
-func (m *Model) expandAllButton(c ui.C) {
+func (m *Model) expandAllButton() {
 	label, icon := "展开全部", icons.ListTree
 	if m.allExpanded() {
 		label, icon = "收起全部", icons.ListX
 	}
-	components.IconKey(c, label, icon, m.toggleExpandAll)
+	components.IconKey(label, icon, m.toggleExpandAll)
 }
 
 // locateButton is the tree header's other command: it brings the day the editor
 // shows back into sight. A long diary scrolls the open day out of the tree, and
 // 收起全部 can close its branch, so this key is the way back without hunting
 // through the years.
-func (m *Model) locateButton(c ui.C) {
-	components.IconKey(c, "定位到当前日记", icons.Crosshair, m.locateCurrent)
+func (m *Model) locateButton() {
+	components.IconKey("定位到当前日记", icons.Crosshair, m.locateCurrent)
 }
 
 // locateCurrent opens the branch the open day lives in and scrolls the tree to
@@ -412,35 +412,35 @@ func (m *Model) locateCurrent() {
 
 // rail is the date tree column: its own header with the count, the command that
 // opens or closes every branch, then the tree.
-func (m *Model) rail(c ui.C) {
-	layout.Rail(c, layout.RailWidth, func(c ui.C) {
-		layout.SectionHeader(c, layout.Inset).Children(func() {
-			typography.Section(c, "日记")
-			layout.SectionCount(c, strconv.Itoa(len(m.dates)))
-			ui.Spacer(c)
+func (m *Model) rail() {
+	layout.Rail(layout.RailWidth, func() {
+		layout.SectionHeader(layout.Inset).Children(func() {
+			typography.Section("日记")
+			layout.SectionCount(strconv.Itoa(len(m.dates)))
+			ui.Spacer()
 			// A diary with a year of entries is a long way down when every month has
 			// to be opened by hand, so the tree carries the notes tree's one command.
 			// A tree with nothing in it has nothing to open, so it keeps no key; the
 			// same rule hides the key that finds the open day again.
 			if len(m.dates) > 0 {
-				m.locateButton(c)
-				m.expandAllButton(c)
+				m.locateButton()
+				m.expandAllButton()
 			}
 		})
-		ui.Divider(c)
+		ui.Divider()
 		switch {
 		case m.bookID == "":
-			emptystate.Notice(c, "请先在设置里创建日记本")
+			emptystate.Notice("请先在设置里创建日记本")
 		case len(m.dates) == 0:
-			emptystate.Notice(c, "暂无日记")
+			emptystate.Notice("暂无日记")
 		default:
 			// The tree keeps the page's inset on both sides: its rows are a
 			// column inside the panel, not bands welded to the rail's edges. It keeps
 			// the trees' inset above too, so the first year starts below the header's
 			// rule.
-			ui.Column(c).Grow(1).FillWidth().PadX(layout.Inset).PadTop(layout.TreeTopInset).Children(func() {
-				ui.Tree(c, &m.tree, len(m.rows), m.tree.Label, func(i int) {
-					m.rowContent(c, i)
+			ui.Column().Grow(1).FillWidth().PadX(layout.Inset).PadTop(layout.TreeTopInset).Children(func() {
+				ui.Tree(&m.tree, len(m.rows), m.tree.Label, func(i int) {
+					m.rowContent(i)
 				}).Label("日记列表").Grow(1)
 			})
 			m.treeDone()
@@ -462,22 +462,22 @@ func (m *Model) treeDone() {
 
 // editor is the right column: the day's heading with its mood and word count,
 // then the writing area.
-func (m *Model) editor(c ui.C) {
-	theme := c.Theme()
-	ui.Column(c).Grow(1).FillHeight().Children(func() {
-		layout.SectionHeader(c, layout.Inset).Children(func() {
-			typography.Section(c, domain.DiaryDateCn(m.selected))
-			typography.Caption(c, domain.DiaryWeekdayCn(m.selected))
-			ui.Spacer(c)
-			ui.Text(c, fmt.Sprintf("%d 字", m.wordCount)).FontSize(typography.SizeCaption).
+func (m *Model) editor() {
+	theme := ui.PageTheme()
+	ui.Column().Grow(1).FillHeight().Children(func() {
+		layout.SectionHeader(layout.Inset).Children(func() {
+			typography.Section(domain.DiaryDateCn(m.selected))
+			typography.Caption(domain.DiaryWeekdayCn(m.selected))
+			ui.Spacer()
+			ui.Text(fmt.Sprintf("%d 字", m.wordCount)).FontSize(typography.SizeCaption).
 				Color(theme.MutedForeground).Mono()
-			m.moodPicker(c)
+			m.moodPicker()
 		})
-		ui.Divider(c)
-		ui.Column(c).Grow(1).FillWidth().Pad(layout.Inset).
+		ui.Divider()
+		ui.Column().Grow(1).FillWidth().Pad(layout.Inset).
 			Gap(layout.BlockGap).Children(func() {
 			if m.errorMessage != "" {
-				typography.Caption(c, m.errorMessage).Color(theme.Danger)
+				typography.Caption(m.errorMessage).Color(theme.Danger)
 			}
 			// The placeholder names the day the editor is showing: a past entry
 			// is not "today's" diary.
@@ -485,7 +485,7 @@ func (m *Model) editor(c ui.C) {
 			if m.selected != domain.Today() {
 				placeholder = "写下这天的日记……"
 			}
-			ui.TextArea(c, &m.body, "日记正文", placeholder).
+			ui.TextArea(&m.body, "日记正文", placeholder).
 				FillWidth().Grow(1)
 		})
 	})
@@ -524,8 +524,8 @@ var moodRows = [...]moodRow{
 // lifted toward the foreground on dark, where Card would sink into it — a
 // hovered one takes Hover, and a hairline separates neighbours unless one of
 // them is the chosen pill.
-func (m *Model) moodPicker(c ui.C) {
-	theme := c.Theme()
+func (m *Model) moodPicker() {
+	theme := ui.PageTheme()
 	metrics := theme.Metrics
 	trackFilled := theme.Muted
 	pill := theme.Card
@@ -533,8 +533,8 @@ func (m *Model) moodPicker(c ui.C) {
 		pill = trackFilled.Mix(theme.Foreground, 0.14)
 	}
 	selectedValue := domain.NormalizeDiaryMood(m.mood)
-	ui.Row(c).FocusGroup(ui.FocusHorizontal).Items(ui.Center).
-		HitWith(ui.ID(c), "心情", gfx.HitOptions{Role: gfx.RoleGroup, SkipTab: true}).
+	ui.Row().FocusGroup(ui.FocusHorizontal).Items(ui.Center).
+		HitWith(ui.ID(), "心情", gfx.HitOptions{Role: gfx.RoleGroup, SkipTab: true}).
 		Pad(2).Radius(metrics.RadiusControl).
 		Background(trackFilled).Border(1, theme.Border).Children(func() {
 		for index, option := range moodRows {
@@ -543,12 +543,12 @@ func (m *Model) moodPicker(c ui.C) {
 				// one side of it: the pill keeps its capsule.
 				neighbour := moodRows[index-1].value
 				if neighbour != selectedValue && option.value != selectedValue {
-					ui.Divider(c).Width(1).Height(11).Background(theme.Border)
+					ui.Divider().Width(1).Height(11).Background(theme.Border)
 				}
 			}
 			chosen := option.value == selectedValue
-			c.KeyInt(index)
-			button := ui.ButtonBase(c, option.name).Size(30, 26).
+			ui.KeyInt(index)
+			button := ui.ButtonBase(option.name).Size(30, 26).
 				Radius(metrics.RadiusItem()).
 				Hover(ui.Look{}.Background(theme.Hover)).
 				Pressed(ui.Look{}.Background(state.Pressed(*theme))).
@@ -558,12 +558,12 @@ func (m *Model) moodPicker(c ui.C) {
 				button = button.Background(pill)
 			}
 			button.Children(func() {
-				ui.Text(c, option.emoji).FontSize(typography.SizeBody)
+				ui.Text(option.emoji).FontSize(typography.SizeBody)
 			})
 			if button.Clicked() {
 				m.mood, m.errorMessage = option.value, ""
-				m.edited(c.Canvas().Now())
-				c.Canvas().RequestFrameIn(saveDelay)
+				m.edited(ui.Canvas().Now())
+				ui.Canvas().RequestFrameIn(saveDelay)
 			}
 		}
 	})
@@ -577,7 +577,7 @@ func luminance(color gfx.Color) float32 {
 
 // bookPicker is the diary book field at the toolbar's leading edge: the same
 // Select the accounting pages use for 账本, over the workspace's books.
-func (m *Model) bookPicker(c ui.C) {
+func (m *Model) bookPicker() {
 	if len(m.books) == 0 {
 		return
 	}
@@ -589,7 +589,7 @@ func (m *Model) bookPicker(c ui.C) {
 	// the value it edits, so a local would close the list on the paint it opened
 	// in.
 	m.bookPick = m.bookID
-	if !selectbox.Select(c, &m.bookPick, ids, m.BookName).Label("日记本").Changed() {
+	if !selectbox.Select(&m.bookPick, ids, m.BookName).Label("日记本").Changed() {
 		return
 	}
 	if m.bookPick != m.bookID {
@@ -620,17 +620,17 @@ func (m *Model) askDeleteDate(date string) {
 
 // deleteDialog confirms removing one day's entry, the question the page
 // asked in a popover beside the button.
-func (m *Model) deleteDialog(c ui.C) {
+func (m *Model) deleteDialog() {
 	if !m.deleteOpen {
 		return
 	}
-	ui.Modal(c, &m.deleteOpen, "删除日记「"+domain.DiaryDateCn(m.deleting)+"」？", ui.ModalSpec{
+	ui.Modal(&m.deleteOpen, "删除日记「"+domain.DiaryDateCn(m.deleting)+"」？", ui.ModalSpec{
 		Width: 400, Description: "这一天的正文会一起删除，无法恢复。",
 	}, nil, func() {
-		if ui.Button(c, "取消").Outline().Clicked() {
+		if ui.Button("取消").Outline().Clicked() {
 			m.deleteOpen = false
 		}
-		if ui.Button(c, "删除").Destructive().Clicked() {
+		if ui.Button("删除").Danger().Clicked() {
 			m.deleteDate(m.deleting)
 			m.deleteOpen = false
 		}
@@ -739,12 +739,12 @@ func (m *Model) noticeNow() {
 // function, before anything is declared, so the paint that writes a draft also
 // shows what the write left behind; a goroutine per keystroke would buy nothing
 // for one row.
-func (m *Model) settleDraft(c ui.C) {
+func (m *Model) settleDraft() {
 	if !m.dirty || m.repo == nil {
 		return
 	}
-	if remaining := saveDelay - (c.Canvas().Now() - m.editedAt); remaining > 0 {
-		c.Canvas().RequestFrameIn(remaining)
+	if remaining := saveDelay - (ui.Canvas().Now() - m.editedAt); remaining > 0 {
+		ui.Canvas().RequestFrameIn(remaining)
 		return
 	}
 	m.flush()

@@ -9,6 +9,7 @@ import (
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 
 	"transactions/internal/domain"
 	"transactions/internal/pages/accounting/ledger"
@@ -117,7 +118,7 @@ func TestPieChartAnimatesAndSettles(t *testing.T) {
 	m.form.groupField = "分类"
 	m.createChart()
 	page := ui.NewPage(ui.PageConfig{View: m.View})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 960, Height: 620}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 960, Height: 620}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +248,7 @@ func TestShortFrameKeepsTheTotalsBandInside(t *testing.T) {
 		t.Fatalf("pie slices = %d, want a table longer than the frame can hold", len(m.pieSlices))
 	}
 	page := ui.NewPage(ui.PageConfig{View: m.View})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 960, Height: 620}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 960, Height: 620}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -288,7 +289,7 @@ func TestFoldPieSlices(t *testing.T) {
 func TestPresetCurveTableHasNoActionColumn(t *testing.T) {
 	m := newTestModel(t)
 	page := ui.NewPage(ui.PageConfig{View: m.View})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1500, Height: 1000}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 1500, Height: 1000}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,7 +314,7 @@ func TestPresetCurveTableHasNoActionColumn(t *testing.T) {
 func TestChartDeleteKeyShowsOnTheLitRow(t *testing.T) {
 	m := newTestModel(t)
 	page := ui.NewPage(ui.PageConfig{View: m.View})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1500, Height: 1000}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 1500, Height: 1000}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

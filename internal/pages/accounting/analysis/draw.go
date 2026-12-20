@@ -36,18 +36,18 @@ const (
 // painted here, in the same card and from the same theme palette, and the page
 // turns the pointer into the hovered slice itself (the tip is the component's
 // tooltip shell, see pieTooltip).
-func (m *Model) canvas(c ui.C, chart *domain.Chart) {
-	theme := c.Theme()
+func (m *Model) canvas(chart *domain.Chart) {
+	theme := ui.PageTheme()
 	if chart.ChartType == chartPie {
 		// The pie forgets the line chart's plot so a stale hover is not carried
 		// over, and names its own hit region: the page's Pointer reads the slice
 		// under the pointer from it.
 		m.chartHit = gfx.ID{}
-		m.pieHit = ui.ID(c)
-		ui.Row(c).FillWidth().Grow(1).MinHeight(160).
+		m.pieHit = ui.ID()
+		ui.Row().FillWidth().Grow(1).MinHeight(160).
 			Radius(theme.Metrics.RadiusSurface).Border(1, theme.Border).
 			Background(theme.Card).Children(func() {
-			ui.Slot(c).Fill().Draw(m.drawPie)
+			ui.Slot().Fill().Draw(m.drawPie)
 		})
 		return
 	}
@@ -55,12 +55,12 @@ func (m *Model) canvas(c ui.C, chart *domain.Chart) {
 	// The component registers the plot as a hit region with this id; the page's
 	// Pointer turns the pointer over it into the hovered point, and its Key
 	// steps that point with the arrows.
-	m.chartHit = ui.ID(c)
+	m.chartHit = ui.ID()
 	label := chart.Title + "的曲线"
-	ui.Row(c).FillWidth().Grow(1).MinHeight(160).
+	ui.Row().FillWidth().Grow(1).MinHeight(160).
 		Radius(theme.Metrics.RadiusSurface).Border(1, theme.Border).
 		Background(theme.Card).Children(func() {
-		ui.Slot(c).Fill().Draw(func(d *ui.DrawContext) {
+		ui.Slot().Fill().Draw(func(d *ui.DrawContext) {
 			if len(m.lineData) == 0 || !hasLineValues(m.lineData) {
 				d.Canvas.LabelCenter("暂无数据", inset(d.Rect, 18),
 					gfx.TextStyle{Size: typography.SizeBody, Color: d.Theme.MutedForeground})

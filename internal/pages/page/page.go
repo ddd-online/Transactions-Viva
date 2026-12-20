@@ -7,12 +7,11 @@ package page
 
 import (
 	"github.com/vivaui/viva/gfx"
-	"github.com/vivaui/viva/ui"
 )
 
 // Page is the one required capability: the section declares its content.
 type Page interface {
-	View(c ui.C)
+	View()
 }
 
 // EnterReloader rereads the workspace when the shell enters the section. It is
@@ -83,9 +82,9 @@ func New(p Page) Set {
 }
 
 // View declares the section's content.
-func (s Set) View(c ui.C) {
+func (s Set) View() {
 	if s.page != nil {
-		s.page.View(c)
+		s.page.View()
 	}
 }
 

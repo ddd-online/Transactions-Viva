@@ -260,18 +260,18 @@ func kindOf(value string) (kind, bool) {
 }
 
 // View declares the page: the type cards, the two columns and the dialogs.
-func (m *Model) View(c ui.C) {
-	layout.Page(c, m.toolbar, func(c ui.C) {
-		ui.Row(c).Grow(1).FillWidth().Children(func() {
-			m.categoryColumn(c)
-			ui.Divider(c)
-			m.tagColumn(c)
+func (m *Model) View() {
+	layout.Page(m.toolbar, func() {
+		ui.Row().Grow(1).FillWidth().Children(func() {
+			m.categoryColumn()
+			ui.Divider()
+			m.tagColumn()
 		})
 	})
-	m.categoryModal(c)
-	m.tagModal(c)
-	m.deleteModal(c)
-	ui.Toasts(c, &m.toaster)
+	m.categoryModal()
+	m.tagModal()
+	m.deleteModal()
+	ui.Toasts(&m.toaster)
 }
 
 // CloseOverlays closes the dialogs when the shell leaves the screen.
@@ -280,22 +280,22 @@ func (m *Model) CloseOverlays() {
 	m.categoryError, m.tagError = "", ""
 }
 
-func (m *Model) toolbar(c ui.C) {
-	layout.Toolbar(c, func() {
-		if ledger.Picker(c, m.ledgers) && m.onLedgerChanged != nil {
+func (m *Model) toolbar() {
+	layout.Toolbar(func() {
+		if ledger.Picker(m.ledgers) && m.onLedgerChanged != nil {
 			m.onLedgerChanged()
 		}
-		ui.Divider(c).Height(24)
+		ui.Divider().Height(24)
 		for _, k := range kinds {
-			m.typeCard(c, k)
+			m.typeCard(k)
 		}
 	})
 }
 
 // typeCard is one transaction-type card: the chosen one takes its type's color
 // on a light tint of the same hue.
-func (m *Model) typeCard(c ui.C, k kind) {
-	theme := c.Theme()
+func (m *Model) typeCard(k kind) {
+	theme := ui.PageTheme()
 	color := k.color(*theme)
 	active := m.kind == k
 	foreground, border := theme.MutedForeground, theme.Border
@@ -303,14 +303,14 @@ func (m *Model) typeCard(c ui.C, k kind) {
 		foreground = color
 		border = theme.Border.Mix(color, 0.35)
 	}
-	c.KeyInt(int(k))
+	ui.KeyInt(int(k))
 	// A toolbar control, so it keeps the control height and padding of the
 	// ledger picker beside it; the chosen type is a tint and its own border,
 	// not a raised card (pages add no shadow to a surface at rest).
-	card := ui.Row(c).Height(theme.Metrics.ControlHeight).
+	card := ui.Row().Height(theme.Metrics.ControlHeight).
 		PadX(theme.Metrics.PadControlX).Items(ui.Center).
 		Radius(theme.Metrics.RadiusControl).Border(1, border).
-		HitWith(ui.ID(c), k.label(), gfx.HitOptions{
+		HitWith(ui.ID(), k.label(), gfx.HitOptions{
 			Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand,
 		}).
 		Focus(ui.Look{}.Ring(2, theme.Ring))
@@ -320,7 +320,7 @@ func (m *Model) typeCard(c ui.C, k kind) {
 		card = card.Hover(ui.Look{}.Background(theme.Hover))
 	}
 	card.Children(func() {
-		typography.Body(c, k.label()).Color(foreground)
+		typography.Body(k.label()).Color(foreground)
 	})
 	if card.Clicked() {
 		m.selectKind(k)
@@ -342,18 +342,18 @@ func (m *Model) selectKind(k kind) {
 }
 
 // categoryColumn is the left column: the category list and its header.
-func (m *Model) categoryColumn(c ui.C) {
+func (m *Model) categoryColumn() {
 	categories := m.categories[m.kind]
-	layout.Rail(c, categoryColumnWidth, func(c ui.C) {
-		add := m.columnHeader(c, "分类", len(categories), "新增分类", false)
+	layout.Rail(categoryColumnWidth, func() {
+		add := m.columnHeader("分类", len(categories), "新增分类", false)
 		if add.Clicked() {
 			m.openCategoryModal()
 		}
 		if len(categories) == 0 {
-			emptystate.Notice(c, "暂无分类")
+			emptystate.Notice("暂无分类")
 			return
 		}
-		ui.List(c, &m.categoryList, len(categories), m.categoryRow).Label("分类").Grow(1)
+		ui.List(&m.categoryList, len(categories), m.categoryRow).Label("分类").Grow(1)
 		if m.categoryList.Changed() {
 			m.applyCategoryChoice()
 		}
@@ -362,45 +362,45 @@ func (m *Model) categoryColumn(c ui.C) {
 
 // tagColumn is the right column: the tags of the chosen category. Its title is
 // the category's name, or 标签 while nothing is chosen.
-func (m *Model) tagColumn(c ui.C) {
+func (m *Model) tagColumn() {
 	tags := m.currentTags()
 	title := "标签"
 	if m.selected != "" {
 		title = m.selected
 	}
-	ui.Column(c).Grow(1).FillHeight().Children(func() {
-		add := m.columnHeader(c, title, len(tags), "新增标签", m.selected == "")
+	ui.Column().Grow(1).FillHeight().Children(func() {
+		add := m.columnHeader(title, len(tags), "新增标签", m.selected == "")
 		if add.Clicked() {
 			m.openTagModal()
 		}
 		switch {
 		case m.selected == "":
-			emptystate.Notice(c, "选择分类查看标签")
+			emptystate.Notice("选择分类查看标签")
 		case len(tags) == 0:
-			emptystate.Notice(c, "暂无标签")
+			emptystate.Notice("暂无标签")
 		default:
-			ui.List(c, &m.tagList, len(tags), m.tagRow).Label("标签").Grow(1)
+			ui.List(&m.tagList, len(tags), m.tagRow).Label("标签").Grow(1)
 		}
 	})
 }
 
 // columnHeader is one column's title, its count badge and its add button. The
 // caller reads Clicked from the returned button.
-func (m *Model) columnHeader(c ui.C, title string, count int, addLabel string, disabled bool) ui.Box {
+func (m *Model) columnHeader(title string, count int, addLabel string, disabled bool) ui.Box {
 	var add ui.Box
-	layout.SectionHeader(c, layout.Inset).Children(func() {
-		typography.Section(c, title).Shrink(1).Ellipsis()
-		layout.SectionCount(c, strconv.Itoa(count))
-		ui.Spacer(c)
-		add = ui.Button(c, addLabel).Small().Secondary().Icon(icons.Plus).Disabled(disabled)
+	layout.SectionHeader(layout.Inset).Children(func() {
+		typography.Section(title).Shrink(1).Ellipsis()
+		layout.SectionCount(strconv.Itoa(count))
+		ui.Spacer()
+		add = ui.Button(addLabel).Small().Secondary().Icon(icons.Plus).Disabled(disabled)
 	})
 	return add
 }
 
 // countPill is a count in a muted capsule.
-func countPill(c ui.C, count int) {
-	theme := c.Theme()
-	ui.Text(c, strconv.Itoa(count)).FontSize(typography.SizeCaption).
+func countPill(count int) {
+	theme := ui.PageTheme()
+	ui.Text(strconv.Itoa(count)).FontSize(typography.SizeCaption).
 		Color(theme.MutedForeground).Background(theme.Muted).
 		Radius(theme.Metrics.RadiusItem() + 2).PadX(6).PadY(1)
 }
@@ -408,7 +408,7 @@ func countPill(c ui.C, count int) {
 // categoryRow declares one category: drag handle, name, record count and the
 // delete action.
 func (m *Model) categoryRow(row ui.ListRow) {
-	theme := row.C.Theme()
+	theme := ui.PageTheme()
 	categories := m.categories[m.kind]
 	if row.Index >= len(categories) {
 		return
@@ -425,10 +425,10 @@ func (m *Model) categoryRow(row ui.ListRow) {
 	if row.Selected() {
 		row.Element.Background(theme.Accent)
 	}
-	ui.Icon(row.C, icons.GripVertical).Size(16, 16).Color(theme.MutedForeground)
-	typography.Body(row.C, cat.name).Grow(1).Ellipsis()
+	ui.Icon(icons.GripVertical).Size(16, 16).Color(theme.MutedForeground)
+	typography.Body(cat.name).Grow(1).Ellipsis()
 	if cat.count > 0 {
-		countPill(row.C, cat.count)
+		countPill(cat.count)
 	}
 	m.rowDelete(row, &m.categoryList, "category-delete-"+cat.name, "删除分类 "+cat.name,
 		"删除分类", func() { m.askDeleteCategory(cat.name) })
@@ -436,7 +436,7 @@ func (m *Model) categoryRow(row ui.ListRow) {
 
 // tagRow declares one tag of the chosen category.
 func (m *Model) tagRow(row ui.ListRow) {
-	theme := row.C.Theme()
+	theme := ui.PageTheme()
 	tags := m.currentTags()
 	if row.Index >= len(tags) {
 		return
@@ -446,10 +446,10 @@ func (m *Model) tagRow(row ui.ListRow) {
 		Radius(theme.Metrics.RadiusControl).
 		Hover(ui.Look{}.Background(theme.Hover)).
 		Focus(ui.Look{}.Ring(2, theme.Ring))
-	ui.Icon(row.C, icons.GripVertical).Size(16, 16).Color(theme.MutedForeground)
-	typography.Body(row.C, one.name).Grow(1).Ellipsis()
+	ui.Icon(icons.GripVertical).Size(16, 16).Color(theme.MutedForeground)
+	typography.Body(one.name).Grow(1).Ellipsis()
 	if one.count > 0 {
-		countPill(row.C, one.count)
+		countPill(one.count)
 	}
 	m.rowDelete(row, &m.tagList, "tag-delete-"+one.name, "删除标签 "+one.name,
 		"删除标签", func() { m.askDeleteTag(one.name) })
@@ -466,18 +466,18 @@ const rowDeleteSize float32 = 24
 // keeps the row lit: without that the row would un-hover, the key would vanish
 // under the pointer, and the click would never land.
 func (m *Model) rowDelete(row ui.ListRow, list *ui.ListState, key, label, tooltip string, remove func()) {
-	theme := row.C.Theme()
-	row.C.Key(key)
-	keyID := ui.ID(row.C)
-	lit := row.Selected() || row.C.Canvas().Hovered() == keyID
+	theme := ui.PageTheme()
+	ui.Key(key)
+	keyID := ui.ID()
+	lit := row.Selected() || ui.Canvas().Hovered() == keyID
 	if id := list.RowID(row.Index); !id.IsZero() {
-		lit = lit || row.C.Canvas().Hovered() == id || row.C.Canvas().FocusVisible() == id
+		lit = lit || ui.Canvas().Hovered() == id || ui.Canvas().FocusVisible() == id
 	}
 	if !lit {
-		ui.Row(row.C).Width(rowDeleteSize).Shrink(0)
+		ui.Row().Width(rowDeleteSize).Shrink(0)
 		return
 	}
-	button := ui.ButtonBase(row.C, label).Size(rowDeleteSize, rowDeleteSize).
+	button := ui.ButtonBase(label).Size(rowDeleteSize, rowDeleteSize).
 		Radius(theme.Metrics.RadiusControl).
 		HitWith(keyID, label, gfx.HitOptions{Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand}).
 		Hover(ui.Look{}.Background(theme.Hover)).
@@ -485,7 +485,7 @@ func (m *Model) rowDelete(row ui.ListRow, list *ui.ListState, key, label, toolti
 		Focus(ui.Look{}.Ring(2, theme.Ring)).
 		Tooltip(tooltip)
 	button.Children(func() {
-		ui.Icon(row.C, icons.Trash2).Size(16, 16).Color(theme.MutedForeground)
+		ui.Icon(icons.Trash2).Size(16, 16).Color(theme.MutedForeground)
 	})
 	if button.Clicked() {
 		remove()
@@ -750,26 +750,26 @@ func (m *Model) confirmDelete() {
 }
 
 // categoryModal is the 新增分类 dialog.
-func (m *Model) categoryModal(c ui.C) {
+func (m *Model) categoryModal() {
 	if !m.categoryOpen {
 		return
 	}
-	theme := c.Theme()
-	ui.Modal(c, &m.categoryOpen, "新增分类", ui.ModalSpec{Width: 400}, func() {
-		field := ui.TextField(c, &m.categoryName, "分类名称", "例如：餐饮美食").
+	theme := ui.PageTheme()
+	ui.Modal(&m.categoryOpen, "新增分类", ui.ModalSpec{Width: 400}, func() {
+		field := ui.TextField(&m.categoryName, "分类名称", "例如：餐饮美食").
 			AutoFocus().FillWidth()
 		if m.categoryError != "" {
-			typography.Caption(c, m.categoryError).Color(theme.Danger).MarginTop(6)
+			typography.Caption(m.categoryError).Color(theme.Danger).MarginTop(6)
 		}
 		if field.Submitted() {
 			m.confirmCategory()
 		}
 	}, func() {
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, "取消").Secondary().Clicked() {
+		ui.Row().Gap(8).Justify(ui.End).Children(func() {
+			if ui.Button("取消").Secondary().Clicked() {
 				m.closeCategoryModal()
 			}
-			confirm := ui.Button(c, "创建").
+			confirm := ui.Button("创建").
 				Disabled(strings.TrimSpace(m.categoryName) == "")
 			if confirm.Clicked() {
 				m.confirmCategory()
@@ -779,26 +779,26 @@ func (m *Model) categoryModal(c ui.C) {
 }
 
 // tagModal is the 新增标签 dialog.
-func (m *Model) tagModal(c ui.C) {
+func (m *Model) tagModal() {
 	if !m.tagOpen {
 		return
 	}
-	theme := c.Theme()
-	ui.Modal(c, &m.tagOpen, "新增标签", ui.ModalSpec{Width: 400}, func() {
-		field := ui.TextField(c, &m.tagName, "标签名称", "例如：三餐").
+	theme := ui.PageTheme()
+	ui.Modal(&m.tagOpen, "新增标签", ui.ModalSpec{Width: 400}, func() {
+		field := ui.TextField(&m.tagName, "标签名称", "例如：三餐").
 			AutoFocus().FillWidth()
 		if m.tagError != "" {
-			typography.Caption(c, m.tagError).Color(theme.Danger).MarginTop(6)
+			typography.Caption(m.tagError).Color(theme.Danger).MarginTop(6)
 		}
 		if field.Submitted() {
 			m.confirmTag()
 		}
 	}, func() {
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, "取消").Secondary().Clicked() {
+		ui.Row().Gap(8).Justify(ui.End).Children(func() {
+			if ui.Button("取消").Secondary().Clicked() {
 				m.closeTagModal()
 			}
-			confirm := ui.Button(c, "创建").Disabled(strings.TrimSpace(m.tagName) == "")
+			confirm := ui.Button("创建").Disabled(strings.TrimSpace(m.tagName) == "")
 			if confirm.Clicked() {
 				m.confirmTag()
 			}
@@ -807,7 +807,7 @@ func (m *Model) tagModal(c ui.C) {
 }
 
 // deleteModal is the confirmation shared by both deletions.
-func (m *Model) deleteModal(c ui.C) {
+func (m *Model) deleteModal() {
 	if !m.deleteOpen {
 		return
 	}
@@ -818,15 +818,15 @@ func (m *Model) deleteModal(c ui.C) {
 		title = "删除标签「" + m.deleteName + "」？"
 		description = "记录上的这个标签会一起移除，记录本身不受影响。"
 	}
-	ui.Modal(c, &m.deleteOpen, title, ui.ModalSpec{
+	ui.Modal(&m.deleteOpen, title, ui.ModalSpec{
 		Width:       380,
 		Description: description,
 	}, nil, func() {
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, "取消").Secondary().Clicked() {
+		ui.Row().Gap(8).Justify(ui.End).Children(func() {
+			if ui.Button("取消").Secondary().Clicked() {
 				m.deleteOpen = false
 			}
-			if ui.Button(c, "删除").Destructive().Clicked() {
+			if ui.Button("删除").Danger().Clicked() {
 				m.confirmDelete()
 			}
 		})

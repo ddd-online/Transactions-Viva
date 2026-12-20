@@ -11,6 +11,7 @@ import (
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 
 	"transactions/internal/buildinfo"
 	"transactions/internal/config"
@@ -1403,7 +1404,11 @@ func TestClosePromptAsksBeforeClosing(t *testing.T) {
 	}
 
 	model.requestClose(func() { closed = true })
-	settle(t, driver)
+	// requestClose was called outside the window: v0.7 repaints an idle driver
+	// only when painted (or woken through its Invalidator), not on Advance.
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
 	if !shows(driver, "关闭窗口") {
 		t.Fatal("the close prompt did not appear the second time")
 	}
@@ -1526,7 +1531,7 @@ func TestDevelopmentTitlebarReservesTheWindowButtonStrip(t *testing.T) {
 	// The reload host owns the window, so nothing tells the page where the
 	// buttons it paints are.
 	config.WindowMode = app.WindowTitled
-	driver, err := app.NewDriver(ui.Configure(page, config), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, config), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

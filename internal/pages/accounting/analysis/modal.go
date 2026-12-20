@@ -304,21 +304,21 @@ func groupFieldValue(label string) string {
 }
 
 // modals paints the create, rename, curve and delete dialogs.
-func (m *Model) modals(c ui.C) {
+func (m *Model) modals() {
 	if !m.dialogOpen {
 		m.modal = modalNone
 		return
 	}
 	if m.modal == modalDelete {
 		chart := m.deleting
-		ui.Modal(c, &m.dialogOpen, "删除图表「"+chart.Title+"」？", ui.ModalSpec{
+		ui.Modal(&m.dialogOpen, "删除图表「"+chart.Title+"」？", ui.ModalSpec{
 			Width:       380,
 			Description: "只删除这张图表，记录不受影响。",
 		}, nil, func() {
-			if ui.Button(c, "取消").Outline().Clicked() {
+			if ui.Button("取消").Outline().Clicked() {
 				m.closeModal()
 			}
-			if ui.Button(c, "删除").Destructive().Clicked() {
+			if ui.Button("删除").Danger().Clicked() {
 				m.deleteChart()
 			}
 		})
@@ -338,29 +338,29 @@ func (m *Model) modals(c ui.C) {
 			title = "编辑曲线"
 		}
 	}
-	ui.Modal(c, &m.dialogOpen, title, ui.ModalSpec{Width: 540}, func() {
-		ui.Column(c).FillWidth().Gap(12).Children(func() {
+	ui.Modal(&m.dialogOpen, title, ui.ModalSpec{Width: 540}, func() {
+		ui.Column().FillWidth().Gap(12).Children(func() {
 			switch m.modal {
 			case modalCreate:
-				m.createFields(c)
+				m.createFields()
 			case modalRename:
-				m.primaryField(c, "图表名称", &m.form.title, "例如：年度支出")
+				m.primaryField("图表名称", &m.form.title, "例如：年度支出")
 			case modalLine:
-				m.lineFields(c)
+				m.lineFields()
 			}
 			if m.form.err != "" {
-				typography.Caption(c, m.form.err).Color(c.Theme().Danger)
+				typography.Caption(m.form.err).Color(ui.PageTheme().Danger)
 			}
 		})
 	}, func() {
-		if ui.Button(c, "取消").Secondary().Clicked() {
+		if ui.Button("取消").Secondary().Clicked() {
 			m.closeModal()
 		}
 		label := "保存"
 		if m.modal == modalCreate {
 			label = "创建"
 		}
-		if ui.Button(c, label).Clicked() {
+		if ui.Button(label).Clicked() {
 			switch m.modal {
 			case modalCreate:
 				m.createChart()
@@ -373,28 +373,28 @@ func (m *Model) modals(c ui.C) {
 	})
 }
 
-func (m *Model) createFields(c ui.C) {
-	m.primaryField(c, "图表名称", &m.form.title, "例如：年度支出")
-	typography.Caption(c, "图表类型")
-	ui.Choice(c, &m.form.chartType, chartTypeLabels[:], nil)
+func (m *Model) createFields() {
+	m.primaryField("图表名称", &m.form.title, "例如：年度支出")
+	typography.Caption("图表类型")
+	ui.Choice(&m.form.chartType, chartTypeLabels[:], nil)
 	if m.form.chartType == "饼图" {
-		typography.Caption(c, "分组方式")
-		ui.Choice(c, &m.form.groupField, groupLabels[:], nil)
+		typography.Caption("分组方式")
+		ui.Choice(&m.form.groupField, groupLabels[:], nil)
 		if m.form.groupField != "交易类型" {
-			typography.Caption(c, "交易类型")
-			if selectbox.Select(c, &m.form.groupKind, lineTypeLabels[:], nil).Label("交易类型").FillWidth().Changed() {
+			typography.Caption("交易类型")
+			if selectbox.Select(&m.form.groupKind, lineTypeLabels[:], nil).Label("交易类型").FillWidth().Changed() {
 				m.form.groupCategory = ""
 			}
 		}
 		if m.form.groupField == "标签" {
-			typography.Caption(c, "分类")
+			typography.Caption("分类")
 			names := m.categoryNames(m.groupKindValue())
-			selectbox.Select(c, &m.form.groupCategory, names, nil).Placeholder("选择分类").Label("分类").FillWidth()
+			selectbox.Select(&m.form.groupCategory, names, nil).Placeholder("选择分类").Label("分类").FillWidth()
 		}
 		return
 	}
-	typography.Caption(c, "曲线粒度")
-	selectbox.Select(c, &m.form.granularity, granularityValues[:], func(value string) string {
+	typography.Caption("曲线粒度")
+	selectbox.Select(&m.form.granularity, granularityValues[:], func(value string) string {
 		if value == granularityYear {
 			return "年"
 		}
@@ -402,24 +402,24 @@ func (m *Model) createFields(c ui.C) {
 	}).Label("曲线粒度").FillWidth()
 }
 
-func (m *Model) lineFields(c ui.C) {
-	m.primaryField(c, "曲线名称", &m.form.lineLabel, "例如：餐饮支出")
-	typography.Caption(c, "交易类型")
-	if selectbox.Select(c, &m.form.lineKind, lineTypeLabels[:], nil).Label("交易类型").FillWidth().Changed() {
+func (m *Model) lineFields() {
+	m.primaryField("曲线名称", &m.form.lineLabel, "例如：餐饮支出")
+	typography.Caption("交易类型")
+	if selectbox.Select(&m.form.lineKind, lineTypeLabels[:], nil).Label("交易类型").FillWidth().Changed() {
 		m.form.lineCategory = ""
 		m.resetTagSelect()
 	}
-	typography.Caption(c, "分类（可选）")
+	typography.Caption("分类（可选）")
 	names := m.categoryNames(m.lineKindValueForForm())
-	if selectbox.Select(c, &m.form.lineCategory, names, nil).Placeholder("不限分类").Label("分类（可选）").FillWidth().Changed() {
+	if selectbox.Select(&m.form.lineCategory, names, nil).Placeholder("不限分类").Label("分类（可选）").FillWidth().Changed() {
 		m.resetTagSelect()
 	}
-	typography.Caption(c, "标签（可选）")
-	m.tagField(c)
-	typography.Caption(c, "标签匹配")
-	ui.Choice(c, &m.form.linePolicy, tagPolicyLabels[:], nil)
-	m.field(c, "描述包含（可选）", &m.form.lineDescription, "输入关键词")
-	ui.Checkbox(c, &m.form.lineOutlier, "包含离群值")
+	typography.Caption("标签（可选）")
+	m.tagField()
+	typography.Caption("标签匹配")
+	ui.Choice(&m.form.linePolicy, tagPolicyLabels[:], nil)
+	m.field("描述包含（可选）", &m.form.lineDescription, "输入关键词")
+	ui.Checkbox(&m.form.lineOutlier, "包含离群值")
 }
 
 func (m *Model) lineKindValueForForm() string {
@@ -430,14 +430,14 @@ func (m *Model) groupKindValue() string {
 	return string(domain.TransactionKindForLabel(m.form.groupKind))
 }
 
-func (m *Model) field(c ui.C, label string, value *string, placeholder string) {
-	typography.Caption(c, label)
-	ui.TextField(c, value, label, placeholder).FillWidth()
+func (m *Model) field(label string, value *string, placeholder string) {
+	typography.Caption(label)
+	ui.TextField(value, label, placeholder).FillWidth()
 }
 
 // primaryField is the first field of a dialog: it takes the keyboard as the
 // dialog appears, so the user can type the name without clicking the field.
-func (m *Model) primaryField(c ui.C, label string, value *string, placeholder string) {
-	typography.Caption(c, label)
-	ui.TextField(c, value, label, placeholder).FillWidth().AutoFocus()
+func (m *Model) primaryField(label string, value *string, placeholder string) {
+	typography.Caption(label)
+	ui.TextField(value, label, placeholder).FillWidth().AutoFocus()
 }

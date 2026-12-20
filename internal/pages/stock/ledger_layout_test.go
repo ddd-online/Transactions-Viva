@@ -6,6 +6,7 @@ import (
 
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 
 	"transactions/internal/components/layout"
 	"transactions/internal/domain"
@@ -24,10 +25,10 @@ func TestLedgerSheetGroupsSitOneSheetGapApart(t *testing.T) {
 		Closed: true, SellPrice: "21.33", SellNet: "¥2126.93", NetPnl: "¥45.93", HasNet: true,
 	}
 	theme := ui.LightTheme()
-	page := ui.NewPage(ui.PageConfig{Theme: &theme, View: func(c ui.C) {
-		ui.Column(c).FillWidth().Pad(16).Children(func() { ledgerSheetView(c, sheet) })
+	page := ui.NewPage(ui.PageConfig{Theme: &theme, View: func() {
+		ui.Column().FillWidth().Pad(16).Children(func() { ledgerSheetView(sheet) })
 	}})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1000, Height: 900}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 1000, Height: 900}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
