@@ -15,6 +15,7 @@ import (
 
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/indicator"
 
 	"transactions/internal/components/datepicker"
 	"transactions/internal/components/emptystate"
@@ -345,20 +346,18 @@ func (m *Model) toolbar() {
 	}
 	actions := func() {
 		// The stacked toolbar's action row has no gap of its own; keep the
-		// summary and the two buttons spaced in both toolbar layouts.
+		// two buttons spaced in both toolbar layouts.
 		ui.Row().Gap(layout.Gap).Items(ui.Center).Children(func() {
-			if m.filtersActive() {
-				typography.Caption(m.filterSummary()).MaxWidth(160).Ellipsis().
-					EllipsisTooltip(true)
-			}
-			filter := ui.Button("筛选").Outline()
-			if m.filtersActive() {
-				filter = filter.Background(state.PrimaryTint(*ui.PageTheme())).
-					Color(ui.PageTheme().Primary)
-			}
-			if filter.Clicked() {
-				m.openFilters()
-			}
+			indicator.View("筛选", indicator.Spec{Count: len(m.filters)}, func() {
+				filter := ui.Button("筛选").Outline()
+				if m.filtersActive() {
+					filter = filter.Background(state.PrimaryTint(*ui.PageTheme())).
+						Color(ui.PageTheme().Primary)
+				}
+				if filter.Clicked() {
+					m.openFilters()
+				}
+			})
 			if ui.Button("记一笔").Icon(icons.Plus).Clicked() {
 				m.openComposer()
 			}

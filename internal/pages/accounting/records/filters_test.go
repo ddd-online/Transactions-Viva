@@ -2,7 +2,7 @@ package records
 
 import (
 	"slices"
-	"strings"
+	"strconv"
 	"testing"
 	"time"
 
@@ -107,6 +107,28 @@ func focusedControlLabel(driver *app.Driver) string {
 	for _, hit := range snapshot.Hits {
 		if hit.ID == snapshot.Focused {
 			return hit.Label
+		}
+	}
+	return ""
+}
+
+func filterBadgeText(driver *app.Driver) string {
+	snapshot := driver.Snapshot()
+	button, ok := pagetest.FindHit(driver, func(hit gfx.Hit) bool {
+		return hit.Label == "筛选" && hit.Role == gfx.RoleButton && !hit.IsLabel
+	})
+	if !ok {
+		return ""
+	}
+	for _, label := range snapshot.Labels {
+		if _, err := strconv.Atoi(label.Value); err != nil {
+			continue
+		}
+		if label.Bounds.X >= button.Bounds.X+button.Bounds.Width/2 &&
+			label.Bounds.X <= button.Bounds.Right()+20 &&
+			label.Bounds.Y >= button.Bounds.Y-20 &&
+			label.Bounds.Y <= button.Bounds.Y+button.Bounds.Height {
+			return label.Value
 		}
 	}
 	return ""
@@ -261,9 +283,14 @@ func TestRecordFilterControls(t *testing.T) {
 	if len(m.shown) != 1 || m.shown[0].description != "工资到账" {
 		t.Fatalf("the AND condition left %+v", m.shown)
 	}
-	if !pagetest.Shows(driver, "已筛选：收入") ||
-		!pagetest.Shows(driver, "共 1 条") {
-		t.Fatal("the toolbar or pager did not report the applied condition")
+	if pagetest.Shows(driver, "已筛选：") {
+		t.Fatal("the old filter summary text is still painted")
+	}
+	if got := filterBadgeText(driver); got != "1" {
+		t.Fatalf("the filter badge = %q, want 1", got)
+	}
+	if !pagetest.Shows(driver, "共 1 条") {
+		t.Fatal("the pager did not report the applied condition")
 	}
 
 	// Cancel keeps the applied condition even after editing the draft.
@@ -309,8 +336,8 @@ func TestRecordFilterControls(t *testing.T) {
 	if len(m.filters) != 2 || len(m.shown) != 2 {
 		t.Fatalf("the OR filter left %d conditions and %d rows", len(m.filters), len(m.shown))
 	}
-	if !strings.Contains(m.filterSummary(), " 或 ") {
-		t.Fatalf("the summary does not join conditions with 或: %q", m.filterSummary())
+	if got := filterBadgeText(driver); got != "2" {
+		t.Fatalf("the filter badge = %q, want 2", got)
 	}
 	for _, want := range []string{"工资到账", "午餐 · 公司楼下"} {
 		if !pagetest.Shows(driver, want) {
@@ -330,6 +357,9 @@ func TestRecordFilterControls(t *testing.T) {
 	if m.filterOpen || m.filtersActive() || len(m.shown) != all ||
 		!pagetest.Shows(driver, "早餐 · 豆浆油条") {
 		t.Fatal("清除筛选 did not restore every row")
+	}
+	if got := filterBadgeText(driver); got != "" {
+		t.Fatalf("clearing filters left badge %q", got)
 	}
 
 	// A category without any configured or used tags disables its tag picker

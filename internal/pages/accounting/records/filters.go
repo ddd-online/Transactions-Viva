@@ -65,37 +65,6 @@ func filterKindLabel(kind string) string {
 	return kindLabel(kind)
 }
 
-// filterSummary is the toolbar caption for the applied conditions. Each
-// condition reads as its AND group; several groups are joined by 或.
-func (m *Model) filterSummary() string {
-	parts := make([]string, 0, len(m.filters))
-	for _, condition := range m.filters {
-		summary := filterConditionSummary(condition)
-		if len(m.filters) > 1 {
-			summary = "(" + summary + ")"
-		}
-		parts = append(parts, summary)
-	}
-	return "已筛选：" + strings.Join(parts, " 或 ")
-}
-
-func filterConditionSummary(condition filterCondition) string {
-	parts := make([]string, 0, 4)
-	if condition.kind != "" {
-		parts = append(parts, kindLabel(condition.kind))
-	}
-	if condition.category != "" {
-		parts = append(parts, "分类："+condition.category)
-	}
-	if len(condition.tags) > 0 {
-		parts = append(parts, "标签："+strings.Join(condition.tags, "、"))
-	}
-	if condition.contains != "" {
-		parts = append(parts, "描述包含：“"+condition.contains+"”")
-	}
-	return strings.Join(parts, " 且 ")
-}
-
 // filtersActive reports whether any condition is applied.
 func (m *Model) filtersActive() bool { return len(m.filters) > 0 }
 
