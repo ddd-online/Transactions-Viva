@@ -542,7 +542,9 @@ func TestRecordCategorySelect(t *testing.T) {
 		t.Fatal("the chosen category is not shown in the field")
 	}
 
-	click(t, driver, "收入")
+	// The records filter behind the dialog also has a 收入 segment; the
+	// composer's choice is the one painted last, on top of it.
+	clickLast(t, driver, "收入")
 	field, _ = controlBounds(driver, "分类")
 	if !showsIn(driver, "餐饮美食", field) {
 		t.Fatal("changing the type blanked the chosen category")

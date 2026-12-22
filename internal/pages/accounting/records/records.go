@@ -3,13 +3,14 @@
 // subpackage).
 //
 // The rows come from internal/store through Repository, the page's own seam: a
-// date range is queried in SQL, then the page keeps its multi-column sorting,
-// statistics and pagination in memory.
+// date range is queried in SQL, then the page keeps its filters, multi-column
+// sorting, statistics and pagination in memory.
 package records
 
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"time"
 
@@ -37,6 +38,10 @@ const (
 	kindIncome   = string(domain.KindIncome)
 	kindTransfer = string(domain.KindTransfer)
 )
+
+// recordKindFilters are the choices of the records' type filter, in display
+// order. The empty value shows every type.
+var recordKindFilters = [...]string{"", kindExpense, kindIncome, kindTransfer}
 
 // Column widths shared by the table header and its rows.
 const (
@@ -129,6 +134,15 @@ type Model struct {
 	// sorts are the active sort columns, most significant first. The table is
 	// unsorted until a header is clicked; each click cycles its column.
 	sorts []sortKey
+
+	// kind and query are the page's filters: kind is one transaction type or
+	// empty for all of them, query is the search text kept in its field. Both
+	// narrow the rows left by the ledger and time range.
+	kind  string
+	query ui.Field
+	// rangeCount is how many records the ledger and time range hold before
+	// kind and query. It distinguishes an empty range from a filtered-out result.
+	rangeCount int
 
 	// page is the 1-based page of the table; pageSize is the page size.
 	// pageStart is where the current page begins in shown, set by table.
@@ -296,6 +310,8 @@ func (m *Model) View() {
 		m.Reload()
 	}
 	layout.Page(m.toolbar, func() {
+		m.filterBar()
+		ui.Divider()
 		m.table()
 		if len(m.shown) > 0 {
 			m.pager()
@@ -349,6 +365,51 @@ func (m *Model) toolbar() {
 		ui.Spacer()
 		actions()
 	})
+}
+
+// filterBar is the row under the toolbar: a search field, the transaction-kind
+// segments and, while a filter is active, how many rows remain and one command
+// to clear both filters. The ledger and time range stay in the toolbar above.
+func (m *Model) filterBar() {
+	ui.Row().Height(44).FillWidth().PadX(layout.Inset).Gap(layout.Gap).Items(ui.Center).Children(func() {
+		field := ui.TextField(&m.query, "搜索记录", "搜索描述、分类或标签")
+		field.Width(280)
+		if field.Changed() {
+			m.refilter()
+		}
+		if ui.Choice(&m.kind, recordKindFilters[:], func(kind string) string {
+			if kind == "" {
+				return "全部"
+			}
+			return kindLabel(kind)
+		}).Changed() {
+			m.refilter()
+		}
+		ui.Spacer()
+		if m.filtersActive() {
+			typography.Caption(strconv.Itoa(len(m.shown)) + " / " + strconv.Itoa(m.rangeCount) + " 条").Mono()
+			if ui.Button("清除筛选").Ghost().Clicked() {
+				m.clearFilters()
+			}
+		}
+	})
+}
+
+// filtersActive reports whether the type or the search field narrows the rows.
+// The query's whitespace is not a filter, matching what refilter applies.
+func (m *Model) filtersActive() bool {
+	return m.kind != "" || strings.TrimSpace(m.query.Text()) != ""
+}
+
+// clearFilters drops the type and the search text, keeping the ledger and time
+// range the user chose.
+func (m *Model) clearFilters() {
+	if m.kind == "" && m.query.Text() == "" {
+		return
+	}
+	m.kind = ""
+	m.query.SetText("")
+	m.refilter()
 }
 
 // recordsToolbarSingleRowWidth is the window width under which the records
@@ -564,9 +625,18 @@ func (m *Model) rowName(i int) string {
 	return strings.Join(append(parts, rec.signedAmount()), " ")
 }
 
-// empty is what the content area says when the time range matches nothing: the
-// page's empty state, with the actions the page offers underneath it.
+// empty is what the content area says when nothing is left. A time range with
+// no records offers the neighbouring ranges; rows hidden by the page's own
+// filters say so and leave the filter bar above in charge of clearing them.
 func (m *Model) empty() {
+	if m.rangeCount > 0 {
+		emptystate.Page(&icons.Search, "没有匹配的记录", "换个搜索词或交易类型，也可以直接记一笔。", func() {
+			if ui.Button("记一笔").Clicked() {
+				m.openComposer()
+			}
+		})
+		return
+	}
 	emptystate.Page(&icons.Wallet, "这个时间范围里没有记录", "换个时间范围，或直接记一笔。", func() {
 		if ui.Button("上月").Secondary().Clicked() {
 			m.lastMonth()
@@ -650,6 +720,8 @@ func (m *Model) refilter() {
 	m.notice = ""
 	m.shown = m.shown[:0]
 	m.stats = [3]int64{}
+	m.rangeCount = 0
+	query := strings.ToLower(strings.TrimSpace(m.query.Text()))
 	for _, rec := range m.records {
 		if rec.ledgerID != m.ledgerID {
 			continue
@@ -659,6 +731,13 @@ func (m *Model) refilter() {
 			continue
 		}
 		if m.rangeEnd != "" && day > m.rangeEnd {
+			continue
+		}
+		m.rangeCount++
+		if query != "" && !rec.matches(query) {
+			continue
+		}
+		if m.kind != "" && rec.kind != m.kind {
 			continue
 		}
 		m.shown = append(m.shown, rec)
@@ -674,6 +753,23 @@ func (m *Model) refilter() {
 
 	m.page = 1
 	m.list.Select(-1)
+}
+
+// matches reports whether a record contains the already lower-cased search
+// text in any field the record is read by: its description, category, tags or
+// type name.
+func (rec record) matches(query string) bool {
+	if strings.Contains(strings.ToLower(rec.description), query) ||
+		strings.Contains(strings.ToLower(rec.category), query) ||
+		strings.Contains(strings.ToLower(kindLabel(rec.kind)), query) {
+		return true
+	}
+	for _, tag := range rec.tags {
+		if strings.Contains(strings.ToLower(tag), query) {
+			return true
+		}
+	}
+	return false
 }
 
 // dateLayout is the local YYYY-MM-DD form the page compares its dates in.
