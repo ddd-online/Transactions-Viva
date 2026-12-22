@@ -5,7 +5,9 @@
 package tagpicker
 
 import (
+	"fmt"
 	"slices"
+	"sync"
 
 	viva "github.com/vivaui/viva/components"
 	"github.com/vivaui/viva/gfx"
@@ -16,7 +18,6 @@ import (
 // Field is one 标签 multi-select and the values it holds. Build it with New and
 // keep it in the page's model.
 type Field struct {
-	tree      gfx.Tree
 	feature   gfx.Scope
 	optionIDs gfx.Scope
 	removeIDs gfx.Scope
@@ -28,6 +29,17 @@ type Field struct {
 	options   []string
 	disabled  bool
 }
+
+var (
+	// Each Field needs option and remove scopes that are unique across the
+	// window. A gfx.Tree numbers its scopes from zero, so two Fields with a
+	// private tree would otherwise give their popup rows the same identities:
+	// a press in one picker would also choose a row in the other. Fields share
+	// one identity tree and take a fresh feature name from it.
+	tagTreeMu  sync.Mutex
+	tagTree    gfx.Tree
+	tagTreeSeq uint64
+)
 
 // Spec is what one paint needs from the page.
 type Spec struct {
@@ -61,9 +73,12 @@ const (
 // New builds a field with identities of its own.
 func New() Field {
 	var field Field
-	field.feature = field.tree.Feature("tag-picker")
-	field.optionIDs = field.tree.Sub(field.feature, field.tree.Name("option"))
-	field.removeIDs = field.tree.Sub(field.feature, field.tree.Name("remove"))
+	tagTreeMu.Lock()
+	tagTreeSeq++
+	field.feature = tagTree.Sub(0, tagTree.Name(fmt.Sprintf("tag-picker-%d", tagTreeSeq)))
+	field.optionIDs = tagTree.Sub(field.feature, tagTree.Name("option"))
+	field.removeIDs = tagTree.Sub(field.feature, tagTree.Name("remove"))
+	tagTreeMu.Unlock()
 	field.state.MatchCaseInsensitive = true
 	return field
 }

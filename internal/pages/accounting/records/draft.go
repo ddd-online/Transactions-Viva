@@ -16,6 +16,17 @@ import (
 
 // Key routes the dialog's canvas controls from the shell's Config.OnKey.
 func (m *Model) Key(event gfx.KeyEvent) gfx.EventResult {
+	if m.filterOpen {
+		for _, condition := range m.filterDraft {
+			if condition == nil {
+				continue
+			}
+			if result, handled := condition.tagPick.Key(event); handled {
+				condition.tags = append(condition.tags[:0], condition.tagPick.Values()...)
+				return result
+			}
+		}
+	}
 	if m.rangePick.Open {
 		if result := m.rangePick.Key(event); result.Handled {
 			return result
@@ -25,11 +36,32 @@ func (m *Model) Key(event gfx.KeyEvent) gfx.EventResult {
 }
 
 // Scroll routes the dialog's popups' wheel from the shell's Config.OnScroll.
-func (m *Model) Scroll(event gfx.ScrollEvent) gfx.EventResult { return m.form.Scroll(event) }
+func (m *Model) Scroll(event gfx.ScrollEvent) gfx.EventResult {
+	if m.filterOpen {
+		for _, condition := range m.filterDraft {
+			if condition != nil && condition.tagPick.Scroll(event) {
+				return gfx.EventResult{Handled: true, Repaint: true}
+			}
+		}
+	}
+	return m.form.Scroll(event)
+}
 
 // TagsEditor is the native editor behind the tags multi-select while it has the
 // focus, for Config.TextInput.
-func (m *Model) TagsEditor(id gfx.ID) *text.Editor { return m.form.Editor(id) }
+func (m *Model) TagsEditor(id gfx.ID) *text.Editor {
+	if m.filterOpen {
+		for _, condition := range m.filterDraft {
+			if condition == nil {
+				continue
+			}
+			if editor := condition.tagPick.Editor(id); editor != nil {
+				return editor
+			}
+		}
+	}
+	return m.form.Editor(id)
+}
 
 // openComposer starts a new record on the day the page is looking at.
 func (m *Model) openComposer() {

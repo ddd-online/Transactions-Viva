@@ -134,7 +134,7 @@ type Model struct {
 	// filter dialog edits its own copy in filterDraft until 应用筛选 commits
 	// it; cancelling leaves the applied conditions untouched.
 	filters          []filterCondition
-	filterDraft      []*filterCondition
+	filterDraft      []*filterDraftCondition
 	filterOpen       bool
 	filterRevealLast bool
 	// rangeCount is how many records the ledger and time range hold before

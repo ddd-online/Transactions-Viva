@@ -1,11 +1,13 @@
 package records
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 	"github.com/vivaui/viva/ui/desktop"
 
@@ -43,7 +45,7 @@ func TestRecordFilterConditions(t *testing.T) {
 
 	// All four fields in one condition must hold for the same record.
 	m.filters = []filterCondition{{
-		kind: kindExpense, category: "餐饮美食", tag: "同事", contains: "午餐",
+		kind: kindExpense, category: "餐饮美食", tags: []string{"同事"}, contains: "午餐",
 	}}
 	m.refilter()
 	if len(m.shown) != 1 || m.shown[0].id != "mock-2" {
@@ -53,8 +55,15 @@ func TestRecordFilterConditions(t *testing.T) {
 		t.Fatalf("AND statistics = %v", m.stats)
 	}
 
+	// Selecting several tags in one condition requires every selected tag.
+	m.filters = []filterCondition{{category: "餐饮美食", tags: []string{"日常", "同事"}}}
+	m.refilter()
+	if len(m.shown) != 1 || m.shown[0].id != "mock-2" {
+		t.Fatalf("a multi-tag AND condition left %+v", m.shown)
+	}
+
 	// Separate conditions are alternatives.
-	m.filters = []filterCondition{{kind: kindIncome}, {tag: "通勤"}}
+	m.filters = []filterCondition{{kind: kindIncome}, {tags: []string{"通勤"}}}
 	m.refilter()
 	want := map[string]bool{
 		"mock-3": true, "mock-4": true, "mock-9": true, "mock-11": true,
@@ -83,33 +92,61 @@ func TestRecordFilterConditions(t *testing.T) {
 	if m.filtersActive() || len(m.shown) != all {
 		t.Fatalf("clearing left %d of %d rows", len(m.shown), all)
 	}
-	if len(m.filterDraft) != 1 || m.filterDraft[0] == nil ||
-		*m.filterDraft[0] != (filterCondition{}) {
+	if len(m.filterDraft) != 1 || !blankFilterDraft(m.filterDraft[0]) {
 		t.Fatal("clearing did not leave one blank draft condition")
 	}
+}
+
+func blankFilterDraft(draft *filterDraftCondition) bool {
+	return draft != nil && draft.kind == "" && draft.category == "" &&
+		len(draft.tags) == 0 && draft.contains == ""
 }
 
 // TestRecordFilterDependencies drops a category or tag when a type change
 // makes it unavailable; a valid pair survives.
 func TestRecordFilterDependencies(t *testing.T) {
 	m, _ := newTestModel(t)
-	condition := &filterCondition{kind: kindExpense, category: "餐饮美食", tag: "同事"}
+	condition := newFilterDraftCondition(filterCondition{
+		kind: kindExpense, category: "餐饮美食", tags: []string{"日常", "同事"},
+	})
 	m.filterKindChanged(condition)
-	if condition.category != "餐饮美食" || condition.tag != "同事" {
+	if condition.category != "餐饮美食" || !slices.Equal(condition.tags, []string{"日常", "同事"}) {
 		t.Fatalf("a valid type change cleared %+v", condition)
 	}
 
 	condition.kind = kindIncome
 	m.filterKindChanged(condition)
-	if condition.category != "" || condition.tag != "" {
-		t.Fatalf("switching to 收入 kept an unavailable category or tag: %+v", condition)
+	if condition.category != "" || !slices.Equal(condition.tags, []string{"日常"}) {
+		t.Fatalf("switching to 收入 left %+v, want only the still-valid 日常 tag", condition)
 	}
 
-	condition = &filterCondition{kind: kindExpense, category: "餐饮美食", tag: "同事"}
+	condition = newFilterDraftCondition(filterCondition{
+		kind: kindExpense, category: "餐饮美食", tags: []string{"日常", "同事"},
+	})
 	condition.category = "交通出行"
 	m.filterCategoryChanged(condition)
-	if condition.tag != "" {
-		t.Fatalf("switching category kept an unavailable tag: %+v", condition)
+	if len(condition.tags) != 0 {
+		t.Fatalf("switching category kept unavailable tags: %+v", condition)
+	}
+}
+
+// TestFilterOptionsComeFromWorkspaceLabels keeps the category and tag
+// choices populated from the workspace's labels even while the current range
+// has no records.
+func TestFilterOptionsComeFromWorkspaceLabels(t *testing.T) {
+	m, _ := newTestModel(t)
+	m.records, m.shown = nil, nil
+	categories := m.filterCategoryChoices(kindExpense, "")
+	for _, want := range []string{"餐饮美食", "交通出行"} {
+		if !slices.Contains(categories, want) {
+			t.Fatalf("empty-range categories lack %q: %v", want, categories)
+		}
+	}
+	tags := m.filterTagChoices(kindExpense, "餐饮美食")
+	for _, want := range []string{"三餐", "外卖"} {
+		if !slices.Contains(tags, want) {
+			t.Fatalf("餐饮美食's tag choices lack %q: %v", want, tags)
+		}
 	}
 }
 
@@ -127,7 +164,7 @@ func TestRecordFilterDraftList(t *testing.T) {
 		t.Fatalf("删除条件 left %d draft conditions", len(m.filterDraft))
 	}
 	m.removeFilterCondition(0)
-	if len(m.filterDraft) != 1 || m.filterDraft[0] == nil || *m.filterDraft[0] != (filterCondition{}) {
+	if len(m.filterDraft) != 1 || !blankFilterDraft(m.filterDraft[0]) {
 		t.Fatalf("removing the last slot left %+v", m.filterDraft)
 	}
 }
@@ -171,14 +208,20 @@ func TestRecordFilterControls(t *testing.T) {
 	pagetest.Click(t, driver, "条件 1 分类")
 	pagetest.Click(t, driver, "工资奖金")
 	pagetest.Click(t, driver, "条件 1 标签")
+	if !pagetest.HasControl(driver, "月薪") || pagetest.HasControl(driver, "三餐") {
+		t.Fatal("the tag options were not narrowed to the chosen category")
+	}
 	pagetest.Click(t, driver, "月薪")
+	if err := driver.Key(gfx.KeyEscape, 0); err != nil {
+		t.Fatal(err)
+	}
 	pagetest.Click(t, driver, "条件 1 描述包含")
 	if err := driver.Type("到账"); err != nil {
 		t.Fatal(err)
 	}
 	pagetest.Advance(t, driver, 100*time.Millisecond)
 	if got := m.filterDraft[0]; got.kind != kindIncome || got.category != "工资奖金" ||
-		got.tag != "月薪" || got.contains != "到账" {
+		!slices.Equal(got.tags, []string{"月薪"}) || got.contains != "到账" {
 		t.Fatalf("the draft condition = %+v", got)
 	}
 	if m.filtersActive() || !pagetest.Shows(driver, "早餐 · 豆浆油条") {
@@ -186,9 +229,9 @@ func TestRecordFilterControls(t *testing.T) {
 	}
 	pagetest.Click(t, driver, "应用筛选")
 	pagetest.Advance(t, driver, 100*time.Millisecond)
-	if m.filterOpen || len(m.filters) != 1 || m.filters[0] != (filterCondition{
-		kind: kindIncome, category: "工资奖金", tag: "月薪", contains: "到账",
-	}) {
+	if m.filterOpen || len(m.filters) != 1 || m.filters[0].kind != kindIncome ||
+		m.filters[0].category != "工资奖金" || !slices.Equal(m.filters[0].tags, []string{"月薪"}) ||
+		m.filters[0].contains != "到账" {
 		t.Fatalf("应用筛选 left open=%v filters=%+v", m.filterOpen, m.filters)
 	}
 	if len(m.shown) != 1 || m.shown[0].description != "工资到账" {
@@ -202,7 +245,7 @@ func TestRecordFilterControls(t *testing.T) {
 	// Cancel keeps the applied condition even after editing the draft.
 	pagetest.Click(t, driver, "筛选")
 	if got := m.filterDraft[0]; got.kind != kindIncome || got.category != "工资奖金" ||
-		got.tag != "月薪" || got.contains != "到账" {
+		!slices.Equal(got.tags, []string{"月薪"}) || got.contains != "到账" {
 		t.Fatalf("the dialog did not prefill the applied condition: %+v", got)
 	}
 	pagetest.Click(t, driver, "条件 1 类型")
@@ -212,8 +255,8 @@ func TestRecordFilterControls(t *testing.T) {
 		t.Fatal("取消 committed an unapplied draft change")
 	}
 
-	// A second condition is OR-ed with the first. Its tag is chosen from tags
-	// present on records even when the default label table does not list it.
+	// A second condition is OR-ed with the first. Its tags are a multi-select
+	// from the chosen category, and all of them must be on the record.
 	pagetest.Click(t, driver, "筛选")
 	pagetest.Click(t, driver, "添加条件")
 	if len(m.filterDraft) != 2 {
@@ -224,23 +267,36 @@ func TestRecordFilterControls(t *testing.T) {
 		t.Fatalf("删除条件 2 left %d draft conditions", len(m.filterDraft))
 	}
 	pagetest.Click(t, driver, "添加条件")
+	pagetest.Click(t, driver, "条件 2 分类")
+	pagetest.Click(t, driver, "餐饮美食")
 	pagetest.Click(t, driver, "条件 2 标签")
 	pagetest.Click(t, driver, "日常")
+	pagetest.Click(t, driver, "同事")
+	if got := m.filterDraft[1].tags; len(got) != 2 ||
+		!slices.Contains(got, "日常") || !slices.Contains(got, "同事") {
+		t.Fatalf("multi-select 标签 kept %v", got)
+	}
+	if err := driver.Key(gfx.KeyEscape, 0); err != nil {
+		t.Fatal(err)
+	}
+	pagetest.Advance(t, driver, 50*time.Millisecond)
 	pagetest.Click(t, driver, "应用筛选")
 	pagetest.Advance(t, driver, 100*time.Millisecond)
-	if len(m.filters) != 2 || len(m.shown) != 5 {
+	if len(m.filters) != 2 || len(m.shown) != 2 {
 		t.Fatalf("the OR filter left %d conditions and %d rows", len(m.filters), len(m.shown))
 	}
 	if !strings.Contains(m.filterSummary(), " 或 ") {
 		t.Fatalf("the summary does not join conditions with 或: %q", m.filterSummary())
 	}
-	for _, want := range []string{"工资到账", "早餐 · 豆浆油条", "午餐 · 公司楼下", "转卖旧相机", "咖啡续杯"} {
+	for _, want := range []string{"工资到账", "午餐 · 公司楼下"} {
 		if !pagetest.Shows(driver, want) {
 			t.Fatalf("the OR filter hid %q", want)
 		}
 	}
-	if pagetest.Shows(driver, "地铁通勤") {
-		t.Fatal("the OR filter left a row satisfying neither condition")
+	for _, hidden := range []string{"早餐 · 豆浆油条", "地铁通勤", "转卖旧相机"} {
+		if pagetest.Shows(driver, hidden) {
+			t.Fatalf("the OR filter left %q, which does not satisfy any condition", hidden)
+		}
 	}
 
 	// 清除筛选 clears both applied conditions and the draft.

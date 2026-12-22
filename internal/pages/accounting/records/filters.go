@@ -9,7 +9,9 @@ import (
 
 	"transactions/internal/components/layout"
 	"transactions/internal/components/selectbox"
+	"transactions/internal/components/tagpicker"
 	"transactions/internal/components/typography"
+	"transactions/internal/domain"
 	"transactions/internal/icons"
 )
 
@@ -20,10 +22,30 @@ var filterKindValues = [...]string{"", kindExpense, kindIncome, kindTransfer}
 // filterCondition is one AND group of the records filter: every field that is
 // set must match the same record. The applied conditions are OR-ed together.
 type filterCondition struct {
-	kind     string // stored transaction type; empty means any
-	category string // exact category; empty means any
-	tag      string // a tag the record carries; empty means any
-	contains string // case-insensitive substring of the description
+	kind     string   // stored transaction type; empty means any
+	category string   // exact category; empty means any
+	tags     []string // every listed tag must be on the record; empty means any
+	contains string   // case-insensitive substring of the description
+}
+
+// filterDraftCondition is one condition in the dialog: its editable values
+// and the tag picker whose popup, query editor and selection belong to that
+// row. Applied conditions keep only the plain filterCondition values.
+type filterDraftCondition struct {
+	filterCondition
+	tagPick tagpicker.Field
+}
+
+func newFilterDraftCondition(condition filterCondition) *filterDraftCondition {
+	draft := &filterDraftCondition{filterCondition: filterCondition{
+		kind:     condition.kind,
+		category: condition.category,
+		tags:     append([]string(nil), condition.tags...),
+		contains: condition.contains,
+	}}
+	draft.tagPick = tagpicker.New()
+	draft.tagPick.SetValues(draft.tags)
+	return draft
 }
 
 // filterOptionLabel names an optional Select's empty value.
@@ -64,8 +86,8 @@ func filterConditionSummary(condition filterCondition) string {
 	if condition.category != "" {
 		parts = append(parts, "分类："+condition.category)
 	}
-	if condition.tag != "" {
-		parts = append(parts, "标签："+condition.tag)
+	if len(condition.tags) > 0 {
+		parts = append(parts, "标签："+strings.Join(condition.tags, "、"))
 	}
 	if condition.contains != "" {
 		parts = append(parts, "描述包含：“"+condition.contains+"”")
@@ -86,7 +108,14 @@ func (rec record) matchesConditions(conditions []filterCondition) bool {
 		if condition.category != "" && rec.category != condition.category {
 			continue
 		}
-		if condition.tag != "" && !slices.Contains(rec.tags, condition.tag) {
+		tagMatched := true
+		for _, tag := range condition.tags {
+			if !slices.Contains(rec.tags, tag) {
+				tagMatched = false
+				break
+			}
+		}
+		if !tagMatched {
 			continue
 		}
 		if condition.contains != "" &&
@@ -103,11 +132,10 @@ func (rec record) matchesConditions(conditions []filterCondition) bool {
 func (m *Model) openFilters() {
 	m.filterDraft = m.filterDraft[:0]
 	for _, condition := range m.filters {
-		copy := condition
-		m.filterDraft = append(m.filterDraft, &copy)
+		m.filterDraft = append(m.filterDraft, newFilterDraftCondition(condition))
 	}
 	if len(m.filterDraft) == 0 {
-		m.filterDraft = append(m.filterDraft, &filterCondition{})
+		m.filterDraft = append(m.filterDraft, newFilterDraftCondition(filterCondition{}))
 	}
 	m.filterRevealLast = false
 	m.filterOpen = true
@@ -121,14 +149,21 @@ func (m *Model) applyFilters() {
 		if draft == nil {
 			continue
 		}
+		tags := make([]string, 0, len(draft.tags))
+		for _, tag := range draft.tags {
+			tag = strings.TrimSpace(tag)
+			if tag != "" && !slices.Contains(tags, tag) {
+				tags = append(tags, tag)
+			}
+		}
 		condition := filterCondition{
 			kind:     draft.kind,
 			category: strings.TrimSpace(draft.category),
-			tag:      strings.TrimSpace(draft.tag),
+			tags:     tags,
 			contains: strings.TrimSpace(draft.contains),
 		}
 		if condition.kind == "" && condition.category == "" &&
-			condition.tag == "" && condition.contains == "" {
+			len(condition.tags) == 0 && condition.contains == "" {
 			continue
 		}
 		conditions = append(conditions, condition)
@@ -143,7 +178,7 @@ func (m *Model) applyFilters() {
 // keeping the ledger and time range the user chose.
 func (m *Model) clearFilters() {
 	m.filters = nil
-	m.filterDraft = []*filterCondition{{}}
+	m.filterDraft = []*filterDraftCondition{newFilterDraftCondition(filterCondition{})}
 	m.filterOpen = false
 	m.filterRevealLast = false
 	m.refilter()
@@ -152,7 +187,7 @@ func (m *Model) clearFilters() {
 // addFilterCondition appends an empty OR group and asks the next paint to
 // reveal it at the end of the scrolling list.
 func (m *Model) addFilterCondition() {
-	m.filterDraft = append(m.filterDraft, &filterCondition{})
+	m.filterDraft = append(m.filterDraft, newFilterDraftCondition(filterCondition{}))
 	m.filterRevealLast = true
 }
 
@@ -164,17 +199,25 @@ func (m *Model) removeFilterCondition(index int) {
 	}
 	m.filterDraft = append(m.filterDraft[:index], m.filterDraft[index+1:]...)
 	if len(m.filterDraft) == 0 {
-		m.filterDraft = append(m.filterDraft, &filterCondition{})
+		m.filterDraft = append(m.filterDraft, newFilterDraftCondition(filterCondition{}))
 	}
 }
 
-// filterCategoryChoices are the categories present in the current ledger and
-// time range under kind, plus an empty 不限 row. The current value is kept even
-// when it belongs to another type or range, so the Select never loses the value
-// it is showing.
+// filterCategoryChoices are the workspace's configured categories under kind,
+// plus categories that only existing records name, and an empty 不限 row. The
+// configured labels come from the workspace read, so the list is populated
+// even when the current range has no records yet.
 func (m *Model) filterCategoryChoices(kind, current string) []string {
-	choices := make([]string, 0, len(m.records)+1)
+	choices := make([]string, 0, len(m.labels.Categories)+len(m.records)+1)
 	choices = append(choices, "")
+	for _, category := range m.labels.Categories {
+		if kind != "" && category.TransactionType != kind {
+			continue
+		}
+		if !slices.Contains(choices, category.Name) {
+			choices = append(choices, category.Name)
+		}
+	}
 	for _, rec := range m.records {
 		if kind != "" && rec.kind != kind {
 			continue
@@ -189,13 +232,14 @@ func (m *Model) filterCategoryChoices(kind, current string) []string {
 	return choices
 }
 
-// filterTagChoices are the tags carried by records in the current ledger and
-// time range under the condition's type and category, with an empty 不限 row
-// and its current value kept. Record tags may not exist in the label table, so
-// the records themselves—not only the configured labels—are the source.
-func (m *Model) filterTagChoices(kind, category, current string) []string {
-	choices := make([]string, 0, len(m.records)+1)
-	choices = append(choices, "")
+// filterTagChoices are the tags configured under the condition's type and
+// category, plus tags carried by existing records under that type and
+// category. The configured labels come from the workspace read, so the picker
+// has options even when the current range is empty.
+func (m *Model) filterTagChoices(kind, category string) []string {
+	choices := make([]string, 0, len(m.labels.Tags)+len(m.records)+1)
+	// Tags already carried by records come first: they are the values this
+	// range actually has, and the picker shows only its first MaxRows rows.
 	for _, rec := range m.records {
 		if kind != "" && rec.kind != kind {
 			continue
@@ -209,32 +253,54 @@ func (m *Model) filterTagChoices(kind, category, current string) []string {
 			}
 		}
 	}
-	if current != "" && !slices.Contains(choices, current) {
-		choices = append(choices, current)
+	for _, tag := range m.labels.Tags {
+		tagCategory, tagKind, ok := domain.ParseLabelKey(tag.CategoryTransactionType)
+		if !ok {
+			continue
+		}
+		if kind != "" && string(tagKind) != kind {
+			continue
+		}
+		if category != "" && tagCategory != category {
+			continue
+		}
+		if !slices.Contains(choices, tag.Name) {
+			choices = append(choices, tag.Name)
+		}
 	}
 	return choices
 }
 
-// filterKindChanged drops a category or tag that no longer belongs under the
-// chosen type, so a condition cannot silently hold a value its options hide.
-func (m *Model) filterKindChanged(condition *filterCondition) {
+// retainFilterTags keeps only the selected tags that the narrowed option list
+// still offers, preserving their order and dropping duplicates.
+func retainFilterTags(tags, choices []string) []string {
+	kept := make([]string, 0, len(tags))
+	for _, tag := range tags {
+		if slices.Contains(choices, tag) && !slices.Contains(kept, tag) {
+			kept = append(kept, tag)
+		}
+	}
+	return kept
+}
+
+// filterKindChanged drops a category or tags that no longer belong under the
+// chosen type, so a condition cannot silently hold values its options hide.
+func (m *Model) filterKindChanged(condition *filterDraftCondition) {
 	if condition.category != "" &&
 		!slices.Contains(m.filterCategoryChoices(condition.kind, ""), condition.category) {
 		condition.category = ""
 	}
-	if condition.tag != "" &&
-		!slices.Contains(m.filterTagChoices(condition.kind, condition.category, ""), condition.tag) {
-		condition.tag = ""
-	}
+	condition.tags = retainFilterTags(condition.tags,
+		m.filterTagChoices(condition.kind, condition.category))
+	condition.tagPick.SetValues(condition.tags)
 }
 
-// filterCategoryChanged drops a tag that no longer belongs under the chosen
+// filterCategoryChanged drops tags that no longer belong under the chosen
 // category.
-func (m *Model) filterCategoryChanged(condition *filterCondition) {
-	if condition.tag != "" &&
-		!slices.Contains(m.filterTagChoices(condition.kind, condition.category, ""), condition.tag) {
-		condition.tag = ""
-	}
+func (m *Model) filterCategoryChanged(condition *filterDraftCondition) {
+	condition.tags = retainFilterTags(condition.tags,
+		m.filterTagChoices(condition.kind, condition.category))
+	condition.tagPick.SetValues(condition.tags)
 }
 
 // filterView is the toolbar's 筛选记录 modal. A condition is one AND group;
@@ -245,7 +311,6 @@ func (m *Model) filterView() {
 	}
 	ui.Modal(&m.filterOpen, "筛选记录", ui.ModalSpec{Width: 720}, func() {
 		ui.Column().FillWidth().Gap(layout.BlockGap).Children(func() {
-			typography.Caption("任意一条条件满足即可；同一条件内的各项需同时满足。")
 			scroll := ui.Scroll().FillWidth().MaxHeight(360).Scrollbars()
 			if m.filterRevealLast {
 				scroll.ScrollState().ScrollToEnd()
@@ -292,13 +357,16 @@ func (m *Model) filterView() {
 
 // filterConditionEditor paints one AND group and reports the delete press to
 // the caller after the whole list has been declared.
-func (m *Model) filterConditionEditor(index int, condition *filterCondition) bool {
+func (m *Model) filterConditionEditor(index int, condition *filterDraftCondition) bool {
 	if condition == nil {
 		return false
 	}
 	theme := ui.PageTheme()
 	number := index + 1
 	removed := false
+	// Each condition owns a tag multi-select with its own input and popup
+	// identities; key the card so two conditions never share that popup.
+	ui.KeyInt(index)
 	ui.Column().FillWidth().Pad(layout.BlockGap).Gap(layout.Gap).
 		Background(theme.Muted).Radius(theme.Metrics.RadiusControl).Children(func() {
 		ui.Row().FillWidth().Items(ui.Center).Children(func() {
@@ -328,9 +396,16 @@ func (m *Model) filterConditionEditor(index int, condition *filterCondition) boo
 			})
 			ui.Column().Grow(1).Basis(0).Gap(4).Children(func() {
 				typography.Caption("标签")
-				selectbox.Select(&condition.tag,
-					m.filterTagChoices(condition.kind, condition.category, condition.tag), filterOptionLabel).
-					Label(fmt.Sprintf("条件 %d 标签", number)).FillWidth()
+				condition.tagPick.View(tagpicker.Spec{
+					Label:       fmt.Sprintf("条件 %d 标签", number),
+					Placeholder: "选择一个或多个标签",
+					Options: func() []string {
+						return m.filterTagChoices(condition.kind, condition.category)
+					},
+					OnChange: func(tags []string) {
+						condition.tags = append(condition.tags[:0], tags...)
+					},
+				})
 			})
 			ui.Column().Grow(1).Basis(0).Gap(4).Children(func() {
 				typography.Caption("描述包含")
