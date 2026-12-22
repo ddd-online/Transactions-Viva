@@ -1,0 +1,346 @@
+package records
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/vivaui/viva/ui"
+
+	"transactions/internal/components/layout"
+	"transactions/internal/components/selectbox"
+	"transactions/internal/components/typography"
+	"transactions/internal/icons"
+)
+
+// filterKindValues are the choices of a condition's type field. The empty
+// value leaves the type unconstrained.
+var filterKindValues = [...]string{"", kindExpense, kindIncome, kindTransfer}
+
+// filterCondition is one AND group of the records filter: every field that is
+// set must match the same record. The applied conditions are OR-ed together.
+type filterCondition struct {
+	kind     string // stored transaction type; empty means any
+	category string // exact category; empty means any
+	tag      string // a tag the record carries; empty means any
+	contains string // case-insensitive substring of the description
+}
+
+// filterOptionLabel names an optional Select's empty value.
+func filterOptionLabel(value string) string {
+	if value == "" {
+		return "不限"
+	}
+	return value
+}
+
+// filterKindLabel is the type field's name for its stored value.
+func filterKindLabel(kind string) string {
+	if kind == "" {
+		return "不限"
+	}
+	return kindLabel(kind)
+}
+
+// filterSummary is the toolbar caption for the applied conditions. Each
+// condition reads as its AND group; several groups are joined by 或.
+func (m *Model) filterSummary() string {
+	parts := make([]string, 0, len(m.filters))
+	for _, condition := range m.filters {
+		summary := filterConditionSummary(condition)
+		if len(m.filters) > 1 {
+			summary = "(" + summary + ")"
+		}
+		parts = append(parts, summary)
+	}
+	return "已筛选：" + strings.Join(parts, " 或 ")
+}
+
+func filterConditionSummary(condition filterCondition) string {
+	parts := make([]string, 0, 4)
+	if condition.kind != "" {
+		parts = append(parts, kindLabel(condition.kind))
+	}
+	if condition.category != "" {
+		parts = append(parts, "分类："+condition.category)
+	}
+	if condition.tag != "" {
+		parts = append(parts, "标签："+condition.tag)
+	}
+	if condition.contains != "" {
+		parts = append(parts, "描述包含：“"+condition.contains+"”")
+	}
+	return strings.Join(parts, " 且 ")
+}
+
+// filtersActive reports whether any condition is applied.
+func (m *Model) filtersActive() bool { return len(m.filters) > 0 }
+
+// matchesConditions reports whether the record satisfies at least one of the
+// conditions, each of which requires all of its own fields to match.
+func (rec record) matchesConditions(conditions []filterCondition) bool {
+	for _, condition := range conditions {
+		if condition.kind != "" && rec.kind != condition.kind {
+			continue
+		}
+		if condition.category != "" && rec.category != condition.category {
+			continue
+		}
+		if condition.tag != "" && !slices.Contains(rec.tags, condition.tag) {
+			continue
+		}
+		if condition.contains != "" &&
+			!strings.Contains(strings.ToLower(rec.description), strings.ToLower(condition.contains)) {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+// filterOpen initialises the dialog from the applied conditions. An empty
+// filter starts with one blank condition, ready to fill.
+func (m *Model) openFilters() {
+	m.filterDraft = m.filterDraft[:0]
+	for _, condition := range m.filters {
+		copy := condition
+		m.filterDraft = append(m.filterDraft, &copy)
+	}
+	if len(m.filterDraft) == 0 {
+		m.filterDraft = append(m.filterDraft, &filterCondition{})
+	}
+	m.filterRevealLast = false
+	m.filterOpen = true
+}
+
+// applyFilters commits the draft. Blank conditions are dropped so an unfilled
+// modal leaves the table unfiltered instead of matching everything.
+func (m *Model) applyFilters() {
+	conditions := make([]filterCondition, 0, len(m.filterDraft))
+	for _, draft := range m.filterDraft {
+		if draft == nil {
+			continue
+		}
+		condition := filterCondition{
+			kind:     draft.kind,
+			category: strings.TrimSpace(draft.category),
+			tag:      strings.TrimSpace(draft.tag),
+			contains: strings.TrimSpace(draft.contains),
+		}
+		if condition.kind == "" && condition.category == "" &&
+			condition.tag == "" && condition.contains == "" {
+			continue
+		}
+		conditions = append(conditions, condition)
+	}
+	m.filters = conditions
+	m.filterOpen = false
+	m.filterRevealLast = false
+	m.refilter()
+}
+
+// clearFilters removes both the applied conditions and the dialog's draft,
+// keeping the ledger and time range the user chose.
+func (m *Model) clearFilters() {
+	m.filters = nil
+	m.filterDraft = []*filterCondition{{}}
+	m.filterOpen = false
+	m.filterRevealLast = false
+	m.refilter()
+}
+
+// addFilterCondition appends an empty OR group and asks the next paint to
+// reveal it at the end of the scrolling list.
+func (m *Model) addFilterCondition() {
+	m.filterDraft = append(m.filterDraft, &filterCondition{})
+	m.filterRevealLast = true
+}
+
+// removeFilterCondition deletes one OR group, keeping a blank one if the last
+// visible group is removed.
+func (m *Model) removeFilterCondition(index int) {
+	if index < 0 || index >= len(m.filterDraft) {
+		return
+	}
+	m.filterDraft = append(m.filterDraft[:index], m.filterDraft[index+1:]...)
+	if len(m.filterDraft) == 0 {
+		m.filterDraft = append(m.filterDraft, &filterCondition{})
+	}
+}
+
+// filterCategoryChoices are the categories present in the current ledger and
+// time range under kind, plus an empty 不限 row. The current value is kept even
+// when it belongs to another type or range, so the Select never loses the value
+// it is showing.
+func (m *Model) filterCategoryChoices(kind, current string) []string {
+	choices := make([]string, 0, len(m.records)+1)
+	choices = append(choices, "")
+	for _, rec := range m.records {
+		if kind != "" && rec.kind != kind {
+			continue
+		}
+		if !slices.Contains(choices, rec.category) {
+			choices = append(choices, rec.category)
+		}
+	}
+	if current != "" && !slices.Contains(choices, current) {
+		choices = append(choices, current)
+	}
+	return choices
+}
+
+// filterTagChoices are the tags carried by records in the current ledger and
+// time range under the condition's type and category, with an empty 不限 row
+// and its current value kept. Record tags may not exist in the label table, so
+// the records themselves—not only the configured labels—are the source.
+func (m *Model) filterTagChoices(kind, category, current string) []string {
+	choices := make([]string, 0, len(m.records)+1)
+	choices = append(choices, "")
+	for _, rec := range m.records {
+		if kind != "" && rec.kind != kind {
+			continue
+		}
+		if category != "" && rec.category != category {
+			continue
+		}
+		for _, tag := range rec.tags {
+			if !slices.Contains(choices, tag) {
+				choices = append(choices, tag)
+			}
+		}
+	}
+	if current != "" && !slices.Contains(choices, current) {
+		choices = append(choices, current)
+	}
+	return choices
+}
+
+// filterKindChanged drops a category or tag that no longer belongs under the
+// chosen type, so a condition cannot silently hold a value its options hide.
+func (m *Model) filterKindChanged(condition *filterCondition) {
+	if condition.category != "" &&
+		!slices.Contains(m.filterCategoryChoices(condition.kind, ""), condition.category) {
+		condition.category = ""
+	}
+	if condition.tag != "" &&
+		!slices.Contains(m.filterTagChoices(condition.kind, condition.category, ""), condition.tag) {
+		condition.tag = ""
+	}
+}
+
+// filterCategoryChanged drops a tag that no longer belongs under the chosen
+// category.
+func (m *Model) filterCategoryChanged(condition *filterCondition) {
+	if condition.tag != "" &&
+		!slices.Contains(m.filterTagChoices(condition.kind, condition.category, ""), condition.tag) {
+		condition.tag = ""
+	}
+}
+
+// filterView is the toolbar's 筛选记录 modal. A condition is one AND group;
+// conditions are OR-ed. Only 应用筛选 commits the draft.
+func (m *Model) filterView() {
+	if !m.filterOpen {
+		return
+	}
+	ui.Modal(&m.filterOpen, "筛选记录", ui.ModalSpec{Width: 720}, func() {
+		ui.Column().FillWidth().Gap(layout.BlockGap).Children(func() {
+			typography.Caption("任意一条条件满足即可；同一条件内的各项需同时满足。")
+			scroll := ui.Scroll().FillWidth().MaxHeight(360).Scrollbars()
+			if m.filterRevealLast {
+				scroll.ScrollState().ScrollToEnd()
+				m.filterRevealLast = false
+			}
+			scroll.Children(func() {
+				ui.Column().FillWidth().Gap(layout.Gap).Children(func() {
+					removeAt := -1
+					for index, condition := range m.filterDraft {
+						if m.filterConditionEditor(index, condition) {
+							removeAt = index
+						}
+						if index < len(m.filterDraft)-1 {
+							ui.Row().FillWidth().Items(ui.Center).Children(func() {
+								typography.Caption("或")
+							})
+						}
+					}
+					if removeAt >= 0 {
+						m.removeFilterCondition(removeAt)
+					}
+				})
+			})
+			ui.Row().FillWidth().Children(func() {
+				if ui.Button("添加条件").Secondary().Icon(icons.Plus).Clicked() {
+					m.addFilterCondition()
+				}
+			})
+		})
+	}, func() {
+		if m.filtersActive() {
+			if ui.Button("清除筛选").Ghost().Clicked() {
+				m.clearFilters()
+			}
+		}
+		if ui.Button("取消").Secondary().Clicked() {
+			m.filterOpen = false
+		}
+		if ui.Button("应用筛选").Clicked() {
+			m.applyFilters()
+		}
+	})
+}
+
+// filterConditionEditor paints one AND group and reports the delete press to
+// the caller after the whole list has been declared.
+func (m *Model) filterConditionEditor(index int, condition *filterCondition) bool {
+	if condition == nil {
+		return false
+	}
+	theme := ui.PageTheme()
+	number := index + 1
+	removed := false
+	ui.Column().FillWidth().Pad(layout.BlockGap).Gap(layout.Gap).
+		Background(theme.Muted).Radius(theme.Metrics.RadiusControl).Children(func() {
+		ui.Row().FillWidth().Items(ui.Center).Children(func() {
+			typography.BodyStrong(fmt.Sprintf("条件 %d", number))
+			ui.Spacer()
+			if len(m.filterDraft) > 1 {
+				if ui.Button(fmt.Sprintf("删除条件 %d", number)).Ghost().Small().Clicked() {
+					removed = true
+				}
+			}
+		})
+		ui.Row().FillWidth().Gap(layout.Gap).Children(func() {
+			ui.Column().Grow(1).Basis(0).Gap(4).Children(func() {
+				typography.Caption("类型")
+				if selectbox.Select(&condition.kind, filterKindValues[:], filterKindLabel).
+					Label(fmt.Sprintf("条件 %d 类型", number)).FillWidth().Changed() {
+					m.filterKindChanged(condition)
+				}
+			})
+			ui.Column().Grow(1).Basis(0).Gap(4).Children(func() {
+				typography.Caption("分类")
+				if selectbox.Select(&condition.category,
+					m.filterCategoryChoices(condition.kind, condition.category), filterOptionLabel).
+					Label(fmt.Sprintf("条件 %d 分类", number)).FillWidth().Changed() {
+					m.filterCategoryChanged(condition)
+				}
+			})
+			ui.Column().Grow(1).Basis(0).Gap(4).Children(func() {
+				typography.Caption("标签")
+				selectbox.Select(&condition.tag,
+					m.filterTagChoices(condition.kind, condition.category, condition.tag), filterOptionLabel).
+					Label(fmt.Sprintf("条件 %d 标签", number)).FillWidth()
+			})
+			ui.Column().Grow(1).Basis(0).Gap(4).Children(func() {
+				typography.Caption("描述包含")
+				field := ui.TextField(&condition.contains,
+					fmt.Sprintf("条件 %d 描述包含", number), "描述中的任意字符").FillWidth()
+				if field.Submitted() {
+					m.applyFilters()
+				}
+			})
+		})
+	})
+	return removed
+}

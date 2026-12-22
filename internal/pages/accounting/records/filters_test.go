@@ -1,27 +1,28 @@
 package records
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/vivaui/viva/app"
-	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 	"github.com/vivaui/viva/ui/desktop"
 
 	"transactions/internal/pages/pagetest"
 )
 
-// TestRecordFilters narrows the page in memory: a type, a search phrase or
-// both, with the statistics following the rows that remain.
-func TestRecordFilters(t *testing.T) {
+// TestRecordFilterConditions checks the two levels of the filter: every set
+// field of one condition is AND-ed, while separate conditions are OR-ed.
+func TestRecordFilterConditions(t *testing.T) {
 	m, _ := newTestModel(t)
 	all := len(m.shown)
 	if all == 0 || m.rangeCount != all {
 		t.Fatalf("all rows = %d, range count = %d", all, m.rangeCount)
 	}
 
-	m.filterKind = kindIncome
+	// A single type condition.
+	m.filters = []filterCondition{{kind: kindIncome}}
 	m.refilter()
 	if len(m.shown) == 0 {
 		t.Fatal("收入 left no rows")
@@ -40,66 +41,100 @@ func TestRecordFilters(t *testing.T) {
 		t.Fatalf("the type filter changed the range count from %d to %d", all, m.rangeCount)
 	}
 
-	m.filterKind = kindExpense
-	m.filterQuery = "通勤"
+	// All four fields in one condition must hold for the same record.
+	m.filters = []filterCondition{{
+		kind: kindExpense, category: "餐饮美食", tag: "同事", contains: "午餐",
+	}}
 	m.refilter()
-	if len(m.shown) == 0 {
-		t.Fatal("支出 + 通勤 left no rows")
+	if len(m.shown) != 1 || m.shown[0].id != "mock-2" {
+		t.Fatalf("the four-field AND condition left %+v", m.shown)
 	}
-	var expense int64
-	for _, rec := range m.shown {
-		if rec.kind != kindExpense || !rec.matches("通勤") {
-			t.Fatalf("支出 + 通勤 left %+v", rec)
-		}
-		expense += rec.amount
-	}
-	if m.stats != [3]int64{0, expense, 0} {
-		t.Fatalf("expense statistics = %v, want [0 %d 0]", m.stats, expense)
+	if m.stats != [3]int64{0, m.shown[0].amount, 0} {
+		t.Fatalf("AND statistics = %v", m.stats)
 	}
 
-	m.filterQuery = "工资"
+	// Separate conditions are alternatives.
+	m.filters = []filterCondition{{kind: kindIncome}, {tag: "通勤"}}
 	m.refilter()
-	if len(m.shown) != 0 || m.rangeCount != all {
-		t.Fatalf("支出 + 工资 left %d rows from %d", len(m.shown), m.rangeCount)
+	want := map[string]bool{
+		"mock-3": true, "mock-4": true, "mock-9": true, "mock-11": true,
+		"mock-14": true, "mock-19": true,
+	}
+	if len(m.shown) != len(want) {
+		t.Fatalf("OR conditions left %d rows, want %d", len(m.shown), len(want))
+	}
+	for _, rec := range m.shown {
+		if !want[rec.id] {
+			t.Fatalf("OR conditions left unexpected row %s", rec.id)
+		}
+	}
+	if m.rangeCount != all {
+		t.Fatalf("the OR filter changed the range count from %d to %d", all, m.rangeCount)
+	}
+
+	// 描述包含 searches the description, not categories or tags.
+	m.filters = []filterCondition{{contains: "交通出行"}}
+	m.refilter()
+	if len(m.shown) != 0 {
+		t.Fatalf("描述包含 matched a non-description field: %+v", m.shown)
 	}
 
 	m.clearFilters()
-	if m.filterKind != "" || m.filterQuery != "" || len(m.shown) != all {
-		t.Fatalf("clearing left kind=%q query=%q rows=%d, want %d",
-			m.filterKind, m.filterQuery, len(m.shown), all)
+	if m.filtersActive() || len(m.shown) != all {
+		t.Fatalf("clearing left %d of %d rows", len(m.shown), all)
+	}
+	if len(m.filterDraft) != 1 || m.filterDraft[0] == nil ||
+		*m.filterDraft[0] != (filterCondition{}) {
+		t.Fatal("clearing did not leave one blank draft condition")
 	}
 }
 
-// TestRecordSearchMatchesRecordFields checks the words the page already shows
-// are the words it searches: description, category, tag and type label.
-func TestRecordSearchMatchesRecordFields(t *testing.T) {
+// TestRecordFilterDependencies drops a category or tag when a type change
+// makes it unavailable; a valid pair survives.
+func TestRecordFilterDependencies(t *testing.T) {
 	m, _ := newTestModel(t)
-	cases := []struct {
-		query, id string
-	}{
-		{"豆浆", "mock-1"},   // description
-		{"交通出行", "mock-3"}, // category
-		{"同事", "mock-2"},   // tag
-		{"支出", "mock-1"},   // transaction type label
+	condition := &filterCondition{kind: kindExpense, category: "餐饮美食", tag: "同事"}
+	m.filterKindChanged(condition)
+	if condition.category != "餐饮美食" || condition.tag != "同事" {
+		t.Fatalf("a valid type change cleared %+v", condition)
 	}
-	for _, test := range cases {
-		m.filterQuery = test.query
-		m.refilter()
-		found := false
-		for _, rec := range m.shown {
-			if rec.id == test.id {
-				found = true
-			}
-		}
-		if !found {
-			t.Errorf("search %q did not find %q", test.query, test.id)
-		}
+
+	condition.kind = kindIncome
+	m.filterKindChanged(condition)
+	if condition.category != "" || condition.tag != "" {
+		t.Fatalf("switching to 收入 kept an unavailable category or tag: %+v", condition)
+	}
+
+	condition = &filterCondition{kind: kindExpense, category: "餐饮美食", tag: "同事"}
+	condition.category = "交通出行"
+	m.filterCategoryChanged(condition)
+	if condition.tag != "" {
+		t.Fatalf("switching category kept an unavailable tag: %+v", condition)
+	}
+}
+
+// TestRecordFilterDraftList exercises the add/remove actions without a dialog:
+// the list always keeps at least one condition slot.
+func TestRecordFilterDraftList(t *testing.T) {
+	m, _ := newTestModel(t)
+	m.openFilters()
+	m.addFilterCondition()
+	if len(m.filterDraft) != 2 {
+		t.Fatalf("添加条件 left %d draft conditions", len(m.filterDraft))
+	}
+	m.removeFilterCondition(1)
+	if len(m.filterDraft) != 1 {
+		t.Fatalf("删除条件 left %d draft conditions", len(m.filterDraft))
+	}
+	m.removeFilterCondition(0)
+	if len(m.filterDraft) != 1 || m.filterDraft[0] == nil || *m.filterDraft[0] != (filterCondition{}) {
+		t.Fatalf("removing the last slot left %+v", m.filterDraft)
 	}
 }
 
 // TestRecordFilterControls drives the real painter and input: 筛选 opens the
-// dialog, 应用筛选 narrows the table, 取消 keeps the applied filters, and the
-// filter can be cleared from the dialog or from the filtered empty state.
+// condition builder, a condition's fields are AND-ed, adding a condition makes
+// another OR group, and clearing restores the rows.
 func TestRecordFilterControls(t *testing.T) {
 	m, _ := newTestModel(t)
 	all := len(m.shown)
@@ -115,109 +150,119 @@ func TestRecordFilterControls(t *testing.T) {
 	if !pagetest.Shows(driver, "早餐 · 豆浆油条") {
 		t.Fatal("the page did not show its unfiltered rows")
 	}
-	if !pagetest.HasControl(driver, "筛选") {
-		t.Fatal("the toolbar has no 筛选 button")
-	}
-	if pagetest.HasControl(driver, "搜索记录") {
-		t.Fatal("the search field is on the page instead of inside the dialog")
+	if pagetest.HasControl(driver, "条件 1 类型") {
+		t.Fatal("the condition fields are on the page instead of inside the dialog")
 	}
 
-	// Opening the dialog alone does not filter; only applying its draft does.
 	pagetest.Click(t, driver, "筛选")
 	if !m.filterOpen || !pagetest.Shows(driver, "筛选记录") {
 		t.Fatal("筛选 did not open the filter dialog")
 	}
-	if !pagetest.HasControl(driver, "搜索记录") {
-		t.Fatal("the filter dialog has no search field")
+	for _, name := range []string{"条件 1 类型", "条件 1 分类", "条件 1 标签", "条件 1 描述包含", "添加条件"} {
+		if !pagetest.HasControl(driver, name) {
+			t.Fatalf("the filter dialog has no %q", name)
+		}
 	}
+
+	// Build one four-field AND condition. Nothing is applied while it is a
+	// draft.
+	pagetest.Click(t, driver, "条件 1 类型")
 	pagetest.Click(t, driver, "收入")
-	if m.filterKind != "" || !pagetest.Shows(driver, "早餐 · 豆浆油条") {
-		t.Fatal("choosing a type in the dialog filtered before 应用筛选")
-	}
-	pagetest.Click(t, driver, "应用筛选")
-	pagetest.Advance(t, driver, 100*time.Millisecond)
-	if m.filterOpen || m.filterKind != kindIncome || m.filterQuery != "" {
-		t.Fatalf("应用筛选 left open=%v kind=%q query=%q", m.filterOpen, m.filterKind, m.filterQuery)
-	}
-	if !pagetest.Shows(driver, "工资到账") || pagetest.Shows(driver, "早餐 · 豆浆油条") {
-		t.Fatal("应用筛选 did not narrow the table to income rows")
-	}
-	if got := len(m.shown); got == 0 || got >= all {
-		t.Fatalf("收入 left %d of %d rows", got, all)
-	}
-	if !pagetest.Shows(driver, "已筛选：收入") || !pagetest.Shows(driver, "共 4 条") {
-		t.Fatal("the toolbar or pager did not report the active income filter")
-	}
-
-	// A cancelled edit keeps the previously applied filter.
-	pagetest.Click(t, driver, "筛选")
-	if m.filterDraftKind != kindIncome {
-		t.Fatalf("the dialog opened with draft kind %q, want 收入", m.filterDraftKind)
-	}
-	pagetest.Click(t, driver, "支出")
-	pagetest.Click(t, driver, "取消")
-	if m.filterKind != kindIncome || pagetest.Shows(driver, "早餐 · 豆浆油条") {
-		t.Fatal("取消 committed an unapplied type change")
-	}
-
-	// A keyword narrows the draft only once it is applied.
-	pagetest.Click(t, driver, "筛选")
-	pagetest.Click(t, driver, "搜索记录")
+	pagetest.Click(t, driver, "条件 1 分类")
+	pagetest.Click(t, driver, "工资奖金")
+	pagetest.Click(t, driver, "条件 1 标签")
+	pagetest.Click(t, driver, "月薪")
+	pagetest.Click(t, driver, "条件 1 描述包含")
 	if err := driver.Type("到账"); err != nil {
 		t.Fatal(err)
 	}
 	pagetest.Advance(t, driver, 100*time.Millisecond)
-	if m.filterQuery != "" || len(m.shown) == 0 || m.shown[0].description != "工资到账" {
-		t.Fatal("typing in the dialog filtered before 应用筛选")
+	if got := m.filterDraft[0]; got.kind != kindIncome || got.category != "工资奖金" ||
+		got.tag != "月薪" || got.contains != "到账" {
+		t.Fatalf("the draft condition = %+v", got)
 	}
-	if !pagetest.Shows(driver, "转卖旧相机") {
-		t.Fatal("the live table changed while the keyword was only a draft")
+	if m.filtersActive() || !pagetest.Shows(driver, "早餐 · 豆浆油条") {
+		t.Fatal("the draft filtered before 应用筛选")
 	}
 	pagetest.Click(t, driver, "应用筛选")
 	pagetest.Advance(t, driver, 100*time.Millisecond)
-	if m.filterQuery != "到账" || len(m.shown) != 1 || m.shown[0].description != "工资到账" {
-		t.Fatalf("搜索工资 left query=%q rows=%v", m.filterQuery, m.shown)
+	if m.filterOpen || len(m.filters) != 1 || m.filters[0] != (filterCondition{
+		kind: kindIncome, category: "工资奖金", tag: "月薪", contains: "到账",
+	}) {
+		t.Fatalf("应用筛选 left open=%v filters=%+v", m.filterOpen, m.filters)
 	}
-	if pagetest.Shows(driver, "转卖旧相机") {
-		t.Fatal("the applied keyword left another income row visible")
+	if len(m.shown) != 1 || m.shown[0].description != "工资到账" {
+		t.Fatalf("the AND condition left %+v", m.shown)
 	}
-	if !pagetest.Shows(driver, "已筛选：收入 · “到账”") {
-		t.Fatal("the toolbar did not summarize the active type and keyword")
+	if !pagetest.Shows(driver, "已筛选：收入") ||
+		!pagetest.Shows(driver, "共 1 条") {
+		t.Fatal("the toolbar or pager did not report the applied condition")
 	}
 
-	// 清除筛选 in the dialog clears both filters and closes it.
+	// Cancel keeps the applied condition even after editing the draft.
 	pagetest.Click(t, driver, "筛选")
-	if m.filterDraftQuery.Text() != "到账" {
-		t.Fatalf("the dialog did not prefill the applied keyword: %q", m.filterDraftQuery.Text())
+	if got := m.filterDraft[0]; got.kind != kindIncome || got.category != "工资奖金" ||
+		got.tag != "月薪" || got.contains != "到账" {
+		t.Fatalf("the dialog did not prefill the applied condition: %+v", got)
 	}
+	pagetest.Click(t, driver, "条件 1 类型")
+	pagetest.Click(t, driver, "转账")
+	pagetest.Click(t, driver, "取消")
+	if len(m.filters) != 1 || m.filters[0].kind != kindIncome || len(m.shown) != 1 {
+		t.Fatal("取消 committed an unapplied draft change")
+	}
+
+	// A second condition is OR-ed with the first. Its tag is chosen from tags
+	// present on records even when the default label table does not list it.
+	pagetest.Click(t, driver, "筛选")
+	pagetest.Click(t, driver, "添加条件")
+	if len(m.filterDraft) != 2 {
+		t.Fatalf("添加条件 left %d draft conditions", len(m.filterDraft))
+	}
+	pagetest.Click(t, driver, "删除条件 2")
+	if len(m.filterDraft) != 1 {
+		t.Fatalf("删除条件 2 left %d draft conditions", len(m.filterDraft))
+	}
+	pagetest.Click(t, driver, "添加条件")
+	pagetest.Click(t, driver, "条件 2 标签")
+	pagetest.Click(t, driver, "日常")
+	pagetest.Click(t, driver, "应用筛选")
+	pagetest.Advance(t, driver, 100*time.Millisecond)
+	if len(m.filters) != 2 || len(m.shown) != 5 {
+		t.Fatalf("the OR filter left %d conditions and %d rows", len(m.filters), len(m.shown))
+	}
+	if !strings.Contains(m.filterSummary(), " 或 ") {
+		t.Fatalf("the summary does not join conditions with 或: %q", m.filterSummary())
+	}
+	for _, want := range []string{"工资到账", "早餐 · 豆浆油条", "午餐 · 公司楼下", "转卖旧相机", "咖啡续杯"} {
+		if !pagetest.Shows(driver, want) {
+			t.Fatalf("the OR filter hid %q", want)
+		}
+	}
+	if pagetest.Shows(driver, "地铁通勤") {
+		t.Fatal("the OR filter left a row satisfying neither condition")
+	}
+
+	// 清除筛选 clears both applied conditions and the draft.
+	pagetest.Click(t, driver, "筛选")
 	pagetest.Click(t, driver, "清除筛选")
 	pagetest.Advance(t, driver, 100*time.Millisecond)
-	if m.filterOpen || m.filterKind != "" || m.filterQuery != "" {
-		t.Fatalf("清除筛选 left open=%v kind=%q query=%q", m.filterOpen, m.filterKind, m.filterQuery)
-	}
-	if m.filterDraftKind != "" || m.filterDraftQuery.Text() != "" {
-		t.Fatal("清除筛选 left the draft behind")
-	}
-	if len(m.shown) != all || !pagetest.Shows(driver, "早餐 · 豆浆油条") {
+	if m.filterOpen || m.filtersActive() || len(m.shown) != all ||
+		!pagetest.Shows(driver, "早餐 · 豆浆油条") {
 		t.Fatal("清除筛选 did not restore every row")
 	}
 
-	// A keyword without matches shows the filtered empty state, whose button
-	// clears the filter without touching the ledger or time range.
+	// A description substring with no matches shows the filtered empty state,
+	// whose button clears the filter and restores the rows.
 	pagetest.Click(t, driver, "筛选")
-	pagetest.Click(t, driver, "搜索记录")
+	pagetest.Click(t, driver, "条件 1 描述包含")
 	if err := driver.Type("没有这样的记录"); err != nil {
 		t.Fatal(err)
 	}
-	if err := driver.Key(gfx.KeyEnter, 0); err != nil {
-		t.Fatal(err)
-	}
+	pagetest.Click(t, driver, "应用筛选")
 	pagetest.Advance(t, driver, 100*time.Millisecond)
-	if m.filterOpen || m.filterQuery != "没有这样的记录" {
-		t.Fatalf("Enter did not apply the keyword: open=%v query=%q", m.filterOpen, m.filterQuery)
-	}
 	if !pagetest.Shows(driver, "没有匹配的记录") {
-		t.Fatal("a search without matches did not show the filtered empty state")
+		t.Fatal("a condition without matches did not show the filtered empty state")
 	}
 	pagetest.Click(t, driver, "清除筛选")
 	pagetest.Advance(t, driver, 100*time.Millisecond)

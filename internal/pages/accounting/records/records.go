@@ -38,10 +38,6 @@ const (
 	kindTransfer = string(domain.KindTransfer)
 )
 
-// recordKindFilters are the choices of the records' type filter, in display
-// order. The empty value shows every type.
-var recordKindFilters = [...]string{"", kindExpense, kindIncome, kindTransfer}
-
 // Column widths shared by the table header and its rows.
 const (
 	recordDateWidth     = float32(78)
@@ -134,15 +130,13 @@ type Model struct {
 	// unsorted until a header is clicked; each click cycles its column.
 	sorts []sortKey
 
-	// filterKind and filterQuery are the filters applied to the rows: kind is
-	// one transaction type or empty for all of them, query is the trimmed
-	// search text. The draft fields hold the edits of the filter dialog until
-	// 应用筛选 commits them; cancelling leaves the applied pair untouched.
-	filterKind       string
-	filterQuery      string
+	// filters are the conditions applied to the rows, combined with OR. The
+	// filter dialog edits its own copy in filterDraft until 应用筛选 commits
+	// it; cancelling leaves the applied conditions untouched.
+	filters          []filterCondition
+	filterDraft      []*filterCondition
 	filterOpen       bool
-	filterDraftKind  string
-	filterDraftQuery ui.Field
+	filterRevealLast bool
 	// rangeCount is how many records the ledger and time range hold before
 	// the filters. It distinguishes an empty range from a filtered-out result.
 	rangeCount int
@@ -384,93 +378,6 @@ func (m *Model) toolbar() {
 	})
 }
 
-func recordKindFilterLabel(kind string) string {
-	if kind == "" {
-		return "全部"
-	}
-	return kindLabel(kind)
-}
-
-// filterView is the filter dialog opened from the toolbar: the transaction
-// type and the keyword, prefilled with the applied pair. Only 应用筛选 (or Enter
-// in the search field) commits the draft; cancelling leaves the table as it is.
-func (m *Model) filterView() {
-	if !m.filterOpen {
-		return
-	}
-	ui.Modal(&m.filterOpen, "筛选记录", ui.ModalSpec{Width: 440}, func() {
-		ui.Column().FillWidth().Gap(layout.BlockGap).Children(func() {
-			ui.Column().Gap(6).Children(func() {
-				typography.Caption("交易类型")
-				ui.Choice(&m.filterDraftKind, recordKindFilters[:], recordKindFilterLabel)
-			})
-			ui.Column().Gap(6).Children(func() {
-				typography.Caption("搜索记录")
-				field := ui.TextField(&m.filterDraftQuery, "搜索记录", "搜索描述、分类或标签").
-					FillWidth().AutoFocus()
-				if field.Submitted() {
-					m.applyFilters()
-				}
-			})
-		})
-	}, func() {
-		if m.filtersActive() {
-			if ui.Button("清除筛选").Ghost().Clicked() {
-				m.clearFilters()
-			}
-		}
-		if ui.Button("取消").Secondary().Clicked() {
-			m.filterOpen = false
-		}
-		if ui.Button("应用筛选").Clicked() {
-			m.applyFilters()
-		}
-	})
-}
-
-// openFilters opens the dialog with the applied filters as the draft.
-func (m *Model) openFilters() {
-	m.filterDraftKind = m.filterKind
-	m.filterDraftQuery.SetText(m.filterQuery)
-	m.filterOpen = true
-}
-
-// applyFilters commits the dialog's draft and narrows the table.
-func (m *Model) applyFilters() {
-	m.filterKind = m.filterDraftKind
-	m.filterQuery = strings.TrimSpace(m.filterDraftQuery.Text())
-	m.filterOpen = false
-	m.refilter()
-}
-
-// filtersActive reports whether a type or keyword narrows the rows.
-func (m *Model) filtersActive() bool {
-	return m.filterKind != "" || m.filterQuery != ""
-}
-
-// filterSummary names the active filters beside the toolbar's filter button.
-func (m *Model) filterSummary() string {
-	parts := make([]string, 0, 2)
-	if m.filterKind != "" {
-		parts = append(parts, kindLabel(m.filterKind))
-	}
-	if m.filterQuery != "" {
-		parts = append(parts, "“"+m.filterQuery+"”")
-	}
-	return "已筛选：" + strings.Join(parts, " · ")
-}
-
-// clearFilters drops the applied and draft filters, keeping the ledger and
-// time range the user chose. It also closes the filter dialog when called
-// from there.
-func (m *Model) clearFilters() {
-	m.filterKind, m.filterQuery = "", ""
-	m.filterDraftKind = ""
-	m.filterDraftQuery.SetText("")
-	m.filterOpen = false
-	m.refilter()
-}
-
 // recordsToolbarSingleRowWidth is the window width under which the records
 // toolbar stacks: the time range plus its grain strip needs about 800 px of
 // content, which is a 1020 px window once the shell is taken off.
@@ -689,7 +596,7 @@ func (m *Model) rowName(i int) string {
 // filters say so and offer to clear them.
 func (m *Model) empty() {
 	if m.rangeCount > 0 {
-		emptystate.Page(&icons.Search, "没有匹配的记录", "换个搜索词或交易类型，也可以直接记一笔。", func() {
+		emptystate.Page(&icons.Search, "没有匹配的记录", "换个搜索条件，也可以直接记一笔。", func() {
 			if m.filtersActive() {
 				if ui.Button("清除筛选").Outline().Clicked() {
 					m.clearFilters()
@@ -786,7 +693,6 @@ func (m *Model) refilter() {
 	m.shown = m.shown[:0]
 	m.stats = [3]int64{}
 	m.rangeCount = 0
-	query := strings.ToLower(m.filterQuery)
 	for _, rec := range m.records {
 		if rec.ledgerID != m.ledgerID {
 			continue
@@ -799,10 +705,7 @@ func (m *Model) refilter() {
 			continue
 		}
 		m.rangeCount++
-		if query != "" && !rec.matches(query) {
-			continue
-		}
-		if m.filterKind != "" && rec.kind != m.filterKind {
+		if len(m.filters) > 0 && !rec.matchesConditions(m.filters) {
 			continue
 		}
 		m.shown = append(m.shown, rec)
@@ -818,23 +721,6 @@ func (m *Model) refilter() {
 
 	m.page = 1
 	m.list.Select(-1)
-}
-
-// matches reports whether a record contains the already lower-cased search
-// text in any field the record is read by: its description, category, tags or
-// type name.
-func (rec record) matches(query string) bool {
-	if strings.Contains(strings.ToLower(rec.description), query) ||
-		strings.Contains(strings.ToLower(rec.category), query) ||
-		strings.Contains(strings.ToLower(kindLabel(rec.kind)), query) {
-		return true
-	}
-	for _, tag := range rec.tags {
-		if strings.Contains(strings.ToLower(tag), query) {
-			return true
-		}
-	}
-	return false
 }
 
 // dateLayout is the local YYYY-MM-DD form the page compares its dates in.
