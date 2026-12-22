@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 
 	"transactions/internal/components/layout"
@@ -309,7 +310,10 @@ func (m *Model) filterView() {
 	if !m.filterOpen {
 		return
 	}
-	ui.Modal(&m.filterOpen, "筛选记录", ui.ModalSpec{Width: 720}, func() {
+	typeFocus := ui.ID()
+	ui.Modal(&m.filterOpen, "筛选记录", ui.ModalSpec{
+		Width: 720, InitialFocus: typeFocus,
+	}, func() {
 		ui.Column().FillWidth().Gap(layout.BlockGap).Children(func() {
 			scroll := ui.Scroll().FillWidth().MaxHeight(360).Scrollbars()
 			if m.filterRevealLast {
@@ -320,7 +324,7 @@ func (m *Model) filterView() {
 				ui.Column().FillWidth().Gap(layout.Gap).Children(func() {
 					removeAt := -1
 					for index, condition := range m.filterDraft {
-						if m.filterConditionEditor(index, condition) {
+						if m.filterConditionEditor(index, condition, typeFocus) {
 							removeAt = index
 						}
 						if index < len(m.filterDraft)-1 {
@@ -341,23 +345,26 @@ func (m *Model) filterView() {
 			})
 		})
 	}, func() {
-		if m.filtersActive() {
-			if ui.Button("清除筛选").Ghost().Clicked() {
-				m.clearFilters()
+		ui.Row().FillWidth().Gap(layout.Gap).Items(ui.Center).Children(func() {
+			if m.filtersActive() {
+				if ui.Button("清除筛选").Ghost().Clicked() {
+					m.clearFilters()
+				}
 			}
-		}
-		if ui.Button("取消").Secondary().Clicked() {
-			m.filterOpen = false
-		}
-		if ui.Button("应用筛选").Clicked() {
-			m.applyFilters()
-		}
+			ui.Spacer()
+			if ui.Button("取消").Secondary().Clicked() {
+				m.filterOpen = false
+			}
+			if ui.Button("应用筛选").Clicked() {
+				m.applyFilters()
+			}
+		})
 	})
 }
 
 // filterConditionEditor paints one AND group and reports the delete press to
 // the caller after the whole list has been declared.
-func (m *Model) filterConditionEditor(index int, condition *filterDraftCondition) bool {
+func (m *Model) filterConditionEditor(index int, condition *filterDraftCondition, initialFocus gfx.ID) bool {
 	if condition == nil {
 		return false
 	}
@@ -384,7 +391,11 @@ func (m *Model) filterConditionEditor(index int, condition *filterDraftCondition
 			// columns so neither clips at the modal's narrow width.
 			ui.Column().Grow(3).Basis(0).Gap(4).Children(func() {
 				typography.Caption("类型")
-				if selectbox.Select(&condition.kind, filterKindValues[:], filterKindLabel).
+				var opts []ui.Option
+				if index == 0 && !initialFocus.IsZero() {
+					opts = append(opts, ui.WithID(initialFocus))
+				}
+				if selectbox.Select(&condition.kind, filterKindValues[:], filterKindLabel, opts...).
 					Label(fmt.Sprintf("条件 %d 类型", number)).FillWidth().Changed() {
 					m.filterKindChanged(condition)
 				}
@@ -399,11 +410,18 @@ func (m *Model) filterConditionEditor(index int, condition *filterDraftCondition
 			})
 			ui.Column().Grow(4).Basis(0).Gap(4).Children(func() {
 				typography.Caption("标签")
+				choices := m.filterTagChoices(condition.kind, condition.category)
+				placeholder := "选择标签"
+				disabled := len(choices) == 0 && len(condition.tags) == 0
+				if disabled {
+					placeholder = "没有可选标签"
+				}
 				condition.tagPick.View(tagpicker.Spec{
 					Label:       fmt.Sprintf("条件 %d 标签", number),
-					Placeholder: "选择标签",
+					Placeholder: placeholder,
+					Disabled:    disabled,
 					Options: func() []string {
-						return m.filterTagChoices(condition.kind, condition.category)
+						return choices
 					},
 					OnChange: func(tags []string) {
 						condition.tags = append(condition.tags[:0], tags...)

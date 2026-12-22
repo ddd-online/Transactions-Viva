@@ -348,7 +348,8 @@ func (m *Model) toolbar() {
 		// summary and the two buttons spaced in both toolbar layouts.
 		ui.Row().Gap(layout.Gap).Items(ui.Center).Children(func() {
 			if m.filtersActive() {
-				typography.Caption(m.filterSummary()).MaxWidth(160).Ellipsis()
+				typography.Caption(m.filterSummary()).MaxWidth(160).Ellipsis().
+					EllipsisTooltip(true)
 			}
 			filter := ui.Button("筛选").Outline()
 			if m.filtersActive() {

@@ -38,8 +38,8 @@ func Combo[T comparable](value *T, choices []T, nameOf func(T) string, label str
 // DrawOver runs once the select itself is painted, which is where the group
 // belongs; ending it there keeps the motion on the list and leaves the page
 // still. Remove this wrapper when the framework ends the group itself.
-func Select[T comparable](value *T, choices []T, label func(T) string) ui.Box {
-	box := ui.Select(value, choices, label)
+func Select[T comparable](value *T, choices []T, label func(T) string, opts ...ui.Option) ui.Box {
+	box := ui.Select(value, choices, label, opts...)
 	if len(choices) == 0 {
 		box = box.Disabled(true)
 	}

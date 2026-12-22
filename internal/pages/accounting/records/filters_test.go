@@ -102,6 +102,16 @@ func blankFilterDraft(draft *filterDraftCondition) bool {
 		len(draft.tags) == 0 && draft.contains == ""
 }
 
+func focusedControlLabel(driver *app.Driver) string {
+	snapshot := driver.Snapshot()
+	for _, hit := range snapshot.Hits {
+		if hit.ID == snapshot.Focused {
+			return hit.Label
+		}
+	}
+	return ""
+}
+
 // TestRecordFilterDependencies drops a category or tag when a type change
 // makes it unavailable; a valid pair survives.
 func TestRecordFilterDependencies(t *testing.T) {
@@ -198,6 +208,20 @@ func TestRecordFilterControls(t *testing.T) {
 	for _, name := range []string{"条件 1 类型", "条件 1 分类", "条件 1 标签", "条件 1 描述包含", "添加条件"} {
 		if !pagetest.HasControl(driver, name) {
 			t.Fatalf("the filter dialog has no %q", name)
+		}
+	}
+	if got := focusedControlLabel(driver); got != "条件 1 类型" {
+		t.Fatalf("the dialog opened with focus on %q, want 条件 1 类型", got)
+	}
+	for _, want := range []string{"条件 1 分类", "条件 1 标签", "条件 1 描述包含", "添加条件", "取消", "应用筛选"} {
+		if err := driver.Key(gfx.KeyTab, 0); err != nil {
+			t.Fatal(err)
+		}
+		if err := driver.Paint(); err != nil {
+			t.Fatal(err)
+		}
+		if got := focusedControlLabel(driver); got != want {
+			t.Fatalf("Tab focused %q, want %q", got, want)
 		}
 	}
 
@@ -307,6 +331,21 @@ func TestRecordFilterControls(t *testing.T) {
 		!pagetest.Shows(driver, "早餐 · 豆浆油条") {
 		t.Fatal("清除筛选 did not restore every row")
 	}
+
+	// A category without any configured or used tags disables its tag picker
+	// and says why, instead of opening an empty popup.
+	pagetest.Click(t, driver, "筛选")
+	pagetest.Click(t, driver, "条件 1 分类")
+	pagetest.Click(t, driver, "贷款还款")
+	if !pagetest.Shows(driver, "没有可选标签") {
+		t.Fatal("a category without tags did not explain its disabled tag picker")
+	}
+	if _, ok := pagetest.FindHit(driver, func(hit gfx.Hit) bool {
+		return hit.Label == "条件 1 标签" && hit.Disabled
+	}); !ok {
+		t.Fatal("the tag picker stayed enabled when it had no options")
+	}
+	pagetest.Click(t, driver, "取消")
 
 	// A description substring with no matches shows the filtered empty state,
 	// whose button clears the filter and restores the rows.
