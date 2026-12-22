@@ -324,7 +324,7 @@ func (m *Model) filterView() {
 							removeAt = index
 						}
 						if index < len(m.filterDraft)-1 {
-							ui.Row().FillWidth().Items(ui.Center).Children(func() {
+							ui.Row().FillWidth().Items(ui.Center).Justify(ui.Center).Children(func() {
 								typography.Caption("或")
 							})
 						}
@@ -379,14 +379,17 @@ func (m *Model) filterConditionEditor(index int, condition *filterDraftCondition
 			}
 		})
 		ui.Row().FillWidth().Gap(layout.Gap).Children(func() {
-			ui.Column().Grow(1).Basis(0).Gap(4).Children(func() {
+			// 标签 carries chips and two lines of placeholder; 描述包含 carries
+			// free text. They take a little more room than the two short-select
+			// columns so neither clips at the modal's narrow width.
+			ui.Column().Grow(3).Basis(0).Gap(4).Children(func() {
 				typography.Caption("类型")
 				if selectbox.Select(&condition.kind, filterKindValues[:], filterKindLabel).
 					Label(fmt.Sprintf("条件 %d 类型", number)).FillWidth().Changed() {
 					m.filterKindChanged(condition)
 				}
 			})
-			ui.Column().Grow(1).Basis(0).Gap(4).Children(func() {
+			ui.Column().Grow(3).Basis(0).Gap(4).Children(func() {
 				typography.Caption("分类")
 				if selectbox.Select(&condition.category,
 					m.filterCategoryChoices(condition.kind, condition.category), filterOptionLabel).
@@ -394,11 +397,11 @@ func (m *Model) filterConditionEditor(index int, condition *filterDraftCondition
 					m.filterCategoryChanged(condition)
 				}
 			})
-			ui.Column().Grow(1).Basis(0).Gap(4).Children(func() {
+			ui.Column().Grow(4).Basis(0).Gap(4).Children(func() {
 				typography.Caption("标签")
 				condition.tagPick.View(tagpicker.Spec{
 					Label:       fmt.Sprintf("条件 %d 标签", number),
-					Placeholder: "选择一个或多个标签",
+					Placeholder: "选择标签",
 					Options: func() []string {
 						return m.filterTagChoices(condition.kind, condition.category)
 					},
@@ -407,7 +410,7 @@ func (m *Model) filterConditionEditor(index int, condition *filterDraftCondition
 					},
 				})
 			})
-			ui.Column().Grow(1).Basis(0).Gap(4).Children(func() {
+			ui.Column().Grow(4).Basis(0).Gap(4).Children(func() {
 				typography.Caption("描述包含")
 				field := ui.TextField(&condition.contains,
 					fmt.Sprintf("条件 %d 描述包含", number), "描述中的任意字符").FillWidth()
