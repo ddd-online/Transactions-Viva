@@ -125,15 +125,19 @@ type snapshot struct {
 	sel    text.Range
 }
 
-// bodyCommand is one command of a block menu: what it turns the block into (or
-// that it deletes it), with the icon and the chord both menus show for it. The
-// chord is declared where the action is (see blockShortcuts), so the hint on the
-// row is the shortcut that works, not a label of one.
+// bodyCommand is one command of a block menu: what it turns the block into, what
+// it inserts, where it moves it, or that it deletes it, with the icon and the
+// chord both menus show for it. The chord is declared where the action is (see
+// blockShortcuts), so the hint on the row is the shortcut that works, not a
+// label of one.
 type bodyCommand struct {
 	label string
 	kind  string
 	level int
-	icon  gfx.Icon
+	// move is -1 for one block toward the top and +1 for one toward the bottom;
+	// zero means the command is a kind, insertion or removal instead.
+	move int
+	icon gfx.Icon
 	// modifiers zero means the command has no chord of its own; hint is then what
 	// the row shows at its trailing edge — the marks that are the command, as the
 	// "---" that makes a divider is, or nothing at all.
@@ -188,15 +192,6 @@ func (m *Model) bodyView() {
 	if m.selected == "" {
 		m.area = nil
 		return
-	}
-	// A drag keeps the grip it took hold of: the source of a drag must be
-	// declared every paint, or the framework cancels the drag.
-	if m.blockDrag.Dragging() {
-		if m.dragBlock < 0 {
-			m.dragBlock = m.gripBlock
-		}
-	} else {
-		m.dragBlock = -1
 	}
 	// The note owns its offset: the wheel (Scroll), the caret and a drag on the
 	// bar write it, and the area places the blocks at it in this same paint. The
@@ -492,6 +487,7 @@ func (m *Model) drawBody(d *ui.DrawContext) {
 	m.bodyLayout.column = column
 	focused := d.State.Focused
 	offsetY := bodyOffset(rect)
+	m.updateBlockDragDrop(rect)
 
 	// The body's text hit is declared before its contents, so a code block's head
 	// controls and a picture's resize handle are hits over it, not under it. The
@@ -511,6 +507,7 @@ func (m *Model) drawBody(d *ui.DrawContext) {
 	m.paintListMarkers(canvas, theme, column, offsetY)
 	m.paintText(canvas, theme, rect, column, offsetY)
 	m.paintCaret(canvas, theme, column, offsetY, focused)
+	m.paintBlockDrag(canvas, theme, rect, column, offsetY, width)
 	canvas.Unclip()
 
 	m.blockDrops(d)

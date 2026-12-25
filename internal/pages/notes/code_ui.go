@@ -472,6 +472,16 @@ func (m *Model) codeBlockMenu(items *ui.MenuItems, block int) {
 		}
 	}
 	items.Separator()
+	if items.Item("上移一块").Icon(icons.ArrowUpWideNarrow).Disabled(block <= 0).Clicked() {
+		m.chooseBlockMenu(block, bodyCommand{label: "上移一块", move: -1, icon: icons.ArrowUpWideNarrow})
+		return
+	}
+	if items.Item("下移一块").Icon(icons.ArrowDownNarrowWide).
+		Disabled(block >= len(m.draft.blocks())-1).Clicked() {
+		m.chooseBlockMenu(block, bodyCommand{label: "下移一块", move: 1, icon: icons.ArrowDownNarrowWide})
+		return
+	}
+	items.Separator()
 	if items.Item("删除块").Icon(icons.Trash2).Destructive().Clicked() {
 		m.deleteBlock(block)
 	}

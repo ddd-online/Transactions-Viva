@@ -22,8 +22,8 @@ import (
 const (
 	// partImageGrip is the picture's resize handle inside the body control.
 	partImageGrip = 20
-	// partDropBase is the first block drop target's part number.
-	partDropBase = 100
+	// partBodyDrop is the body-wide drop target's part number.
+	partBodyDrop = 100
 	// blockWashInset is how far the band behind a marked block reaches past its
 	// text column on each side: the wash holds the block, it does not wrap it.
 	blockWashInset float32 = 8
@@ -92,6 +92,8 @@ var gripCommands = []bodyCommand{
 	{label: "插入图片", kind: domain.NoteBlockImage, icon: icons.Image,
 		modifiers: ui.Primary | ui.Alt, key: "i"},
 	{label: "插入分隔线", kind: domain.NoteBlockDivider, icon: icons.Minus, hint: "---"},
+	{label: "上移一块", move: -1, icon: icons.ArrowUpWideNarrow},
+	{label: "下移一块", move: 1, icon: icons.ArrowDownNarrowWide},
 	{label: "删除块", icon: icons.Trash2},
 }
 
@@ -99,6 +101,7 @@ var gripCommands = []bodyCommand{
 const (
 	commandGroupTurn = iota
 	commandGroupInsert
+	commandGroupMove
 	commandGroupRemove
 )
 
@@ -107,6 +110,8 @@ const (
 // block, no kind removes.
 func (command bodyCommand) group() int {
 	switch {
+	case command.move != 0:
+		return commandGroupMove
 	case command.kind == "":
 		return commandGroupRemove
 	case command.kind == domain.NoteBlockImage, command.kind == domain.NoteBlockDivider:
@@ -184,6 +189,14 @@ func (m *Model) blockGrip(block int) {
 		Hover(ui.Look{}.Background(state.Selected(*theme))).
 		Pressed(ui.Look{}.Background(state.Pressed(*theme))).
 		Focus(ui.Look{}.Ring(2, theme.Ring))
+	grip = grip.HitOutset(gripHitOutset, gripHitOutset, gripHitOutset, gripHitOutset)
+	if m.blockDrag.Dragging() {
+		cursor := gfx.PointerCursorGrabbing
+		if m.dropSlot < 0 {
+			cursor = gfx.PointerCursorNotAllowed
+		}
+		grip = grip.HitWith(grip.N().ID, "块操作", gfx.HitOptions{Role: gfx.RoleButton, Cursor: cursor})
+	}
 	grip.Children(func() {
 		// The mark says what the block is: the paragraph sign for prose, the same
 		// glyphs both menus print for code and the two list kinds, and nothing
@@ -294,24 +307,24 @@ func (m *Model) blockWash() int {
 // first and last glyph of a line never touch the band's edge. The block stays
 // where it is: the band is the only thing that changes.
 func (m *Model) paintBlockWash(canvas *gfx.Canvas, theme *ui.Theme, column, offsetY, width float32) {
+	paint := func(block int, color gfx.Color) {
+		if band, ok := m.blockBand(block, column, offsetY, width); ok {
+			canvas.Rounded(band, theme.Metrics.RadiusItem(), color)
+		}
+	}
+	if m.blockDrag.Dragging() {
+		paint(m.dragBlock, theme.Hover)
+		return
+	}
 	block := m.blockWash()
-	if block < 0 {
-		return
+	if block >= 0 {
+		paint(block, theme.Hover)
 	}
-	row, ok := m.firstRowOfBlock(block)
-	if !ok {
-		return
+	if fade := m.blockFlashFade(); fade > 0 && m.flashBlock != block {
+		color := theme.Hover
+		color.Alpha *= fade
+		paint(m.flashBlock, color)
 	}
-	band := gfx.Rect{
-		X:      column - blockWashInset,
-		Y:      offsetY + row.y,
-		Width:  width + 2*blockWashInset,
-		Height: m.blockHeight(block),
-	}
-	if band.Width <= 0 || band.Height <= 0 {
-		return
-	}
-	canvas.Rounded(band, theme.Metrics.RadiusItem(), theme.Hover)
 }
 
 // blockMenuItems declares one block's commands. Every kind offers gripCommands
@@ -332,6 +345,10 @@ func (m *Model) blockMenuItems(items *ui.MenuItems, block int) {
 			group = command.group()
 		}
 		item := shortcutHint(items.Item(command.label).Icon(command.icon), command)
+		if command.move != 0 {
+			blockCount := len(m.draft.blocks())
+			item = item.Disabled(block <= 0 && command.move < 0 || block >= blockCount-1 && command.move > 0)
+		}
 		if group == commandGroupRemove {
 			item = item.Destructive()
 		}
@@ -411,6 +428,12 @@ func (m *Model) chooseBlockMenu(block int, item bodyCommand) {
 // applyBlockCommand runs one command from any of the three menus. Pictures and
 // rules are inserted at the caret; a kind converts the block the command names.
 func (m *Model) applyBlockCommand(block int, item bodyCommand) {
+	if item.move != 0 {
+		if block >= 0 && block < len(m.draft.blocks()) {
+			m.moveBlockTo(block, block+item.move)
+		}
+		return
+	}
 	switch item.kind {
 	case "":
 		if block >= 0 && block < len(m.draft.blocks()) {
@@ -454,48 +477,17 @@ func (m *Model) deleteBlock(block int) {
 	})
 }
 
-// blockDrops declares the drop target of every visible block and paints the
-// selected picture's resize handle. The grip is a button of the body's column, so
-// it is not declared here.
+// blockDrops declares the body-wide drop target and paints the selected
+// picture's resize handle. The grip is a button of the body's column, so it is
+// not declared here: the drag's target is the whole viewport, and the nearest
+// insertion boundary is computed from the pointer, not from a block's box.
 func (m *Model) blockDrops(d *ui.DrawContext) {
 	canvas, theme := d.Canvas, d.Theme
 	rect := d.Rect
-	width := m.bodyLayout.width
-	column := m.bodyLayout.column
 	offsetY := bodyOffset(rect)
-	// Every visible block takes a drop, so a block can be dragged above or below
-	// another one. The loop walks blocks, not rows: a block with twenty wrapped
-	// lines is still one target, and its box is read from the layout instead of
-	// scanned for.
-	for block := range m.bodyLayout.extent {
-		if block >= len(m.draft.blocks()) {
-			break
-		}
-		extent := m.bodyLayout.extent[block]
-		if extent.height <= 0 {
-			continue
-		}
-		y := offsetY + extent.top
-		height := extent.height
-		blockRect := gfx.Rect{X: column, Y: y, Width: width, Height: height}
-		if blockRect.Y+blockRect.Height < rect.Y || blockRect.Y > rect.Y+rect.Height {
-			continue
-		}
-		d.DropTarget(&m.blockDrag, m.bodyInput.Parts().At(partDropBase+block), blockRect,
-			func(source, target gfx.ID) bool {
-				from, to := m.dragBlock, m.blockPart(target)
-				if from < 0 || to < 0 || from == to {
-					return false
-				}
-				if row, ok := m.firstRowOfBlock(to); ok {
-					offsetY := bodyOffset(m.bodyPane)
-					middle := offsetY + row.y + m.blockHeight(to)/2
-					m.dropAfter = m.blockDrag.At().Y > middle
-				}
-				return true
-			},
-			func(source, target gfx.ID) { m.dropBlock(target) })
-	}
+	d.DropTarget(&m.blockDrag, m.bodyInput.Parts().At(partBodyDrop), m.blockDragViewportFor(rect),
+		func(source, target gfx.ID) bool { return m.blockDropAccept() },
+		func(source, target gfx.ID) { m.dropBlock() })
 	if m.selectedImage >= 0 && m.selectedImage < len(m.draft.blocks()) {
 		m.paintImageGrip(canvas, theme, offsetY)
 	}
@@ -532,15 +524,6 @@ func (m *Model) blockHeight(block int) float32 {
 		return 0
 	}
 	return m.bodyLayout.extent[block].height
-}
-
-// blockPart decodes a block's drop target part back into its index.
-func (m *Model) blockPart(id gfx.ID) int {
-	index, ok := id.In(m.bodyInput.Parts())
-	if !ok || index < partDropBase {
-		return -1
-	}
-	return index - partDropBase
 }
 
 // paintImageGrip paints the selected picture's resize handle under it.
@@ -632,42 +615,43 @@ func (m *Model) blockMouse(event gfx.PointerEvent) gfx.EventResult {
 	return gfx.EventResult{}
 }
 
-// dropBlock moves the dragged block above or below the block it was let go on.
-func (m *Model) dropBlock(target gfx.ID) {
+// dropBlock settles a block drag at the slot its last pointer position named.
+// An invalid slot (the source's own place, or outside the body) leaves the
+// document untouched.
+func (m *Model) dropBlock() {
 	m.blockMenu.open = false
-	from, to := m.dragBlock, m.blockPart(target)
-	if from < 0 || to < 0 || from == to || from >= len(m.draft.blocks()) || to >= len(m.draft.blocks()) {
+	from, slot := m.dragBlock, m.dropSlot
+	m.endBlockDrag()
+	dest, ok := blockDropDestination(from, slot, len(m.draft.blocks()))
+	if !ok {
 		return
 	}
-	m.moveBlock(from, to, m.dropAfter)
+	m.moveBlockTo(from, dest)
 }
 
-// moveBlock reorders the blocks and rebuilds the text in the same order.
-func (m *Model) moveBlock(from, to int, after bool) {
-	if from < 0 || from >= len(m.draft.blocks()) || to < 0 || to >= len(m.draft.blocks()) || from == to {
-		return
+// moveBlockTo reorders the blocks and rebuilds the text in the same order. The
+// destination is the block's final index, counted after the source is removed.
+func (m *Model) moveBlockTo(from, dest int) bool {
+	count := len(m.draft.blocks())
+	if from < 0 || from >= count || dest < 0 || dest >= count || from == dest {
+		return false
 	}
+	order := make([]int, 0, count)
+	for index := range count {
+		if index != from {
+			order = append(order, index)
+		}
+	}
+	order = append(order, 0)
+	copy(order[dest+1:], order[dest:])
+	order[dest] = from
 	m.metaEdit(func() {
-		order := make([]int, 0, len(m.draft.blocks()))
-		for index := range m.draft.blocks() {
-			if index != from {
-				order = append(order, index)
-			}
-		}
-		at := 0
-		for index, one := range order {
-			if one == to {
-				at = index
-				if after {
-					at = index + 1
-				}
-				break
-			}
-		}
-		order = append(order, 0)
-		copy(order[at+1:], order[at:])
-		order[at] = from
 		m.draft.document.reorder(order)
 		m.focusBody = true
 	})
+	m.flashBlock, m.flashUntil = dest, m.now+blockFlashDuration
+	if m.canvas != nil {
+		m.canvas.RequestFrame()
+	}
+	return true
 }

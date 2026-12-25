@@ -296,10 +296,20 @@ type Model struct {
 	// gripHover is the block whose grip the pointer is on, or -1: the handle
 	// marks its block (see blockWash).
 	gripHover int
-	dropAfter bool
-	blockMenu blockMenuState
-	resize    resizeState
-	column    blockColumn
+	// dropSlot is the insertion slot the drag would land in, or -1 while the
+	// pointer cannot reorder. A slot is between blocks: 0 before the first,
+	// len(blocks) after the last. dragScrollDir paces edge auto-scrolling for
+	// the active drag.
+	dropSlot      int
+	dragScrollDir int
+	dragScrollAt  time.Duration
+	// flashBlock is the block a reorder just settled on; its wash fades over
+	// blockFlashDuration so the user sees where the block went.
+	flashBlock int
+	flashUntil time.Duration
+	blockMenu  blockMenuState
+	resize     resizeState
+	column     blockColumn
 	// area is the body's scroll area as the last paint declared it: the wheel and
 	// a drag on its bar reach it between paints.
 	area *ui.ScrollState
@@ -399,6 +409,8 @@ func New() *Model {
 		hoverBlock:    -1,
 		gripHover:     -1,
 		dragBlock:     -1,
+		dropSlot:      -1,
+		flashBlock:    -1,
 		blockMenu:     blockMenuState{block: -1},
 		resize:        resizeState{block: -1},
 		imageMenu:     imageMenuState{block: -1},
@@ -576,6 +588,9 @@ func (m *Model) View() {
 		m.Reload()
 	}
 	m.now = ui.Canvas().Now()
+	m.syncBlockDragFrame()
+	m.advanceBlockDragScroll()
+	m.advanceBlockFlash()
 	// Events have no timestamp of their own; the canvas clock is read when the
 	// event arrives, so its time is the edit's, not the last frame's.
 	canvas := ui.Canvas()

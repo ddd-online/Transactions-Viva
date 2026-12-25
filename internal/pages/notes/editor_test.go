@@ -327,8 +327,14 @@ func TestNotesGripStandsClearOfTheBlockWash(t *testing.T) {
 		t.Fatal("a pointer on the grip should wash the block it drags")
 	}
 	grip := noteControlBounds(t, driver, "块操作")
-	if band.X < grip.X+grip.Width {
-		t.Fatalf("the band %v runs under the grip %v", band, grip)
+	// The hit target reaches past the painted box so a miss does not become a
+	// dead drag; the painted handle and the wash must still stay apart.
+	painted := gfx.Rect{
+		X: grip.X + gripHitOutset, Y: grip.Y + gripHitOutset,
+		Width: grip.Width - 2*gripHitOutset, Height: grip.Height - 2*gripHitOutset,
+	}
+	if band.X < painted.X+painted.Width {
+		t.Fatalf("the band %v runs under the painted grip %v", band, painted)
 	}
 }
 
