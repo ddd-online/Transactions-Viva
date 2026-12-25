@@ -92,11 +92,17 @@ func Toolbar(contents func()) {
 }
 
 // FlowToolbar is the wrapping variant for a toolbar whose controls do not fit
-// one line. It keeps the same height, inset and control gap; the second line
-// starts at the left edge because a Flow has no per-line cross alignment.
+// one line. It keeps the same height, inset and control gap and centers the
+// whole line group in the band; the second line starts at the left edge because
+// a Flow has no per-line cross alignment.
 func FlowToolbar(contents func()) {
-	ui.Flow().FillWidth().MinHeight(ToolbarHeight).PadX(Inset).PadY(6).
-		Gap(Gap).LineGap(Gap).Items(ui.Center).Children(contents)
+	// A Flow aligns the controls within each line, but the lines themselves
+	// stack from its top. The Column centers the line group in the band, so one
+	// line sits at the same height as Toolbar; a wrapped group grows the band.
+	ui.Column().FillWidth().MinHeight(ToolbarHeight).PadX(Inset).PadY(6).
+		Justify(ui.Center).Children(func() {
+		ui.Flow().FillWidth().Gap(Gap).LineGap(Gap).Items(ui.Center).Children(contents)
+	})
 }
 
 // StackedToolbar is the two-row toolbar for a page whose filters do not fit

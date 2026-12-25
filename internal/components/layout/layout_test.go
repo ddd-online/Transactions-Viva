@@ -45,6 +45,79 @@ func TestPagePutsToolbarAboveContentAndCentersIt(t *testing.T) {
 	}
 }
 
+func TestFlowToolbarCentersOneLineInsideItsBand(t *testing.T) {
+	page := ui.NewPage(ui.PageConfig{View: func() {
+		Page(func() {
+			FlowToolbar(func() {
+				ui.Button("left").Outline()
+				ui.Spacer()
+				ui.Button("right").Outline()
+			})
+		}, func() {
+			ui.Row().Height(20).FillWidth().Hit(ui.ID(), "body")
+		})
+	}})
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 600, Height: 400}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(driver.Close)
+
+	hits := map[string]gfx.Rect{}
+	for _, hit := range driver.Snapshot().Hits {
+		hits[hit.Label] = hit.Bounds
+	}
+	left, right, body := hits["left"], hits["right"], hits["body"]
+	if left.Width == 0 || right.Width == 0 {
+		t.Fatalf("missing hits: %+v", hits)
+	}
+	if left.Y != right.Y {
+		t.Fatalf("toolbar controls start at %.1f and %.1f", left.Y, right.Y)
+	}
+	if center := left.Y + left.Height/2; center != ToolbarHeight/2 {
+		t.Fatalf("toolbar control center is %.1f, want the band center %.1f", center, ToolbarHeight/2)
+	}
+	if body.Y != ToolbarHeight+1 {
+		t.Fatalf("content starts at %.1f, want below the %.0fpx toolbar", body.Y, ToolbarHeight)
+	}
+}
+
+func TestFlowToolbarKeepsWrappedLinesAtTheTopInset(t *testing.T) {
+	page := ui.NewPage(ui.PageConfig{View: func() {
+		Page(func() {
+			FlowToolbar(func() {
+				ui.Button("first").Outline().Width(120)
+				ui.Button("second").Outline().Width(120)
+			})
+		}, func() {
+			ui.Row().Height(20).FillWidth().Hit(ui.ID(), "body")
+		})
+	}})
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 180, Height: 400}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(driver.Close)
+
+	hits := map[string]gfx.Rect{}
+	for _, hit := range driver.Snapshot().Hits {
+		hits[hit.Label] = hit.Bounds
+	}
+	first, second, body := hits["first"], hits["second"], hits["body"]
+	if first.Width == 0 || second.Width == 0 {
+		t.Fatalf("missing hits: %+v", hits)
+	}
+	if first.X != Inset || second.X != Inset {
+		t.Fatalf("wrapped lines start at %.1f and %.1f, want the toolbar inset %.1f", first.X, second.X, Inset)
+	}
+	if first.Y != 6 || second.Y != first.Y+first.Height+Gap {
+		t.Fatalf("wrapped lines start at %.1f and %.1f, want 6 and %.1f", first.Y, second.Y, first.Y+first.Height+Gap)
+	}
+	if want := second.Y + second.Height + 6 + 1; body.Y != want {
+		t.Fatalf("content starts at %.1f, want %.1f below the wrapped toolbar", body.Y, want)
+	}
+}
+
 func TestTableHeaderKeepsLabelsInsideTheBand(t *testing.T) {
 	page := ui.NewPage(ui.PageConfig{View: func() {
 		Page(nil, func() {
