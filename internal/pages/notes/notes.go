@@ -686,10 +686,10 @@ func (m *Model) railModeButton() {
 	}
 	ui.Menu(row, &m.railMenu, func(items *ui.MenuItems) {
 		items.WidthRange(160, 160)
-		if items.Item("笔记目录").Checked(m.railView == railDirectory).Clicked() {
+		if items.Item("目录").Checked(m.railView == railDirectory).Clicked() {
 			m.setRailView(railDirectory)
 		}
-		if items.Item("笔记大纲").Checked(m.railView == railOutline).Clicked() {
+		if items.Item("大纲").Checked(m.railView == railOutline).Clicked() {
 			m.setRailView(railOutline)
 		}
 	})

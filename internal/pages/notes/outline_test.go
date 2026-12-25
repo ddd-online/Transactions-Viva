@@ -96,7 +96,7 @@ func switchRail(t *testing.T, driver *app.Driver, model *Model, item string) {
 // outline.
 func openOutlineRail(t *testing.T, driver *app.Driver, model *Model) {
 	t.Helper()
-	switchRail(t, driver, model, "笔记大纲")
+	switchRail(t, driver, model, "大纲")
 	if model.railView != railOutline {
 		t.Fatal("the rail did not switch to the outline")
 	}
@@ -194,7 +194,7 @@ func TestNotesRailModes(t *testing.T) {
 		t.Fatalf("switching the rail changed the note's width from %.1f to %.1f", pane, model.bodyPane.Width)
 	}
 
-	switchRail(t, driver, model, "笔记目录")
+	switchRail(t, driver, model, "目录")
 	if model.railView != railDirectory {
 		t.Fatal("the rail did not switch back to the directory")
 	}
@@ -433,8 +433,11 @@ func TestNotesRailModeMenuKeyboard(t *testing.T) {
 	if !model.railMenu {
 		t.Fatal("Enter on the mode button did not open its menu")
 	}
-	if !pagetest.HasControl(driver, "笔记目录") || !pagetest.HasControl(driver, "笔记大纲") {
+	if !pagetest.HasControl(driver, "目录") || !pagetest.HasControl(driver, "大纲") {
 		t.Fatal("the keyboard-opened menu painted no rows")
+	}
+	if pagetest.HasControl(driver, "笔记目录") || pagetest.HasControl(driver, "笔记大纲") {
+		t.Fatal("the keyboard-opened menu kept its old labels")
 	}
 	if err := driver.Key(gfx.KeyEscape, 0); err != nil {
 		t.Fatal(err)
@@ -451,7 +454,7 @@ func TestNotesRailModeMenuKeyboard(t *testing.T) {
 // note instead of claiming the note has no headings.
 func TestNotesOutlineWithoutANote(t *testing.T) {
 	driver, model, _ := newNotesPage(t)
-	switchRail(t, driver, model, "笔记大纲")
+	switchRail(t, driver, model, "大纲")
 	if !railShows(driver, "在「目录」里选择一篇笔记") {
 		t.Fatal("the empty rail did not point at the directory")
 	}
