@@ -337,10 +337,11 @@ func TestPositionsRefreshRefetchesTheDay(t *testing.T) {
 		t.Fatal("starting the refresh spent a toast of its own")
 	}
 	// The lookup answers from the fake source on the next paints; the whole
-	// action ends with one toast.
-	if err := driver.Advance(50 * time.Millisecond); err != nil {
-		t.Fatal(err)
-	}
+	// action ends with one toast. Wait for the effect rather than a fixed slice
+	// of virtual time, so scheduling the worker cannot decide the test.
+	pagetest.Wait(t, driver, "the refresh to finish", func() bool {
+		return panel.refreshDone == panel.refreshKey
+	})
 	if !positionsTestShows(driver, "已刷新") {
 		t.Fatal("the finished refresh said nothing")
 	}

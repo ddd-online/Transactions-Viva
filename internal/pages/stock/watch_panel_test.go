@@ -833,8 +833,9 @@ func TestWatchRecordsThePriceItWasAddedAt(t *testing.T) {
 
 	p.openAdd()
 	p.addPair.code = "600519"
-	driver.Paint()
-	pagetest.Advance(t, driver, 50*time.Millisecond)
+	pagetest.Wait(t, driver, "the reference price", func() bool {
+		return p.addQuoteDone == "600519" && p.addQuoteRef != nil
+	})
 	if p.addQuoteDone != "600519" || p.addQuoteRef == nil || *p.addQuoteRef != 1_720_300 {
 		t.Fatalf("reference price = %v (done %q)", p.addQuoteRef, p.addQuoteDone)
 	}
@@ -909,8 +910,9 @@ func TestWatchSetsGainStartFromTheCardMenu(t *testing.T) {
 	if picked != want {
 		t.Fatalf("picked = %q, want %q", picked, want)
 	}
-	driver.Paint()
-	pagetest.Advance(t, driver, 50*time.Millisecond)
+	pagetest.Wait(t, driver, "the chosen day's close", func() bool {
+		return p.gainReady() && p.gainPrice != nil
+	})
 	if !p.gainReady() || p.gainPrice == nil || *p.gainPrice != 1_100_000 {
 		t.Fatalf("the chosen day's close was not read: ready %v price %v", p.gainReady(), p.gainPrice)
 	}
