@@ -5,7 +5,6 @@ package todo
 
 import (
 	"context"
-	"fmt"
 	"sort"
 
 	"github.com/vivaui/viva/gfx"
@@ -269,7 +268,12 @@ func (m *Model) Key(event gfx.KeyEvent) gfx.EventResult {
 func (m *Model) View() {
 	m.bounds = ui.PageBounds()
 	m.sync()
-	layout.Page(m.toolbar, func() {
+	toolbar := m.toolbar
+	if m.tab == tabHistory {
+		// History has no page-level controls; the table is its own header.
+		toolbar = nil
+	}
+	layout.Page(toolbar, func() {
 		m.body()
 	})
 	m.itemFormView()
@@ -281,25 +285,20 @@ func (m *Model) View() {
 
 func (m *Model) toolbar() {
 	layout.Toolbar(func() {
-		if m.tab == tabBoard {
-			current := "列表"
-			if m.view == viewQuadrant {
-				current = "四象限"
+		current := "列表"
+		if m.view == viewQuadrant {
+			current = "四象限"
+		}
+		if ui.Choice(&current, []string{"列表", "四象限"}, nil).Changed() {
+			if current == "四象限" {
+				m.view = viewQuadrant
+			} else {
+				m.view = viewBoard
 			}
-			if ui.Choice(&current, []string{"列表", "四象限"}, nil).Changed() {
-				if current == "四象限" {
-					m.view = viewQuadrant
-				} else {
-					m.view = viewBoard
-				}
-			}
-			ui.Spacer()
-			if ui.Button("新建事项").Primary().Icon(icons.Plus).Clicked() {
-				m.openItemForm("", nil)
-			}
-		} else {
-			ui.Spacer()
-			typography.Caption(fmt.Sprintf("已完成 %d 项 · 按完成时间倒序", len(m.history)))
+		}
+		ui.Spacer()
+		if ui.Button("新建事项").Primary().Icon(icons.Plus).Clicked() {
+			m.openItemForm("", nil)
 		}
 	})
 }

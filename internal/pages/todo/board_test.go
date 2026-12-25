@@ -12,6 +12,7 @@ import (
 	"github.com/vivaui/viva/ui"
 	"github.com/vivaui/viva/ui/desktop"
 
+	"transactions/internal/components/layout"
 	"transactions/internal/domain"
 	"transactions/internal/pages/pagetest"
 )
@@ -136,6 +137,46 @@ func TestRestoringAHistoryItemKeepsTheHistoryPainting(t *testing.T) {
 	}
 	if len(repo.history) != 1 {
 		t.Fatalf("the store kept %d history entries, want 1", len(repo.history))
+	}
+}
+
+// TestHistoryHasNoToolbarOrCountCaption: the history table is its own header,
+// so its tab paints no toolbar band and no “已完成 N 项” summary above it. The
+// board keeps the toolbar it needs for its view switch and primary action.
+func TestHistoryHasNoToolbarOrCountCaption(t *testing.T) {
+	driver, _ := paint(t, 1, []domain.TodoHistory{
+		{Item: domain.TodoItem{ID: "d1", CardID: "c1", Title: "做完的一件", CompletedAt: 1}, CardTitle: "工作"},
+	})
+	for _, text := range driver.Snapshot().Texts {
+		if strings.Contains(text.Value, "按完成时间倒序") || strings.Contains(text.Value, "已完成 ") {
+			t.Fatalf("history still paints its old summary %q", text.Value)
+		}
+	}
+	headerY := float32(-1)
+	for _, text := range driver.Snapshot().Texts {
+		if text.Value == "完成时间" {
+			headerY = text.Bounds.Y
+			break
+		}
+	}
+	if headerY < 0 {
+		t.Fatal("history table header is missing")
+	}
+	if headerY >= layout.ToolbarHeight {
+		t.Fatalf("history header starts at %.1f, leaving a %.0fpx toolbar band above it", headerY, layout.ToolbarHeight)
+	}
+
+	empty, _ := paint(t, 1, nil)
+	if !pagetest.Shows(empty, "暂无已完成的事项") {
+		t.Fatal("empty history lost its empty state")
+	}
+	if pagetest.HasControl(empty, "新建事项") {
+		t.Fatal("empty history still paints the board toolbar")
+	}
+
+	board, _ := paint(t, 0, nil)
+	if !pagetest.HasControl(board, "新建事项") {
+		t.Fatal("the board lost its toolbar primary action")
 	}
 }
 
