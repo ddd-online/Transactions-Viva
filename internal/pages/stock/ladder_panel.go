@@ -181,7 +181,7 @@ func (p *ladderPanel) toolbar() {
 		if open.Clicked() {
 			p.openPage()
 		}
-		refresh := ui.Button("刷新").Disabled(p.pending)
+		refresh := ui.Button("刷新").Primary().Disabled(p.pending)
 		if refresh.Clicked() {
 			p.refresh()
 		}

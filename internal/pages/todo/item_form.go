@@ -94,7 +94,7 @@ func (m *Model) itemFormView() {
 		if form.id != "" {
 			action = "保存"
 		}
-		if ui.Button(action).Clicked() {
+		if ui.Button(action).Primary().Clicked() {
 			m.saveItem()
 		}
 	})

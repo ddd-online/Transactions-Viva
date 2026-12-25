@@ -500,7 +500,7 @@ func (p *positionsPanel) detailHeader(position *domain.StockPosition) {
 				Label("交易标签").Width(88).Changed() {
 				p.saveTag(position.StockCode, p.tagPick)
 			}
-			if ui.Button("清仓").Small().Clicked() {
+			if ui.Button("清仓").Primary().Small().Clicked() {
 				p.openTrade(domain.TradeClose, position)
 			}
 			if ui.Button("减仓").Outline().Small().Clicked() {
@@ -790,7 +790,7 @@ func (p *positionsPanel) dailyReadDialog() {
 			p.dailyRead.close()
 		}
 		if p.selectedPosition() != nil {
-			if ui.Button("编辑").Clicked() {
+			if ui.Button("编辑").Primary().Clicked() {
 				review := p.dailyReview
 				p.dailyRead.close()
 				p.openDailyEdit(review)
@@ -824,7 +824,7 @@ func (p *positionsPanel) roundReadDialog() {
 		if ui.Button("关闭").Outline().Clicked() {
 			p.roundRead.close()
 		}
-		if ui.Button("编辑").Clicked() {
+		if ui.Button("编辑").Primary().Clicked() {
 			p.roundRead.close()
 			p.openRoundEdit()
 		}

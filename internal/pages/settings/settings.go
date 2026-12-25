@@ -524,7 +524,7 @@ func (f *nameForm) dialog(labels nameFormLabels, save func(id, name, description
 		if ui.Button("取消").Outline().Clicked() {
 			f.open = false
 		}
-		if ui.Button(submit).Clicked() {
+		if ui.Button(submit).Primary().Clicked() {
 			name := strings.TrimSpace(f.name)
 			if name == "" {
 				f.err = labels.EmptyError

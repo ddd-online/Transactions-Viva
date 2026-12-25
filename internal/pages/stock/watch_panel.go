@@ -391,7 +391,7 @@ func (p *watchPanel) toolbar() {
 			return
 		}
 		ui.Spacer()
-		if ui.Button("添加观察").Clicked() {
+		if ui.Button("添加观察").Primary().Clicked() {
 			p.openAdd()
 		}
 	})
@@ -655,7 +655,7 @@ func (p *watchPanel) detail() {
 		if watch == nil {
 			emptystate.Page(&icons.ChartCandlestick, "还没有观察的股票",
 				"在持仓、已清仓或明细里右键一只股票，也可以在这里添加。", func() {
-					if ui.Button("添加观察").Clicked() {
+					if ui.Button("添加观察").Primary().Clicked() {
 						p.openAdd()
 					}
 				})
@@ -1626,7 +1626,7 @@ func (p *watchPanel) noteDialog() {
 		if ui.Button("取消").Outline().Clicked() {
 			p.closeNote()
 		}
-		if ui.Button("保存").Clicked() {
+		if ui.Button("保存").Primary().Clicked() {
 			p.saveNote()
 		}
 	})
@@ -1710,7 +1710,7 @@ func (p *watchPanel) gainDialog() {
 			p.gainStart.close()
 			p.gainPick.Open = false
 		}
-		save := ui.Button("保存").Disabled(!p.gainReady())
+		save := ui.Button("保存").Primary().Disabled(!p.gainReady())
 		if save.Clicked() {
 			p.submitGainStart()
 		}

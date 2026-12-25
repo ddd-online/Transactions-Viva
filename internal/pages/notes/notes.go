@@ -1323,7 +1323,7 @@ func (m *Model) detail() {
 				if ui.Button("新建文件夹").Secondary().Clicked() {
 					m.openCreateFolder()
 				}
-				if ui.Button("新建笔记").Clicked() {
+				if ui.Button("新建笔记").Primary().Clicked() {
 					m.createNote()
 				}
 			})
@@ -1661,7 +1661,7 @@ func (m *Model) formDialog() {
 			if ui.Button("取消").Secondary().Clicked() {
 				m.form.open = false
 			}
-			if ui.Button("确定").Clicked() {
+			if ui.Button("确定").Primary().Clicked() {
 				m.submitForm()
 			}
 		})

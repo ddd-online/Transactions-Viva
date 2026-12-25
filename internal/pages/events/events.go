@@ -338,7 +338,7 @@ func (m *Model) toolbar() {
 		if ui.Button(label).Ghost().Icon(icon).IconOnly().Tooltip(label).Clicked() {
 			m.toggleLinks()
 		}
-		if ui.Button("新增事件").Icon(icons.Plus).Clicked() {
+		if ui.Button("新增事件").Primary().Icon(icons.Plus).Clicked() {
 			m.openAdd()
 		}
 	})

@@ -358,7 +358,7 @@ func (m *Model) toolbar() {
 					m.openFilters()
 				}
 			})
-			if ui.Button("记一笔").Icon(icons.Plus).Clicked() {
+			if ui.Button("记一笔").Primary().Icon(icons.Plus).Clicked() {
 				m.openComposer()
 			}
 		})
@@ -602,7 +602,7 @@ func (m *Model) empty() {
 					m.clearFilters()
 				}
 			}
-			if ui.Button("记一笔").Clicked() {
+			if ui.Button("记一笔").Primary().Clicked() {
 				m.openComposer()
 			}
 		})
@@ -615,7 +615,7 @@ func (m *Model) empty() {
 		if ui.Button("今年").Secondary().Clicked() {
 			m.thisYear()
 		}
-		if ui.Button("记一笔").Clicked() {
+		if ui.Button("记一笔").Primary().Clicked() {
 			m.openComposer()
 		}
 	})

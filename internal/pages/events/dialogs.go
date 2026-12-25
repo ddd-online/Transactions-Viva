@@ -40,7 +40,7 @@ func (m *Model) addDialog() {
 			if ui.Button("取消").Secondary().Clicked() {
 				m.add.open = false
 			}
-			if ui.Button("创建").Disabled(m.add.date == "").Clicked() {
+			if ui.Button("创建").Primary().Disabled(m.add.date == "").Clicked() {
 				m.submitAdd()
 			}
 		})

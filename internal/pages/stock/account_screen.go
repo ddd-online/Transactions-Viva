@@ -97,7 +97,7 @@ func (s *accountScreen) toolbar() {
 		ui.Spacer()
 		switch s.view {
 		case accountPositions:
-			if ui.Button("建仓").Clicked() {
+			if ui.Button("建仓").Primary().Clicked() {
 				s.positions.openTrade(domain.TradeOpen, nil)
 			}
 		default:
@@ -107,7 +107,7 @@ func (s *accountScreen) toolbar() {
 			if ui.Button("利息归本").Outline().Clicked() {
 				s.overview.openAmount(actionInterest)
 			}
-			if ui.Button("追加本金").Clicked() {
+			if ui.Button("追加本金").Primary().Clicked() {
 				s.overview.openAmount(actionPrincipal)
 			}
 		}

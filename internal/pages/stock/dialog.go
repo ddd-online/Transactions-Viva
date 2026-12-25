@@ -66,7 +66,7 @@ func dialogFooter(primary dialogAction, cancel func()) {
 	if ui.Button("取消").Outline().Clicked() {
 		cancel()
 	}
-	button := ui.Button(primary.label)
+	button := ui.Button(primary.label).Primary()
 	if primary.danger {
 		button = button.Danger()
 	}

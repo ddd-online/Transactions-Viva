@@ -769,7 +769,7 @@ func (m *Model) categoryModal() {
 			if ui.Button("取消").Secondary().Clicked() {
 				m.closeCategoryModal()
 			}
-			confirm := ui.Button("创建").
+			confirm := ui.Button("创建").Primary().
 				Disabled(strings.TrimSpace(m.categoryName) == "")
 			if confirm.Clicked() {
 				m.confirmCategory()
@@ -798,7 +798,7 @@ func (m *Model) tagModal() {
 			if ui.Button("取消").Secondary().Clicked() {
 				m.closeTagModal()
 			}
-			confirm := ui.Button("创建").Disabled(strings.TrimSpace(m.tagName) == "")
+			confirm := ui.Button("创建").Primary().Disabled(strings.TrimSpace(m.tagName) == "")
 			if confirm.Clicked() {
 				m.confirmTag()
 			}

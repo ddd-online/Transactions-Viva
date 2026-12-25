@@ -289,7 +289,7 @@ func (m *Model) stockTemplateDialogFor(spec Spec, daily bool) {
 			if ui.Button("取消").Outline().Clicked() {
 				*open = false
 			}
-			if ui.Button("保存").Clicked() {
+			if ui.Button("保存").Primary().Clicked() {
 				m.saveStockTemplate(spec, daily)
 			}
 		})
@@ -369,7 +369,7 @@ func (m *Model) stockFeeDialog(spec Spec) {
 		if ui.Button("取消").Outline().Clicked() {
 			m.stock.feeOpen = false
 		}
-		if ui.Button("保存").Clicked() {
+		if ui.Button("保存").Primary().Clicked() {
 			m.saveStockFee(spec)
 		}
 	})
@@ -497,7 +497,7 @@ func (m *Model) stockArchiveDialog(spec Spec) {
 		if ui.Button("取消").Outline().Clicked() {
 			m.stock.archiveOpen = false
 		}
-		if ui.Button("归档到新账户").Clicked() {
+		if ui.Button("归档到新账户").Primary().Clicked() {
 			m.submitStockArchive(spec)
 		}
 	})

@@ -360,7 +360,7 @@ func (m *Model) modals() {
 		if m.modal == modalCreate {
 			label = "创建"
 		}
-		if ui.Button(label).Clicked() {
+		if ui.Button(label).Primary().Clicked() {
 			switch m.modal {
 			case modalCreate:
 				m.createChart()

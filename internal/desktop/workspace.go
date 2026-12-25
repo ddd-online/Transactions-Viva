@@ -231,7 +231,7 @@ func (m *Model) workspaceGate() {
 				// instead of running off the card.
 				typography.CaptionParagraph("打开失败："+m.workspaceErr, 4).Color(theme.Danger)
 			}
-			if ui.Button("选择工作空间").Clicked() {
+			if ui.Button("选择工作空间").Primary().Clicked() {
 				ui.After(func() {
 					if err := m.pickWorkspaceDir(); err != nil {
 						m.workspaceErr = err.Error()

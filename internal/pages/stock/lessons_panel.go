@@ -214,7 +214,7 @@ func (p *lessonsPanel) toolbar() {
 			}
 		}
 		ui.Spacer()
-		if ui.Button("新建心得").Icon(icons.Plus).Clicked() {
+		if ui.Button("新建心得").Primary().Icon(icons.Plus).Clicked() {
 			p.openNew()
 		}
 	})

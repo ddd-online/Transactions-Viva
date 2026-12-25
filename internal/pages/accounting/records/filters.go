@@ -324,7 +324,7 @@ func (m *Model) filterView() {
 			if ui.Button("取消").Secondary().Clicked() {
 				m.filterOpen = false
 			}
-			if ui.Button("应用筛选").Clicked() {
+			if ui.Button("应用筛选").Primary().Clicked() {
 				m.applyFilters()
 			}
 		})

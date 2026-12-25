@@ -86,7 +86,7 @@ func (m *Model) update(spec Spec) {
 					if ui.Button("查看更新内容").Outline().Clicked() {
 						m.updateNotesOpen = true
 					}
-					if ui.Button("下载更新").Clicked() {
+					if ui.Button("下载更新").Primary().Clicked() {
 						m.startUpdateDownload(spec.About.Download, spec.About.Invalidate)
 					}
 				})
@@ -108,7 +108,7 @@ func (m *Model) update(spec Spec) {
 					if ui.Button("查看更新内容").Outline().Clicked() {
 						m.updateNotesOpen = true
 					}
-					if ui.Button("开始更新").Clicked() {
+					if ui.Button("开始更新").Primary().Clicked() {
 						m.installUpdate(spec.About.Install)
 					}
 				})

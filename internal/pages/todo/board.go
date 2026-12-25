@@ -43,7 +43,7 @@ func (m *Model) board() {
 	if len(m.rows) == 0 {
 		emptystate.Page(&icons.Todo, "把下一件事放到板上",
 			"新建事项时选一个主题；输入一个还没有的主题名，就会把它建出来。", func() {
-				if ui.Button("新建事项").Icon(icons.Plus).Clicked() {
+				if ui.Button("新建事项").Primary().Icon(icons.Plus).Clicked() {
 					m.openItemForm("", nil)
 				}
 			})

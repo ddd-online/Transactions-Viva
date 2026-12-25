@@ -213,7 +213,7 @@ func (m *Model) toolbar() {
 			m.onLedgerChanged()
 		}
 		ui.Spacer()
-		if ui.Button("新建模板").Icon(icons.Plus).Clicked() {
+		if ui.Button("新建模板").Primary().Icon(icons.Plus).Clicked() {
 			m.openForm()
 		}
 	})
@@ -527,7 +527,7 @@ func (m *Model) formModal() {
 		if ui.Button("取消").Secondary().Clicked() {
 			m.closeForm()
 		}
-		if ui.Button("创建").Clicked() {
+		if ui.Button("创建").Primary().Clicked() {
 			m.save()
 		}
 	})

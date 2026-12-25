@@ -335,7 +335,7 @@ func (m *Model) toolbar() {
 			},
 		})
 		ui.Spacer()
-		if ui.Button("新增图表").Icon(icons.Plus).Clicked() {
+		if ui.Button("新增图表").Primary().Icon(icons.Plus).Clicked() {
 			m.openCreate()
 		}
 	})

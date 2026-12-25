@@ -301,7 +301,7 @@ func (m *Model) actions() {
 				m.cancelEdit()
 			}
 			ui.Spacer()
-			if ui.Button("保存").Clicked() {
+			if ui.Button("保存").Primary().Clicked() {
 				m.saveContent()
 			}
 			return

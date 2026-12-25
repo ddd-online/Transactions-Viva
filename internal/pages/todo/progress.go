@@ -93,7 +93,7 @@ func (m *Model) progressView() {
 							}
 							if panel.editID == line.ID {
 								ui.TextField(&panel.editText, "进度内容", "").Grow(1).AutoFocus()
-								if ui.Button("保存").Small().Clicked() {
+								if ui.Button("保存").Primary().Small().Clicked() {
 									m.saveProgressEdit(panel, line)
 								}
 								if ui.Button("取消").Small().Ghost().Clicked() {

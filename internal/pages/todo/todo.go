@@ -294,7 +294,7 @@ func (m *Model) toolbar() {
 				}
 			}
 			ui.Spacer()
-			if ui.Button("新建事项").Icon(icons.Plus).Clicked() {
+			if ui.Button("新建事项").Primary().Icon(icons.Plus).Clicked() {
 				m.openItemForm("", nil)
 			}
 		} else {

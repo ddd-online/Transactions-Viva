@@ -181,7 +181,7 @@ func (state *State) View(spec Spec) {
 		if state.draft.EditingID != "" {
 			action = "保存"
 		}
-		if ui.Button(action).Clicked() {
+		if ui.Button(action).Primary().Clicked() {
 			state.save(spec)
 		}
 	})
