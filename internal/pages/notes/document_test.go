@@ -142,6 +142,37 @@ func TestDocumentReorderRewritesTheText(t *testing.T) {
 	}
 }
 
+func TestDocumentReorderKeepsCaretInItsText(t *testing.T) {
+	cases := []struct {
+		name       string
+		caretBlock int
+		caretAt    int
+		wantBlock  int
+		wantAt     int
+	}{
+		{"a block moved past the caret's block", 0, 1, 1, 1},
+		{"the caret's own block moved", 1, 2, 0, 2},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			d := newDocument()
+			d.load([]domain.NoteBlock{
+				{Kind: domain.NoteBlockText, Text: "a"},
+				{Kind: domain.NoteBlockText, Text: "bbbb"},
+				{Kind: domain.NoteBlockText, Text: "c"},
+			})
+			d.moveTo(d.starts[test.caretBlock]+test.caretAt, false)
+			d.reorder([]int{1, 0, 2})
+			d.commit()
+			checkDocument(t, &d)
+			block, inLine := d.position(d.editor.ByteOffset(d.editor.Caret()))
+			if block != test.wantBlock || inLine != test.wantAt {
+				t.Fatalf("caret is in block %d at %d, want block %d at %d", block, inLine, test.wantBlock, test.wantAt)
+			}
+		})
+	}
+}
+
 func TestDocumentRestoreRelabelAndSaveShape(t *testing.T) {
 	d := newDocument()
 	d.load([]domain.NoteBlock{{Kind: domain.NoteBlockText, Text: "old"}})

@@ -296,7 +296,23 @@ func (d *document) reorder(order []int) {
 		blocks = append(blocks, d.blocks[index])
 		lines = append(lines, d.lines[index])
 	}
+	// A caret belongs to the text under it, not to a byte offset in the old
+	// ordering. Read its block and offset before the rebuild, then put it back
+	// into the same block at its new position; otherwise typing after a drop
+	// lands in whichever block happens to occupy the old offset.
+	oldStarts, oldLines := d.starts, d.lines
 	caret := d.editor.ByteOffset(d.editor.Caret())
+	oldBlock := blockAt(oldStarts, caret)
+	inBlock := max(0, min(caret-oldStarts[oldBlock], len(oldLines[oldBlock])))
+	movedBlock := 0
+	for index, old := range order {
+		if old == oldBlock {
+			movedBlock = index
+			break
+		}
+	}
+	newStarts := lineOffsets(lines)
+	caret = newStarts[movedBlock] + inBlock
 	d.blocks, d.lines = blocks, lines
 	d.rebuildEditor(min(caret, len(strings.Join(d.lines, "\n"))))
 	d.ensureTrailingCodeText()
