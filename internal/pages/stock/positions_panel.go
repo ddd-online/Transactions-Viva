@@ -500,13 +500,13 @@ func (p *positionsPanel) detailHeader(position *domain.StockPosition) {
 				Label("交易标签").Width(88).Changed() {
 				p.saveTag(position.StockCode, p.tagPick)
 			}
-			if ui.Button("清仓").Primary().Small().Clicked() {
+			if ui.Button("清仓").Danger().Small().Clicked() {
 				p.openTrade(domain.TradeClose, position)
 			}
 			if ui.Button("减仓").Outline().Small().Clicked() {
 				p.openTrade(domain.TradeReduce, position)
 			}
-			if ui.Button("加仓").Outline().Small().Clicked() {
+			if ui.Button("加仓").Primary().Small().Clicked() {
 				p.openTrade(domain.TradeAdd, position)
 			}
 		})
@@ -943,7 +943,11 @@ func (p *positionsPanel) tradeDialog() {
 			dialogError(p.trade.error)
 		})
 	}, func() {
-		dialogFooter(dialogAction{label: domain.TradeTypeLabel(p.tradeType), run: p.submitTrade}, p.closeTrade)
+		dialogFooter(dialogAction{
+			label:  domain.TradeTypeLabel(p.tradeType),
+			danger: p.tradeType == domain.TradeClose,
+			run:    p.submitTrade,
+		}, p.closeTrade)
 	})
 	if isOpen {
 		// 建仓 is the only dialog that opens a stock: the others already know it.
