@@ -85,9 +85,11 @@ Viva 的 Select 用被编辑值的**地址**做状态的键：绑的是页面、
 `notedoc.Build` 是三种格式共用的唯一读法：它规范化标题块级别、列表层级、有序编号、行内标记
 与图片比例，后续格式只读这份 `Document`，不再各自解释笔记块。
 
-Markdown 把主文件写成 `<文件名>.md`，把笔记图片放在同目录的 `<文件名>_files/` 下并用相对链接
-引用；取消或失败不会留下主文件。PDF 用 A4 纵向、可选中文字与可点击链接，图片嵌入，字体从
-系统的单个 TTF 中文字体里选（`notedoc.findPDFFonts`；fpdf 不支持 TTC 集合）；DOCX 是一份 A4
+Markdown 把主文件写成 `<文件名>.md`（先写同目录的临时文件再替换），把笔记图片放在同目录的
+`<文件名>_files/` 下并用相对链接引用；同名且内容相同的图片直接复用，内容不同则取下一个空
+后缀，不覆盖已有图片。取消或失败不会留下本次新建的图片和主文件。PDF 用 A4 纵向、可选中文字与
+可点击链接，图片嵌入，字体从系统的单个 TTF 中文字体里选（`notedoc.findPDFFonts`；fpdf
+不支持 TTC 集合）；DOCX 是一份 A4
 OOXML 包，标题用 Word 的 Heading 1–5 / Title 样式，列表用 `w:numPr`，图片进 relationships 与
 `word/media/`，超链接是外部 relationship。没有可用的中文字体时 PDF 导出明确失败，不生成缺字的
 文件。Markdown 不写元数据；PDF/DOCX 的文档属性带标题、作者和笔记的创建/更新时间。

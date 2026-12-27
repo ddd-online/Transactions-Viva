@@ -138,6 +138,112 @@ func TestExportWritesMarkdownWithRelativeImages(t *testing.T) {
 	}
 }
 
+// TestMarkdownEscapesLiteralHTML keeps note text literal when it looks like
+// HTML or an entity: the export must show those characters, not let the
+// Markdown renderer consume them.
+func TestMarkdownEscapesLiteralHTML(t *testing.T) {
+	text := "<b>literal</b> &copy; 1 < 2"
+	note := domain.Note{
+		Node: domain.NoteNode{Title: "字面字符"},
+		Blocks: []domain.NoteBlock{
+			{Kind: domain.NoteBlockText, Text: text},
+		},
+	}
+	content, err := Markdown(Build(note), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "# 字面字符\n\n\\<b>literal\\</b> \\&copy; 1 \\< 2\n\n"
+	if string(content) != want {
+		t.Fatalf("Markdown:\n%s\nwant:\n%s", content, want)
+	}
+}
+
+// TestExportMarkdownReusesIdenticalImages exports the same note twice: the
+// second pass reuses the image that is already beside the file, so a repeated
+// save does not grow the sidecar folder.
+func TestExportMarkdownReusesIdenticalImages(t *testing.T) {
+	note, images := testNote()
+	directory := t.TempDir()
+	destination := filepath.Join(directory, "note.md")
+	for range 2 {
+		if err := Export(destination, domain.NoteExportMarkdown, note, testLoader(images)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, err := os.ReadDir(filepath.Join(directory, "note_files"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "dot.png" {
+		t.Fatalf("sidecar entries = %v, want just dot.png", entries)
+	}
+}
+
+// TestExportMarkdownLeavesExistingImagesAlone writes into a folder that
+// already has a different dot.png. The old file stays as it was; the new
+// image gets a free name and the Markdown points at that one.
+func TestExportMarkdownLeavesExistingImagesAlone(t *testing.T) {
+	note, images := testNote()
+	directory := t.TempDir()
+	destination := filepath.Join(directory, "note.md")
+	sidecar := filepath.Join(directory, "note_files")
+	if err := os.MkdirAll(sidecar, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := []byte("an earlier image")
+	if err := os.WriteFile(filepath.Join(sidecar, "dot.png"), old, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := Export(destination, domain.NoteExportMarkdown, note, testLoader(images)); err != nil {
+		t.Fatal(err)
+	}
+	gotOld, err := os.ReadFile(filepath.Join(sidecar, "dot.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(gotOld, old) {
+		t.Fatal("the export overwrote an existing image")
+	}
+	gotNew, err := os.ReadFile(filepath.Join(sidecar, "dot-2.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(gotNew, images["notes/note-1/dot.png"]) {
+		t.Fatal("the suffixed image does not hold the note's image")
+	}
+	content, err := os.ReadFile(destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(content, []byte("note_files/dot-2.png")) {
+		t.Fatalf("Markdown does not point at the new image:\n%s", content)
+	}
+}
+
+// TestExportMarkdownCleansUpNewFilesWhenTheMainWriteFails makes the Markdown
+// destination a directory, so the final move must fail after the image was
+// written. Nothing the export created is left behind.
+func TestExportMarkdownCleansUpNewFilesWhenTheMainWriteFails(t *testing.T) {
+	note, images := testNote()
+	directory := t.TempDir()
+	destination := filepath.Join(directory, "note.md")
+	if err := os.Mkdir(destination, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	err := Export(destination, domain.NoteExportMarkdown, note, testLoader(images))
+	if err == nil || !strings.Contains(err.Error(), "写入 Markdown 失败") {
+		t.Fatalf("Export error = %v", err)
+	}
+	entries, readErr := os.ReadDir(directory)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if len(entries) != 1 || entries[0].Name() != "note.md" {
+		t.Fatalf("a failed export left files behind: %v", entries)
+	}
+}
+
 func TestExportWritesAReadablePDF(t *testing.T) {
 	if _, err := findPDFFonts(); err != nil {
 		t.Skipf("PDF fonts are not available on this machine: %v", err)

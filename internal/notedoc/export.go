@@ -1,6 +1,7 @@
 package notedoc
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -92,9 +93,13 @@ func exportMarkdown(destination string, doc Document, images map[string][]byte) 
 		base = domain.NoteDefaultTitle
 	}
 	folder := base + "_files"
+	directory := filepath.Join(filepath.Dir(destination), folder)
 	links := make(map[string]string)
-	names := make(map[string]string)
 	used := make(map[string]bool)
+	type imageWrite struct {
+		name, relative string
+	}
+	var writes []imageWrite
 	for _, block := range doc.Blocks {
 		if block.Kind != domain.NoteBlockImage {
 			continue
@@ -102,17 +107,21 @@ func exportMarkdown(destination string, doc Document, images map[string][]byte) 
 		if _, done := links[block.Image]; done {
 			continue
 		}
-		name := uniqueAssetName(path.Base(block.Image), used)
-		names[block.Image] = name
+		name, write, err := markdownImageName(path.Base(block.Image), directory, images[block.Image], used)
+		if err != nil {
+			return err
+		}
 		links[block.Image] = folder + "/" + name
+		if write {
+			writes = append(writes, imageWrite{name: name, relative: block.Image})
+		}
 	}
 	content, err := Markdown(doc, links)
 	if err != nil {
 		return err
 	}
-	directory := filepath.Join(filepath.Dir(destination), folder)
 	createdDirectory := false
-	if len(names) > 0 {
+	if len(writes) > 0 {
 		if _, err := os.Stat(directory); errors.Is(err, os.ErrNotExist) {
 			createdDirectory = true
 		}
@@ -120,7 +129,7 @@ func exportMarkdown(destination string, doc Document, images map[string][]byte) 
 			return fmt.Errorf("创建 Markdown 图片目录失败：%w", err)
 		}
 	}
-	written := make([]string, 0, len(names))
+	written := make([]string, 0, len(writes))
 	cleanup := func() {
 		for _, file := range written {
 			_ = os.Remove(file)
@@ -129,37 +138,94 @@ func exportMarkdown(destination string, doc Document, images map[string][]byte) 
 			_ = os.Remove(directory)
 		}
 	}
-	for relative, name := range names {
-		full := filepath.Join(directory, name)
-		if err := os.WriteFile(full, images[relative], 0o644); err != nil {
+	for _, image := range writes {
+		full := filepath.Join(directory, image.name)
+		file, err := os.OpenFile(full, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if err != nil {
+			cleanup()
+			return fmt.Errorf("创建 Markdown 图片失败：%w", err)
+		}
+		if _, err := file.Write(images[image.relative]); err != nil {
+			_ = file.Close()
+			_ = os.Remove(full)
+			cleanup()
+			return fmt.Errorf("写入 Markdown 图片失败：%w", err)
+		}
+		if err := file.Close(); err != nil {
+			_ = os.Remove(full)
 			cleanup()
 			return fmt.Errorf("写入 Markdown 图片失败：%w", err)
 		}
 		written = append(written, full)
 	}
-	if err := os.WriteFile(destination, content, 0o644); err != nil {
+	if err := writeMarkdown(destination, content); err != nil {
 		cleanup()
 		return fmt.Errorf("写入 Markdown 失败：%w", err)
 	}
 	return nil
 }
 
-func uniqueAssetName(name string, used map[string]bool) string {
+// markdownImageName picks the image's name inside the sidecar directory. An
+// existing file with the same bytes is reused, so exporting the same note
+// again does not grow the folder. A different file is left alone and the new
+// image takes the next free suffix instead of overwriting someone else's file.
+func markdownImageName(name, directory string, data []byte, used map[string]bool) (string, bool, error) {
 	name = safeFileName(name)
 	if name == domain.NoteDefaultTitle {
 		name = "image"
 	}
-	if !used[name] {
-		used[name] = true
-		return name
-	}
 	extension := path.Ext(name)
 	stem := strings.TrimSuffix(name, extension)
-	for index := 2; ; index++ {
-		candidate := fmt.Sprintf("%s-%d%s", stem, index, extension)
-		if !used[candidate] {
+	for index := 1; ; index++ {
+		candidate := name
+		if index > 1 {
+			candidate = fmt.Sprintf("%s-%d%s", stem, index, extension)
+		}
+		if used[candidate] {
+			continue
+		}
+		full := filepath.Join(directory, candidate)
+		info, err := os.Stat(full)
+		if errors.Is(err, os.ErrNotExist) {
 			used[candidate] = true
-			return candidate
+			return candidate, true, nil
+		}
+		if err != nil {
+			return "", false, fmt.Errorf("读取 Markdown 图片位置失败：%w", err)
+		}
+		if info.IsDir() {
+			continue
+		}
+		existing, err := os.ReadFile(full)
+		if err != nil {
+			return "", false, fmt.Errorf("读取已有 Markdown 图片失败：%w", err)
+		}
+		if bytes.Equal(existing, data) {
+			used[candidate] = true
+			return candidate, false, nil
 		}
 	}
+}
+
+// writeMarkdown stages the file beside its destination and moves it into place
+// only after the complete content is written. Replacing an existing Markdown
+// file therefore does not truncate it when the write fails.
+func writeMarkdown(destination string, content []byte) error {
+	file, err := os.CreateTemp(filepath.Dir(destination), ".transactions-export-*.md")
+	if err != nil {
+		return err
+	}
+	temporary := file.Name()
+	defer os.Remove(temporary)
+	if _, err := file.Write(content); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(temporary, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(temporary, destination)
 }

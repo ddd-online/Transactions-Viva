@@ -146,7 +146,7 @@ func escapeMarkdownText(text string) string {
 			lineStart = false
 		}
 		switch r {
-		case '\\', '`', '*', '_', '[', ']', '~':
+		case '\\', '`', '*', '_', '[', ']', '~', '<', '&':
 			out.WriteByte('\\')
 		}
 		out.WriteRune(r)
