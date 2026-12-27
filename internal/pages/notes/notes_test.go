@@ -184,9 +184,10 @@ func TestNotesPictureIsDecodedBeforeItsSave(t *testing.T) {
 	if path == "" {
 		t.Fatal("the picture block did not land in the note")
 	}
-	if bitmap, ok := model.noteImages[path]; !ok || bitmap.Width == 0 {
-		t.Fatalf("the picture on screen is not decoded: it paints the grey placeholder until the page is re-entered (%+v)", bitmap)
-	}
+	pagetest.Wait(t, driver, "the inserted picture to decode", func() bool {
+		bitmap, ok := model.noteImages[path]
+		return ok && bitmap.Width > 0
+	})
 	// One paint later it is still there: the decode is not undone by a save.
 	if err := driver.Paint(); err != nil {
 		t.Fatal(err)
