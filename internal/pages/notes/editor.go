@@ -31,7 +31,7 @@ const (
 	pageA4Width float32 = 794
 	// pageMargin is the least room the page leaves on each side of the pane: the
 	// block's grip and a heading's level mark live there, so a page that filled
-	// the pane would put the block's own handle outside it. The title band keeps
+	// the pane would put the block's own handle outside it. The title row keeps
 	// the same margin with its two spacers.
 	pageMargin = gripGap + gripSize + headingMarkGap + headingMarkSize
 	// bodyTopInset is the gap between the band and the first block.
@@ -184,10 +184,10 @@ type slashState struct {
 	focus bool
 }
 
-// bodyView declares the body: its column of blocks — the text control and the
-// grip of the block it shows — and the command menu that hangs off the text. A menu
-// is the framework's, so its panel, rows, hover, clicks and keys are the app's
-// everywhere else too.
+// bodyView declares the scrollable document: the title row, then the body — its
+// column of blocks, the text control and the grip of the block it shows — and
+// the command menu that hangs off the text. A menu is the framework's, so its
+// panel, rows, hover, clicks and keys are the app's everywhere else too.
 func (m *Model) bodyView() {
 	if m.selected == "" {
 		m.area = nil
@@ -221,6 +221,7 @@ func (m *Model) bodyView() {
 	area := ui.ScrollAt(m.scroll).Grow(1).FillWidth().Scrollbars().ScrollbarLabels("笔记滚动条", "")
 	m.area = area.ScrollState()
 	area.Children(func() {
+		m.titleRow()
 		ui.CustomLayout(&m.column).FillWidth().Children(func() {
 			body = ui.Control("笔记正文", &m.bodyInput).Draw(m.bodyDraw)
 			if m.column.block >= 0 {
@@ -440,7 +441,7 @@ func (m *Model) bodyColumn(paneWidth float32) (width, offset float32) {
 
 // pageWidth is the page's own width in a pane: A4's fixed sheet, or the share of
 // the pane the scaled mode names. It is not the pane's limit — bodyColumn is
-// what keeps the gutter, and the title band keeps the same gutter with its two
+// what keeps the gutter, and the title row keeps the same gutter with its two
 // spacers.
 func (m *Model) pageWidth(paneWidth float32) float32 {
 	if m.pageSize.A4 {
@@ -454,6 +455,26 @@ func (m *Model) pageWidth(paneWidth float32) float32 {
 // the scroll area placed, so the offset is already in it.
 func bodyOffset(pane gfx.Rect) float32 {
 	return pane.Y + bodyTopInset
+}
+
+// bodyViewport is the body's visible rectangle in window coordinates: the pane
+// clipped to the scroll area's viewport. The pane is the document's content,
+// already shifted by the scroll offset and sitting below the title row, so the
+// viewport is the pane moved back to the scroll area's top.
+func (m *Model) bodyViewport() gfx.Rect {
+	return m.bodyViewportFor(m.bodyPane)
+}
+
+// bodyViewportFor is bodyViewport for a pane given by the caller.
+func (m *Model) bodyViewportFor(pane gfx.Rect) gfx.Rect {
+	height := pane.Height
+	if m.area != nil && m.area.Viewport > 0 {
+		height = m.area.Viewport
+	}
+	return gfx.Rect{
+		X: pane.X, Y: pane.Y + m.scroll - titleRowHeight(),
+		Width: pane.Width, Height: height,
+	}
 }
 
 // bodyHeight is how tall the body's content is: the strip above the first block,
@@ -700,7 +721,7 @@ func (m *Model) followCaret(area *ui.ScrollState) {
 	if !ok {
 		return
 	}
-	top := bodyTopInset + row.y
+	top := titleRowHeight() + bodyTopInset + row.y
 	bottom := top + row.height
 	if top < m.scroll {
 		m.scroll = top
@@ -717,7 +738,8 @@ func (m *Model) followCaret(area *ui.ScrollState) {
 // the note owns, so the area hands the wheel back here; the area's own stepping
 // and range are used, and the page keeps the number.
 func (m *Model) Scroll(event gfx.ScrollEvent) gfx.EventResult {
-	if m.selected == "" || (event.Target != m.bodyKey && event.Target != m.gripID) {
+	if m.selected == "" ||
+		(event.Target != m.bodyKey && event.Target != m.gripID && event.Target != m.titleID) {
 		return gfx.EventResult{}
 	}
 	if event.DeltaX != 0 || (event.Modifiers&gfx.ModifierShift != 0 && event.DeltaY != 0) {

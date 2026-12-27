@@ -881,7 +881,7 @@ func (m *Model) activeOutlineIndex() int {
 	if !m.bodyKey.IsZero() && ui.Canvas().Focused() == m.bodyKey {
 		block, inLine := m.draft.position(m.draft.editor().Caret())
 		if row, ok := m.rowOf(block, inLine); ok {
-			top := bodyTopInset + row.y
+			top := titleRowHeight() + bodyTopInset + row.y
 			if top+row.height > m.scroll && top < m.scroll+m.area.Viewport {
 				return m.outlineAt(block)
 			}
@@ -889,7 +889,7 @@ func (m *Model) activeOutlineIndex() int {
 	}
 	for index := len(m.outline) - 1; index >= 0; index-- {
 		if row, ok := m.rowOf(m.outline[index].block, 0); ok &&
-			bodyTopInset+row.y <= m.scroll {
+			titleRowHeight()+bodyTopInset+row.y <= m.scroll {
 			return index
 		}
 	}
@@ -918,7 +918,7 @@ func (m *Model) jumpToOutline(row int) {
 	if !ok {
 		return
 	}
-	target := bodyTopInset + layout.y
+	target := titleRowHeight() + bodyTopInset + layout.y
 	if m.area != nil {
 		target = min(target, m.area.Max())
 	}
@@ -1322,9 +1322,9 @@ func (m *Model) moveRow(from, parent string, position int) {
 	m.rebuildRows()
 }
 
-// detail is the right column: the note's band, then the block editor. The band
-// spans the column the way 日记's day band does, so the page opens on the note
-// with its title where a document's title belongs.
+// detail is the right column: the block editor's band, then the document. The
+// title is the first line of the document itself, scrolling with its blocks, so
+// the note reads as one page rather than a field above the writing surface.
 func (m *Model) detail() {
 	if m.selected == "" {
 		// A hidden tree leaves the empty state without its command, so the
@@ -1345,10 +1345,6 @@ func (m *Model) detail() {
 		return
 	}
 	ui.Column().Grow(1).FillHeight().FillWidth().Children(func() {
-		layout.SectionHeader(layout.Inset).Children(func() {
-			m.titleBar()
-		})
-		ui.Divider()
 		m.editorBand()
 		ui.Column().Grow(1).FillWidth().PadX(layout.Inset).Children(func() {
 			m.bodyView()
@@ -1357,17 +1353,15 @@ func (m *Model) detail() {
 	})
 }
 
-// titleBar is the band: the note's title as a field. The title is always the field,
-// as the reference application has it: a title is read and typed in the same place.
-// The commands that act on the body's words live in the band below, beside 链接.
-func (m *Model) titleBar() {
-	// The title takes the body's measure and its centre: on a wide window the
-	// note's name starts where the note's text starts, instead of staying behind
-	// at the band's edge. The two gaps keep that column centred, as the body's is.
-	// The directory toggle lives in the band below, against the path it opens.
-	ui.Spacer().Grow(1).Shrink(1).Basis(0).MinWidth(pageMargin)
-	m.titleField()
-	ui.Spacer().Grow(1).Shrink(1).Basis(0).MinWidth(pageMargin)
+// titleRow is the note's title as the first line of the document: the same
+// editable field at a document's top, in the body's column and scrolling with
+// its blocks. The two gaps keep that column centred, as the body's is.
+func (m *Model) titleRow() {
+	ui.Row().FillWidth().Height(titleRowHeight()).Items(ui.Center).Children(func() {
+		ui.Spacer().Grow(1).Shrink(1).Basis(0).MinWidth(pageMargin)
+		m.titleField()
+		ui.Spacer().Grow(1).Shrink(1).Basis(0).MinWidth(pageMargin)
+	})
 }
 
 // railButton shows or hides the tree column. It lives in the band rather than
@@ -1380,19 +1374,29 @@ func (m *Model) railButton() {
 	m.iconButton(label, icons.PanelLeft, m.toggleRail)
 }
 
-// titleField is the note's title, one field the band always shows. It keeps the
-// band's own step, as every page's band does: the document's hierarchy starts in
-// the body, where its first heading is larger than the band naming it.
+// titleRowHeight is the height the title's row takes in the document: the
+// twenty-four pixel document title on its own leading, with equal air above and
+// below it before the first block opens.
+func titleRowHeight() float32 {
+	return lineHeight(typography.SizeMetric) + 2*titleRowPadY
+}
+
+// titleRowPadY is the air above and below the title inside the document.
+const titleRowPadY float32 = 12
+
+// titleField is the note's title, the first editable line of the document. It is
+// a borderless field, not a form control: the title reads as part of the page,
+// with the caret and selection marking where typing goes.
 //
 // The field is as wide as the page and centred with it, so the note's name
 // starts on the same left edge as the first line of its text. A4 gives it the
 // sheet's width and lets a narrow window shrink it; the scaled mode gives it the
-// same share of the band the body takes of its pane.
+// same share of the pane the body takes.
 func (m *Model) titleField() {
 	ui.Key("note-title")
 	m.titleID = ui.ID()
-	field := ui.TextField(&m.title, "笔记标题", "未命名笔记", ui.WithID(m.titleID)).
-		FontSize(typography.SizeSection).Weight(gfx.WeightBold).
+	field := ui.TextFieldBase(&m.title, "笔记标题", "未命名笔记", ui.WithID(m.titleID)).
+		FontSize(typography.SizeMetric).Weight(gfx.WeightBold).
 		Grow(0).Shrink(1).MinWidth(0)
 	if m.pageSize.A4 {
 		field = field.Width(pageA4Width)

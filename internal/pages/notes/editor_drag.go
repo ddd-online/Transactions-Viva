@@ -58,15 +58,9 @@ func blockDropDestination(from, slot, count int) (int, bool) {
 	return dest, true
 }
 
-// blockDragViewportFor is the visible slice of the body inside pane. pane is
-// the body's content rectangle, already shifted by the scroll offset; adding
-// scroll back gives the viewport's window-coordinate top.
+// blockDragViewportFor is the visible slice of the body inside pane.
 func (m *Model) blockDragViewportFor(pane gfx.Rect) gfx.Rect {
-	height := pane.Height
-	if m.area != nil && m.area.Viewport > 0 {
-		height = m.area.Viewport
-	}
-	return gfx.Rect{X: pane.X, Y: pane.Y + m.scroll, Width: pane.Width, Height: height}
+	return m.bodyViewportFor(pane)
 }
 
 // blockDropSlotAt is the insertion slot nearest a pointer y: above a block's

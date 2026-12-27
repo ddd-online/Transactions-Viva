@@ -146,6 +146,42 @@ func TestNotesTitleIsAField(t *testing.T) {
 	}
 }
 
+// TestNotesTitleScrollsWithTheDocument: the note's name is the first line of the
+// document, in the same column as the body and below the editor band, and the
+// document's scroll moves it like any other line instead of leaving it pinned
+// above the writing surface.
+func TestNotesTitleScrollsWithTheDocument(t *testing.T) {
+	driver, model := outlineTestPage(t, 1200, 800, scrollableOutlineFixture())
+	title := noteControlBounds(t, driver, "笔记标题")
+	body := noteControlBounds(t, driver, "笔记正文")
+	band := noteControlBounds(t, driver, "笔记信息")
+	if title.Y < band.Y+band.Height {
+		t.Fatalf("title %v should sit below the editor band %v", title, band)
+	}
+	if title.Y+title.Height > body.Y {
+		t.Fatalf("title %v should sit above the body %v, inside the document", title, body)
+	}
+	if !nearPixel(float64(title.X), float64(model.bodyLayout.column)) ||
+		!nearPixel(float64(title.X+title.Width), float64(model.bodyLayout.column+model.bodyLayout.width)) {
+		t.Fatalf("title %v, want the body's text column at %.1f", title, model.bodyLayout.column)
+	}
+	if err := driver.Scroll(gfx.ScrollEvent{
+		X: title.X + 24, Y: title.Y + title.Height/2, DeltaY: 24,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if model.scroll <= 0 {
+		t.Fatal("the wheel over the title did not scroll the document")
+	}
+	after := noteControlBounds(t, driver, "笔记标题")
+	if after.Y >= title.Y {
+		t.Fatalf("title stayed at y=%.1f after the document scrolled to %.1f", after.Y, model.scroll)
+	}
+}
+
 // TestNotesBackspaceMergesAndUndoRestores drives the block semantics and the
 // snapshot undo: Enter splits, Backspace at the start merges, Ctrl+Z restores.
 func TestNotesBackspaceMergesAndUndoRestores(t *testing.T) {

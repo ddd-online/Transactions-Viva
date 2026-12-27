@@ -343,7 +343,7 @@ func (m *Model) markBar() {
 		keys = append(keys, floatingbar.Item{Label: "删除线", Icon: icons.Strikethrough,
 			Action: func() { m.toggleMark(domain.MarkStrike) }})
 	}
-	floatingbar.Show(floatingbar.Spec{Anchor: anchor, Viewport: m.bodyPane, Visible: show && !m.linkEditor.open}, keys)
+	floatingbar.Show(floatingbar.Spec{Anchor: anchor, Viewport: m.bodyViewport(), Visible: show && !m.linkEditor.open}, keys)
 }
 
 // selectionAnchor is the selection's box in window pixels: from the first line's

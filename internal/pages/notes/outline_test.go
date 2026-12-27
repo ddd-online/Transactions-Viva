@@ -283,7 +283,7 @@ func TestNotesOutlineJumpsWithoutMovingTheCaret(t *testing.T) {
 	if !ok {
 		t.Fatal("the last heading has no body row")
 	}
-	want := min(bodyTopInset+row.y, model.area.Max())
+	want := min(titleRowHeight()+bodyTopInset+row.y, model.area.Max())
 	if model.scroll != want {
 		t.Fatalf("scroll = %.1f, want the heading at the top, %.1f", model.scroll, want)
 	}
@@ -329,7 +329,7 @@ func TestNotesOutlineKeyboardMovesThenJumps(t *testing.T) {
 		t.Fatal(err)
 	}
 	row, _ := model.rowOf(model.outline[1].block, 0)
-	want := min(bodyTopInset+row.y, model.area.Max())
+	want := min(titleRowHeight()+bodyTopInset+row.y, model.area.Max())
 	if model.scroll != want {
 		t.Fatalf("scroll after Enter = %.1f, want %.1f", model.scroll, want)
 	}
@@ -349,7 +349,7 @@ func TestNotesOutlineFollowsTheReadingPosition(t *testing.T) {
 	}
 	const target = count - 10
 	row, _ := model.rowOf(model.outline[target].block, 0)
-	model.scroll = bodyTopInset + row.y
+	model.scroll = titleRowHeight() + bodyTopInset + row.y
 	if err := driver.Paint(); err != nil {
 		t.Fatal(err)
 	}

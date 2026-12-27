@@ -12,7 +12,7 @@ import (
 	"transactions/internal/icons"
 )
 
-// The band under the title: the note's path when there is room, the paragraph
+// The band over the note: the note's path when there is room, the paragraph
 // and heading keys, the commands that put content at the caret, and the note's
 // own menu.
 const (
@@ -41,8 +41,8 @@ const (
 	bandRuleHeight float32 = 24
 )
 
-// editorBand is the strip under the title: the directory toggle, then the type
-// keys and the insert commands, then the note's own menu on the far edge.
+// editorBand is the strip over the document: the directory toggle, then the
+// type keys and the insert commands, then the note's own menu on the far edge.
 func (m *Model) editorBand() {
 	ui.Row().Height(layout.SectionHeaderHeight).FillWidth().PadX(layout.Inset).
 		Items(ui.Center).Children(func() {
