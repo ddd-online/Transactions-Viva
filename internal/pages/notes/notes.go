@@ -1357,7 +1357,8 @@ func (m *Model) detail() {
 // editable field at a document's top, in the body's column and scrolling with
 // its blocks. The two gaps keep that column centred, as the body's is.
 func (m *Model) titleRow() {
-	ui.Row().FillWidth().Height(titleRowHeight()).Items(ui.Center).Children(func() {
+	ui.Row().FillWidth().Height(titleRowHeight()).Items(ui.Center).
+		PadTop(titleRowPadTop).PadBottom(titleRowPadBottom).Children(func() {
 		ui.Spacer().Grow(1).Shrink(1).Basis(0).MinWidth(pageMargin)
 		m.titleField()
 		ui.Spacer().Grow(1).Shrink(1).Basis(0).MinWidth(pageMargin)
@@ -1375,14 +1376,19 @@ func (m *Model) railButton() {
 }
 
 // titleRowHeight is the height the title's row takes in the document: the
-// twenty-four pixel document title on its own leading, with equal air above and
-// below it before the first block opens.
+// twenty-four pixel document title on its own leading, set off from the band
+// above it and held close to the first block below.
 func titleRowHeight() float32 {
-	return lineHeight(typography.SizeMetric) + 2*titleRowPadY
+	return lineHeight(typography.SizeMetric) + titleRowPadTop + titleRowPadBottom
 }
 
-// titleRowPadY is the air above and below the title inside the document.
-const titleRowPadY float32 = 12
+const (
+	// titleRowPadTop is the document's opening air below the editor band.
+	titleRowPadTop float32 = 24
+	// titleRowPadBottom keeps the title with the writing below it; the body adds
+	// its own top inset and block gap before the first block.
+	titleRowPadBottom float32 = 4
+)
 
 // titleField is the note's title, the first editable line of the document. It is
 // a borderless field, not a form control: the title reads as part of the page,

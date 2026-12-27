@@ -325,7 +325,7 @@ func TestNotesLinkPopupDismisses(t *testing.T) {
 	}
 	model.linkEditor.target.SetText("https://second.example")
 	// A press on the note, away from the panel, closes it.
-	if err := driver.Click(600, 500); err != nil {
+	if err := driver.Click(model.bodyPane.X+model.bodyPane.Width-40, model.bodyPane.Y+60); err != nil {
 		t.Fatal(err)
 	}
 	advance(t, driver)
