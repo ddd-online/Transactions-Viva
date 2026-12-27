@@ -29,6 +29,12 @@ const exitProgressHeight float32 = 4
 // surface even though it has no title row, close button or footer.
 const exitCardWidth float32 = 420
 
+// exitFailureLines keeps a long failure reason inside the card and the card
+// inside the smallest window. A filesystem error can carry a full path with no
+// break to wrap at; the paragraph breaks those runs anywhere and shows up to
+// these lines, so the retry actions remain reachable.
+const exitFailureLines = 12
+
 // The focus values the exit layer binds with ui.FocusBind. While the layer is
 // up the focus belongs to the layer, never to the page it covers.
 const (
@@ -329,8 +335,10 @@ func (m *Model) exitOverlay() {
 				Radius(look.Radius).Border(1, look.Border).Background(look.Fill)
 			if m.exit.status == exitFailed {
 				card.Children(func() {
-					typography.BodyParagraph("退出失败："+exitFailureText(m.exit.failure), 4).
-						Color(theme.Danger)
+					typography.BodyParagraph("退出失败："+exitFailureText(m.exit.failure), exitFailureLines).
+						Color(theme.Danger).
+						OverflowWrap(ui.OverflowWrapAnywhere).
+						FillWidth()
 					ui.Row().FillWidth().Gap(theme.Metrics.GapItem).Justify(ui.End).Items(ui.Center).
 						Children(func() {
 							if m.exit.canReturn {

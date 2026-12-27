@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -247,6 +248,51 @@ func TestExitFailureCanReturnToTheApp(t *testing.T) {
 	scheduler.runNext(t)
 	if closed != 1 {
 		t.Fatalf("native close calls after retrying the close = %d, want 1", closed)
+	}
+}
+
+// TestExitFailureWrapsALongReasonInsideTheCard gives the layer an error with a
+// long path and no break opportunity: the reason must wrap inside the card and
+// keep its tail, where the operating system's actual reason often lives.
+func TestExitFailureWrapsALongReasonInsideTheCard(t *testing.T) {
+	driver, model := open(t)
+	model.config.WorkspaceDir = t.TempDir()
+	model.config.CloseBehavior = config.CloseQuit
+	model.exitMinVisible = time.Hour
+	scheduler := &exitTestScheduler{}
+	model.after = scheduler.after
+	const tail = "TAILMARKER"
+	probe := &exitProbePage{err: errors.New(`保存窗口位置失败：C:\` + strings.Repeat("long-folder\\", 24) + " " + tail)}
+	model.pages[SectionDiary] = page.New(probe)
+	model.requestClose(func() {})
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	scheduler.runNext(t)
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+
+	retry := controlBoundsOf(t, driver, "重试")
+	rightEdge := retry.X + retry.Width
+	sawReason, sawTail := false, false
+	for _, label := range driver.Snapshot().Labels {
+		if !strings.Contains(label.Value, "退出失败") && !strings.Contains(label.Value, tail) {
+			continue
+		}
+		if strings.Contains(label.Value, "退出失败") {
+			sawReason = true
+		}
+		if strings.Contains(label.Value, tail) {
+			sawTail = true
+		}
+		if label.Bounds.X+label.Bounds.Width > rightEdge+0.5 {
+			t.Fatalf("the failure reason runs past the card: label %q ends at %.1f, card content ends at %.1f",
+				label.Value, label.Bounds.X+label.Bounds.Width, rightEdge)
+		}
+	}
+	if !sawReason || !sawTail {
+		t.Fatalf("the failure layer did not show the whole reason: reason=%v tail=%v", sawReason, sawTail)
 	}
 }
 
