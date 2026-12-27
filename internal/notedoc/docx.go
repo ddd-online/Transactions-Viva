@@ -31,12 +31,11 @@ type docxRelationship struct {
 }
 
 type docxMedia struct {
-	name      string
-	extension string
-	relID     string
-	data      []byte
-	width     int
-	height    int
+	name   string
+	relID  string
+	data   []byte
+	width  int
+	height int
 }
 
 type docxOrderedNumber struct {
@@ -76,11 +75,10 @@ func exportDOCX(destination string, doc Document, images map[string][]byte) erro
 			return fmt.Errorf("准备 DOCX 图片 %s 失败：%w", block.Image, err)
 		}
 		media := &docxMedia{
-			name:      fmt.Sprintf("image%d.%s", len(w.mediaOrder)+1, prepared.Extension),
-			extension: prepared.Extension,
-			data:      prepared.Data,
-			width:     prepared.Width,
-			height:    prepared.Height,
+			name:   fmt.Sprintf("image%d.%s", len(w.mediaOrder)+1, prepared.Extension),
+			data:   prepared.Data,
+			width:  prepared.Width,
+			height: prepared.Height,
 		}
 		media.relID = w.addRelationship("http://schemas.openxmlformats.org/officeDocument/2006/relationships/image", "media/"+media.name, false)
 		w.media[block.Image] = media
