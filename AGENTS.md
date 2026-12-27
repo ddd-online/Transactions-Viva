@@ -17,6 +17,7 @@ Transactions 是一款本地优先的个人财务桌面应用：一个工作空�
 - 工作空间包含账本、股票账户、观察清单、日记本、事件、待办、笔记与图表；配置在
   `~/.transactions.json`（开发期为 `~/.transactions.dev.json`）。
 - 数据备份支持立即备份、自动备份、恢复与删除单份备份；最近工作空间可切换或移除。
+- 笔记信息菜单可把当前笔记导出为 Markdown、PDF 或 DOCX；导出包括当前未保存的修改。
 - 发布由 `build/build.ps1` / `build/release.ps1` 完成。
 
 ## 工程结构
@@ -48,6 +49,7 @@ internal/update/         GitHub release 检查、下载 / 校验与安装
 internal/stockquote/     腾讯行情
 internal/stocklimit/     东财涨停池与天梯缓存
 internal/ladderdoc/       纯天梯文档：摘要、状态、卡片与导出 HTML
+internal/notedoc/         笔记导出：共用文档模型与 Markdown / PDF / DOCX 写入器
 internal/components/     可复用 UI：layout / floatingbar / linkmenu / datepicker / pagination / selectbox / semantic / chartanim / tagpicker
 internal/pages/settings/controls/  设置页的滚动页 / 分组卡片 / 设置行
 internal/domain/         纯领域规则与数据形状

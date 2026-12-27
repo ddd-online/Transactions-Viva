@@ -296,7 +296,48 @@ func (m *Model) noteInfoButton() {
 		}
 		noteInfoRow(items, "创建于", node.CreatedAt)
 		noteInfoRow(items, "更新于", node.UpdatedAt)
+		items.Separator()
+		items.Sub("导出", func(export *ui.MenuItems) {
+			for _, format := range domain.NoteExportFormats {
+				if export.Item(format.Label()).Clicked() {
+					m.startExport(format)
+				}
+			}
+		})
 	})
+}
+
+// startExport schedules the export after the menu's event pass. The save
+// dialog is native and modal, so it must never run inside a paint.
+func (m *Model) startExport(format domain.NoteExportFormat) {
+	if m.cmds.ExportNote == nil || m.selected == "" || m.canvas == nil {
+		return
+	}
+	m.noteMenu = false
+	m.canvas.AfterPaint(func() { m.exportCurrent(format) })
+}
+
+// exportCurrent snapshots what is on screen — including edits the autosave
+// pause has not written yet — and hands it to the shell. Exporting does not
+// change the draft's dirty state and does not require a database write first.
+func (m *Model) exportCurrent(format domain.NoteExportFormat) {
+	if m.cmds.ExportNote == nil || m.selected == "" {
+		return
+	}
+	node, ok := m.nodes[m.selected]
+	if !ok || node.Kind != domain.NoteKindNote {
+		return
+	}
+	node.Title = domain.NoteTitle(m.title.Text())
+	blocks := append([]domain.NoteBlock(nil), m.draft.blocks()...)
+	path, err := m.cmds.ExportNote(domain.Note{Node: node, Blocks: blocks}, format)
+	if err != nil {
+		m.report(err)
+		return
+	}
+	if path != "" {
+		m.toast("已导出到 " + path)
+	}
 }
 
 // noteInfoRow adds one label and time to the note-info dropdown. It is a page

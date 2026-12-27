@@ -66,9 +66,10 @@ const (
 	saveFailed
 )
 
-// Commands are the shell's picture capabilities. The page never opens a file:
-// it asks for a picture's path, imports it into the workspace, loads a bitmap
-// to paint, or pastes the clipboard's picture.
+// Commands are the shell's picture and export capabilities. The page never
+// opens a file: it asks for a picture's path, imports it into the workspace,
+// loads a bitmap to paint, pastes the clipboard's picture, or asks the shell
+// to save a snapshot of the current note in one of the export formats.
 type Commands struct {
 	// PickImage opens the platform's picture dialog and returns one path.
 	PickImage func() (string, error)
@@ -91,6 +92,10 @@ type Commands struct {
 	CopyText func(string) error
 	// OpenURL opens a text link's address in the user's browser.
 	OpenURL func(string) error
+	// ExportNote writes a snapshot of the current note in the given format. The
+	// shell asks for a destination with the platform's save dialog and returns
+	// the chosen path, or an empty path when the dialog was canceled.
+	ExportNote func(note domain.Note, format domain.NoteExportFormat) (string, error)
 }
 
 // treeRow is one visible row of the tree: the node it shows and how deep the

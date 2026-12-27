@@ -6,6 +6,7 @@ tool github.com/vivaui/viva/cmd/viva
 
 require (
 	github.com/gen2brain/h265 v0.2.7
+	github.com/go-pdf/fpdf v0.9.0
 	github.com/vivaui/viva v0.7.1
 	golang.org/x/image v0.44.0
 	golang.org/x/sys v0.50.0

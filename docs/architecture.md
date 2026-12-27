@@ -23,6 +23,8 @@ config 不依赖 UI；domain 不依赖 UI、数据库或操作系统；repositor
 - `internal/components`：共享 UI，包括 `layout` 页面壳与表头、`datepicker`、`pagination`、
   `selectbox`、`semantic`、`chartanim`、`tagpicker`。
 - `internal/ladderdoc`：纯天梯文档，页面与导出的 HTML 共用摘要、状态、卡片与色调。
+- `internal/notedoc`：笔记导出共用的文档模型与 Markdown、PDF、DOCX 写入器；页面只交当前笔记快照，
+  外壳负责系统另存为、工作空间里的图片文件与写盘。
 - `internal/domain`：纯领域规则与数据形状（金额、记录、账本、事件、日记、笔记、待办、股票）。
 - `internal/repository`：页面共享的数据形状、查询参数与错误哨兵；它不依赖 SQLite。页面在自己
   包里声明它实际读写的仓储方法（见下）。
@@ -74,6 +76,21 @@ Viva 的 Select 用被编辑值的**地址**做状态的键：绑的是页面、
 离开页面的地方用同一份契约：切换小节（`openSection` / `openTab`）、替换工作空间与退出都会
 检查 `Leave()` 的错误，失败时不离开，草稿留在页面里。托盘退出与更新安装不再直接调用
 `Application.Quit`，因此它们不会绕过草稿和数据库的收尾。
+
+## 笔记导出
+
+笔记信息菜单的「导出」子菜单提供 Markdown、PDF、DOCX 三种格式；只导出当前打开的这篇笔记，
+取当前屏幕上的标题与块（含未保存修改），通过系统「另存为」保存。页面只把 `domain.Note` 的
+快照交给 `notes.Commands.ExportNote`；外壳把工作空间图片读成字节，再交给 `internal/notedoc`。
+`notedoc.Build` 是三种格式共用的唯一读法：它规范化标题块级别、列表层级、有序编号、行内标记
+与图片比例，后续格式只读这份 `Document`，不再各自解释笔记块。
+
+Markdown 把主文件写成 `<文件名>.md`，把笔记图片放在同目录的 `<文件名>_files/` 下并用相对链接
+引用；取消或失败不会留下主文件。PDF 用 A4 纵向、可选中文字与可点击链接，图片嵌入，字体从
+系统的单个 TTF 中文字体里选（`notedoc.findPDFFonts`；fpdf 不支持 TTC 集合）；DOCX 是一份 A4
+OOXML 包，标题用 Word 的 Heading 1–5 / Title 样式，列表用 `w:numPr`，图片进 relationships 与
+`word/media/`，超链接是外部 relationship。没有可用的中文字体时 PDF 导出明确失败，不生成缺字的
+文件。Markdown 不写元数据；PDF/DOCX 的文档属性带标题、作者和笔记的创建/更新时间。
 
 ## 数据
 

@@ -57,6 +57,7 @@ func (m *Model) notesCommands() notespage.Commands {
 		LoadView:    m.loadNoteView,
 		CopyText:    app.SetClipboardText,
 		OpenURL:     app.OpenURL,
+		ExportNote:  m.exportNote,
 	}
 }
 
