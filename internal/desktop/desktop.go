@@ -6,6 +6,7 @@ package desktop
 import (
 	"context"
 	"os"
+	"time"
 
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
@@ -74,6 +75,13 @@ type Model struct {
 	// configuration asks every time. closeAllow is the pending close.
 	closeAsk   bool
 	closeAllow func()
+	// exit is the one phase every real exit goes through; exitFocus is the
+	// FocusBind value of its current action, and exitMinVisible lets tests
+	// keep the finish step deterministic instead of racing a wall clock.
+	exit           exitFlow
+	after          exitScheduler
+	exitFocus      string
+	exitMinVisible time.Duration
 
 	// tree is the page's identity tree. New names the page's feature in it so
 	// this page's identities stay out of the development reload host's scope,
@@ -266,7 +274,7 @@ func Run(dev bool) error {
 	model.openConfiguredWorkspace()
 	defer func() {
 		model.settings.CancelUpdate()
-		model.closeWorkspace()
+		_ = model.closeWorkspace()
 	}()
 	page := ui.NewPage(ui.PageConfig{Tree: &model.tree, View: model.page, Theme: &model.theme})
 	if reloadHost {
@@ -287,6 +295,10 @@ func Run(dev bool) error {
 		window, err := application.OpenWindow(model.pageConfig(page, windowConfig), new(gfx.Canvas))
 		if err != nil {
 			return err
+		}
+		// All deferred exit work runs on the window thread.
+		model.after = func(delay time.Duration, fn func()) {
+			application.PostAfter(delay, fn)
 		}
 		model.window = window
 		model.quit = application.Quit
@@ -367,6 +379,9 @@ func (m *Model) pageConfig(page *ui.Page, config app.Config) app.Config {
 	configured := desktop.Configure(page, config)
 	pageWheel := configured.OnScroll
 	configured.OnScroll = func(event gfx.ScrollEvent) gfx.EventResult {
+		if m.exiting() {
+			return gfx.EventResult{Handled: true}
+		}
 		if !page.Overlay() {
 			return pageWheel(event)
 		}
@@ -377,28 +392,71 @@ func (m *Model) pageConfig(page *ui.Page, config app.Config) app.Config {
 		// not hand the same event back to the shell's handler.
 		return page.RouteWheel(event)
 	}
+	pageKey := configured.OnKey
+	configured.OnKey = func(event gfx.KeyEvent) gfx.EventResult {
+		if m.exiting() {
+			return m.guardExitKey(event)
+		}
+		return pageKey(event)
+	}
+	pageShortcut := configured.OnShortcut
+	configured.OnShortcut = func(event gfx.KeyEvent) gfx.EventResult {
+		if m.exiting() {
+			return gfx.EventResult{Handled: true}
+		}
+		if pageShortcut == nil {
+			return gfx.EventResult{}
+		}
+		return pageShortcut(event)
+	}
+	pageText := configured.TextInput
+	configured.TextInput = func(ctx app.TextInputContext) *app.TextInput {
+		if m.exiting() {
+			return nil
+		}
+		return pageText(ctx)
+	}
+	pageDrop := configured.OnFileDrop
+	configured.OnFileDrop = func(event gfx.FileDropEvent) gfx.EventResult {
+		if m.exiting() {
+			return gfx.EventResult{Handled: true}
+		}
+		if pageDrop == nil {
+			return gfx.EventResult{}
+		}
+		return pageDrop(event)
+	}
 	return configured
 }
 
 // key gives the visible section the keys the page itself did not take.
 func (m *Model) key(event gfx.KeyEvent) gfx.EventResult {
+	if m.exiting() {
+		return m.guardExitKey(event)
+	}
 	return m.pageFor(m.section).Key(event)
 }
 
 // pointer gives the visible section the pointer over its own hit regions.
 func (m *Model) pointer(event gfx.PointerEvent) gfx.EventResult {
+	if m.exiting() {
+		return gfx.EventResult{}
+	}
 	return m.pageFor(m.section).Pointer(event)
 }
 
 // scroll gives the visible section the wheel over its own scroll areas.
 func (m *Model) scroll(event gfx.ScrollEvent) gfx.EventResult {
+	if m.exiting() {
+		return gfx.EventResult{Handled: true}
+	}
 	return m.pageFor(m.section).Scroll(event)
 }
 
 // textInput supplies the native editor of the tags multi-select; the page
 // answers for its ordinary TextFields before asking this provider.
 func (m *Model) textInput(ctx app.TextInputContext) *app.TextInput {
-	if m.section != SectionAccounting {
+	if m.exiting() || m.section != SectionAccounting {
 		return nil
 	}
 	editor := m.accounting.TagsEditor(ctx.ID)
@@ -468,6 +526,7 @@ func (m *Model) page() {
 			m.content()
 		})
 	})
+	m.exitOverlay()
 }
 
 // titlebarInsets is the room the window buttons take at the ends of the titlebar

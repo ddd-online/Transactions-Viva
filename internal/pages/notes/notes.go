@@ -12,6 +12,7 @@ package notes
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -1842,10 +1843,11 @@ func (m *Model) settleDraft() {
 	m.flush()
 }
 
-// flush writes the open note. A failed write keeps the draft and reports it.
-func (m *Model) flush() {
+// flush writes the open note. A failed write keeps the draft, reports it and
+// returns the error so a leaving page can stop the shell from discarding it.
+func (m *Model) flush() error {
 	if m.repo == nil || m.selected == "" || !m.draft.dirty {
-		return
+		return nil
 	}
 	m.draft.document.commit()
 	node := m.nodes[m.selected]
@@ -1855,11 +1857,12 @@ func (m *Model) flush() {
 	if err != nil {
 		m.draft.failed()
 		m.report(err)
-		return
+		return fmt.Errorf("保存笔记失败：%w", err)
 	}
 	m.draft.saved(saved.Blocks)
 	m.nodes[m.selected] = saved.Node
 	m.rowsDirty = true
+	return nil
 }
 
 // report shows a write or read failure and keeps it on the page.
@@ -1889,9 +1892,9 @@ func containsString(list []string, value string) bool {
 // ReloadOnEnter rereads the section when the shell enters it.
 func (m *Model) ReloadOnEnter() { m.Reload() }
 
-// Leave writes the open note before the shell hides the section or swaps the
-// workspace.
-func (m *Model) Leave() {
+// Leave writes the open note before the shell hides the section, swaps the
+// workspace or exits, and reports a failed write.
+func (m *Model) Leave() error {
 	m.noticeEdits()
-	m.flush()
+	return m.flush()
 }

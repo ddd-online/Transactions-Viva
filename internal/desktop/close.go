@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"fmt"
 	"math"
 
 	"github.com/vivaui/viva/ui"
@@ -9,30 +10,36 @@ import (
 	"transactions/internal/config"
 )
 
-// requestClose is the window's close button. It saves the frame first, then
-// applies the configured behavior: quit, hide to the status area, or ask. A
-// workspace that is not open yet closes straight away, as the application
-// does — there is nothing to keep running.
+// requestClose is the window's close button. It applies the configured
+// behavior: quit through the one exit flow, hide to the status area, or ask. A
+// workspace that is not open yet exits through the same flow: there is no
+// draft or database to wait for, so that path finishes without the exit layer.
 func (m *Model) requestClose(allow func()) {
-	m.saveWindowBounds()
+	if m.exiting() {
+		return
+	}
 	if m.development {
 		// The reload worker has no way to ask its host for a frame outside the
 		// host's paint requests, so a prompt raised here would wait for an
 		// unrelated repaint. Development closes immediately; the release build
 		// applies the configured behavior below.
+		_ = m.saveWindowBounds()
 		allow()
 		return
 	}
 	if m.config.WorkspaceDir == "" {
-		allow()
+		m.requestExit(allow)
 		return
 	}
 	switch m.config.CloseBehavior {
 	case config.CloseQuit:
-		allow()
+		m.requestExit(allow)
 	case config.CloseTray:
+		// Hiding is not leaving: keep the workspace and drafts alive. The
+		// frame is written now so the next launch opens where this one was.
+		_ = m.saveWindowBounds()
 		if !m.hideToTray() {
-			allow()
+			m.requestExit(allow)
 		}
 	default:
 		m.closeAsk = true
@@ -50,23 +57,27 @@ func (m *Model) hideToTray() bool {
 	return true
 }
 
-// saveWindowBounds stores the content area for the next launch. It runs while
-// the window closes, so a failed write has nowhere to be reported.
-func (m *Model) saveWindowBounds() {
+// saveWindowBounds stores the content area for the next launch. While the
+// window is hidden to the tray a failed write has nowhere to be reported; the
+// exit flow reports it as a failed exit step instead.
+func (m *Model) saveWindowBounds() error {
 	if m.window == nil || m.window.Closed() {
-		return
+		return nil
 	}
 	frame, ok := m.window.Frame()
 	if !ok || frame.Width <= 0 || frame.Height <= 0 {
-		return
+		return nil
 	}
-	_ = m.updateConfig(func(c *config.AppConfig) error {
+	if err := m.updateConfig(func(c *config.AppConfig) error {
 		c.Width = int(math.Round(float64(frame.Width)))
 		c.Height = int(math.Round(float64(frame.Height)))
 		x, y := int(math.Round(float64(frame.X))), int(math.Round(float64(frame.Y)))
 		c.X, c.Y = &x, &y
 		return nil
-	})
+	}); err != nil {
+		return fmt.Errorf("保存窗口位置失败：%w", err)
+	}
+	return nil
 }
 
 // closeModal is the 每次询问 prompt the close button raises. Escaping it or
@@ -87,12 +98,13 @@ func (m *Model) closeModal() {
 		}
 		if m.trayOK && ui.Button("最小化到托盘").Secondary().Clicked() {
 			m.closeAsk, m.closeAllow = false, nil
+			_ = m.saveWindowBounds()
 			m.hideToTray()
 		}
 		if ui.Button("退出应用").Danger().Clicked() {
 			if allow := m.closeAllow; allow != nil {
 				m.closeAsk, m.closeAllow = false, nil
-				allow()
+				m.requestExit(allow)
 			}
 		}
 	})

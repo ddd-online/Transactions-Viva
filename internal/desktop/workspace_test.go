@@ -195,7 +195,7 @@ func TestReplaceWorkspaceKeepsThePreviousOneOnFailure(t *testing.T) {
 	if err := model.adoptWorkspace(workspace); err != nil {
 		t.Fatalf("adopt: %v", err)
 	}
-	t.Cleanup(model.closeWorkspace)
+	t.Cleanup(func() { _ = model.closeWorkspace() })
 	previous := model.workspace
 
 	// A file where a directory is expected cannot become a workspace.

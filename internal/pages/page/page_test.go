@@ -1,6 +1,7 @@
 package page
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/vivaui/viva/gfx"
@@ -17,6 +18,7 @@ type withCapabilities struct {
 	closed   int
 	entered  int
 	left     int
+	leaveErr error
 	scrolled int
 	pointed  int
 	tab      int
@@ -24,7 +26,7 @@ type withCapabilities struct {
 
 func (p *withCapabilities) CloseOverlays()      { p.closed++ }
 func (p *withCapabilities) ReloadOnEnter()      { p.entered++ }
-func (p *withCapabilities) Leave()              { p.left++ }
+func (p *withCapabilities) Leave() error        { p.left++; return p.leaveErr }
 func (p *withCapabilities) Tabs() []string      { return []string{"一", "二"} }
 func (p *withCapabilities) Tab() int            { return 1 }
 func (p *withCapabilities) SelectTab(index int) { p.tab = index }
@@ -103,5 +105,15 @@ func TestSetDispatchesTheCapabilitiesThePageDeclares(t *testing.T) {
 	}
 	if got := set.Pointer(gfx.PointerEvent{}); !got.Handled || p.pointed != 1 {
 		t.Fatalf("Pointer = %+v, calls = %d", got, p.pointed)
+	}
+}
+
+// TestSetLeaveReportsThePagesError keeps a failed draft write visible to the
+// shell so it can refuse to leave or exit while the draft is still unsaved.
+func TestSetLeaveReportsThePagesError(t *testing.T) {
+	want := errors.New("保存失败")
+	p := &withCapabilities{leaveErr: want}
+	if err := New(p).Leave(); !errors.Is(err, want) {
+		t.Fatalf("Leave error = %v, want %v", err, want)
 	}
 }

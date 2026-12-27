@@ -21,10 +21,12 @@ type EnterReloader interface {
 	ReloadOnEnter()
 }
 
-// Leaver commits a page's unsaved work before the shell hides it or swaps the
-// workspace. A page that keeps no unsaved work simply omits it.
+// Leaver commits a page's unsaved work before the shell hides it, swaps the
+// workspace or exits. It reports a failed write so the shell can keep the draft
+// and the window: losing a draft silently is worse than staying open. A page
+// that keeps no unsaved work simply omits it.
 type Leaver interface {
-	Leave()
+	Leave() error
 }
 
 // Keyer takes the keys the page itself did not consume.
@@ -100,10 +102,11 @@ func (s Set) ReloadOnEnter() {
 }
 
 // Leave commits the section's draft when it implements Leaver.
-func (s Set) Leave() {
+func (s Set) Leave() error {
 	if s.leaver != nil {
-		s.leaver.Leave()
+		return s.leaver.Leave()
 	}
+	return nil
 }
 
 // Key gives the section its keys when it implements Keyer.

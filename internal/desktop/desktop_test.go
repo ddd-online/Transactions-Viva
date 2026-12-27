@@ -33,7 +33,7 @@ func open(t *testing.T) (*app.Driver, *Model) {
 // openModel is open over an already configured model.
 func openModel(t *testing.T, model *Model) (*app.Driver, *Model) {
 	t.Helper()
-	t.Cleanup(model.closeWorkspace)
+	t.Cleanup(func() { _ = model.closeWorkspace() })
 	page := ui.NewPage(ui.PageConfig{Tree: &model.tree, View: model.page, Theme: &model.theme})
 	driver, err := app.NewDriver(model.pageConfig(page, newConfig(model)), nil)
 	if err != nil {

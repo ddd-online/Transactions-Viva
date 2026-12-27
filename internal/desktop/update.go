@@ -38,8 +38,8 @@ func (m *Model) downloadUpdate(ctx context.Context, rawURL, digest string, progr
 	})
 }
 
-// installUpdate starts the downloaded installer, then lets the window close
-// gracefully after the child has had a moment to appear.
+// installUpdate starts the downloaded installer, then enters the one exit
+// phase after the child has had a moment to appear.
 func (m *Model) installUpdate(path string) error {
 	launch := m.launchUpdate
 	if launch == nil {
@@ -48,8 +48,8 @@ func (m *Model) installUpdate(path string) error {
 	if err := launch(path); err != nil {
 		return err
 	}
-	if m.quit != nil {
-		time.AfterFunc(600*time.Millisecond, m.quit)
+	if m.after != nil {
+		m.after(600*time.Millisecond, m.requestQuit)
 	}
 	return nil
 }

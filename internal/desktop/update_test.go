@@ -21,12 +21,23 @@ func TestInstallUpdateLaunchesThenQuits(t *testing.T) {
 	}
 	quit := make(chan struct{})
 	model.quit = func() { close(quit) }
+	var later func()
+	model.after = func(_ time.Duration, fn func()) { later = fn }
 	if err := model.installUpdate(`C:\Temp\Transactions.exe`); err != nil {
 		t.Fatal(err)
 	}
 	if launched != `C:\Temp\Transactions.exe` {
 		t.Fatalf("launched = %q", launched)
 	}
+	if later == nil {
+		t.Fatal("installing did not schedule the exit phase")
+	}
+	select {
+	case <-quit:
+		t.Fatal("the application quit before its exit phase ran")
+	default:
+	}
+	later()
 	select {
 	case <-quit:
 	case <-time.After(2 * time.Second):

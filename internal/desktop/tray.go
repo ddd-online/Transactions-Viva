@@ -56,10 +56,7 @@ func (m *Model) addTray(application *app.Application) bool {
 			return []app.MenuItem{
 				{Title: "显示主窗口", OnSelect: m.showWindow},
 				{Separator: true},
-				{Title: "退出应用", OnSelect: func() {
-					m.saveWindowBounds()
-					application.Quit()
-				}},
+				{Title: "退出应用", OnSelect: m.requestQuit},
 			}
 		},
 	})

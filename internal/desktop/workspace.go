@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -91,7 +92,9 @@ func (m *Model) openWorkspaceWith(directory string, remember, backup bool) error
 // workspace bound.
 func (m *Model) replaceWorkspace(change workspaceChange) error {
 	directory := strings.TrimSpace(change.directory)
-	m.leavePages()
+	if err := m.leavePages(); err != nil {
+		return err
+	}
 	if change.replaceFiles != nil {
 		return m.replaceOpenWorkspace(directory, change)
 	}
@@ -196,22 +199,45 @@ func (m *Model) bindWorkspace(workspace *storepkg.Workspace) error {
 	return nil
 }
 
-// closeWorkspace releases the SQLite connection when the application exits.
-func (m *Model) closeWorkspace() {
-	m.leavePages()
-	if m.workspace == nil {
-		return
+// workspaceCloseError marks a failure after the database connection has been
+// released. There is nothing left to return to: the exit layer must retry or
+// finish, not hand the window back over a closed workspace.
+type workspaceCloseError struct{ err error }
+
+func (e *workspaceCloseError) Error() string { return "关闭工作空间失败：" + e.err.Error() }
+func (e *workspaceCloseError) Unwrap() error { return e.err }
+
+// closeWorkspace commits every page's draft and releases the SQLite connection
+// on exit. A failed draft write leaves the connection open; a failed Close
+// still drops the handle because Go's database/sql will not reopen it, so a
+// retry is the only safe next step.
+func (m *Model) closeWorkspace() error {
+	if err := m.leavePages(); err != nil {
+		return err
 	}
-	_ = m.workspace.Close()
+	if m.workspace == nil {
+		return nil
+	}
+	workspace := m.workspace
 	m.workspace = nil
+	if err := workspace.Close(); err != nil {
+		return &workspaceCloseError{err: err}
+	}
+	return nil
 }
 
-// leavePages commits every page's draft before a workspace is replaced or the
-// app exits. A page without unsaved work does nothing.
-func (m *Model) leavePages() {
+// leavePages commits every page's draft before the shell leaves a section,
+// swaps a workspace or exits. Every page is tried even after one fails, so a
+// retry has less to do; the failures are returned together. A page without
+// unsaved work does nothing.
+func (m *Model) leavePages() error {
+	var failures []error
 	for _, entry := range sectionEntries {
-		m.pageFor(entry.section).Leave()
+		if err := m.pageFor(entry.section).Leave(); err != nil {
+			failures = append(failures, err)
+		}
 	}
+	return errors.Join(failures...)
 }
 
 // workspaceGate is the content shown while no workspace is open: the app cannot

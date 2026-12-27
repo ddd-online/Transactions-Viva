@@ -27,7 +27,9 @@ func (m *Model) pageFor(section Section) page.Set { return m.pages[section] }
 func (m *Model) openSection(section Section) {
 	previous, tab := m.section, m.pageFor(m.section).Tab()
 	if previous != section {
-		m.pageFor(previous).Leave()
+		if err := m.pageFor(previous).Leave(); err != nil {
+			return
+		}
 	}
 	m.section = section
 	if len(m.pageFor(section).Tabs()) > 0 {
@@ -52,7 +54,9 @@ func (m *Model) openSection(section Section) {
 func (m *Model) openTab(section Section, index int) {
 	previous, tab := m.section, m.pageFor(m.section).Tab()
 	if previous != section {
-		m.pageFor(previous).Leave()
+		if err := m.pageFor(previous).Leave(); err != nil {
+			return
+		}
 	}
 	m.section = section
 	m.pageFor(section).SelectTab(index)

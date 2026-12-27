@@ -302,10 +302,10 @@ func (m *Model) DeleteBook(id string) error {
 	return nil
 }
 
-// Leave writes the pending draft before the shell hides the page or swaps the
-// workspace, the way every page commits its draft.
-func (m *Model) Leave() {
-	m.flush()
+// Leave writes the pending draft before the shell hides the page, swaps the
+// workspace or exits, and reports a failed write.
+func (m *Model) Leave() error {
+	return m.flush()
 }
 
 // CloseOverlays closes the date panel and the confirmation; a draft is written
@@ -751,20 +751,22 @@ func (m *Model) settleDraft() {
 }
 
 // flush writes the draft now. A day without an entry whose draft is empty is not
-// written: opening a date must not create an empty diary for it.
-func (m *Model) flush() {
+// written: opening a date must not create an empty diary for it. A failed write
+// keeps the draft, shows the failure and returns the error to a caller that
+// must not drop it.
+func (m *Model) flush() error {
 	if !m.dirty || m.repo == nil || m.bookID == "" {
-		return
+		return nil
 	}
 	if !m.hasStored && strings.TrimSpace(m.content) == "" && m.mood == "" {
 		m.dirty, m.phase = false, saveSaved
-		return
+		return nil
 	}
 	entry, err := m.repo.SaveDiary(context.Background(), m.bookID, m.selected, m.content, m.mood)
 	if err != nil {
 		m.phase = saveFailed
 		m.errorMessage = "保存日记失败：" + err.Error()
-		return
+		return fmt.Errorf("保存日记失败：%w", err)
 	}
 	m.hasStored = true
 	m.wordCount = entry.WordCount
@@ -774,6 +776,7 @@ func (m *Model) flush() {
 		Date: entry.Date, WordCount: entry.WordCount, Mood: entry.Mood,
 	})
 	m.rebuildRows()
+	return nil
 }
 
 // mergeDate puts one date's row into the newest-first list, replacing the row the
