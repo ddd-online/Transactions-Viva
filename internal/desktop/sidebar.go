@@ -7,7 +7,6 @@ import (
 	"transactions/internal/components/state"
 	"transactions/internal/components/typography"
 	"transactions/internal/config"
-	"transactions/internal/icons"
 )
 
 // sidebarWidth is the navigation rail's expanded width, shared by every page.
@@ -41,28 +40,41 @@ func (m *Model) sidebar() {
 	if compact {
 		width = sidebarCompactWidth
 	}
-	ui.Column().Width(width).MinWidth(width).Shrink(0).FillHeight().
-		Background(theme.Muted).Pad(metrics.GapItem).Gap(gap).Children(func() {
-		// The sections scroll when the window is too short for them; the
-		// settings entry stays against the bottom edge.
-		ui.Scroll().Grow(1).Children(func() {
-			ui.Column().FillWidth().Gap(gap).Children(func() {
-				m.navList()
+	ui.Key("sidebar-menu")
+	sidebar := ui.Column().Width(width).MinWidth(width).Shrink(0).FillHeight().
+		Background(theme.Muted).Pad(metrics.GapItem).Gap(gap).
+		HitWith(ui.ID(), "侧栏", gfx.HitOptions{Role: gfx.RoleGroup, SkipFocus: true}).
+		Children(func() {
+			// The sections scroll when the window is too short for them; the
+			// settings entry stays against the bottom edge.
+			ui.Scroll().Grow(1).Children(func() {
+				ui.Column().FillWidth().Gap(gap).Children(func() {
+					m.navList()
+				})
 			})
+			current := m.section == SectionSettings
+			settingsEntry := sectionEntryOf(SectionSettings)
+			settings := m.navRow(len(railEntries()), settingsEntry.label,
+				settingsEntry.icon, current, current, compact)
+			if settings.Clicked() {
+				m.openSection(SectionSettings)
+			}
 		})
-		// The toggle stays directly above 设置 in both widths. Its outer row
-		// keeps the same identity across the width change, and the button's
-		// own key keeps focus on it while its label and glyph change.
-		ui.Key("sidebar-toggle-row")
-		ui.Row().FillWidth().Justify(ui.Start).Children(func() {
-			m.sidebarToggle(compact)
-		})
-		current := m.section == SectionSettings
-		settingsEntry := sectionEntryOf(SectionSettings)
-		settings := m.navRow(len(railEntries()), settingsEntry.label,
-			settingsEntry.icon, current, current, compact)
-		if settings.Clicked() {
-			m.openSection(SectionSettings)
+	m.sidebarContextMenu(sidebar, compact)
+}
+
+// sidebarContextMenu puts the expand / collapse command on the rail's empty
+// surface, not on a permanent control. The hit behind the rows is the menu
+// target, so a secondary press on a row still belongs to that row. The same
+// command is available on the secondary card while the rail is compact.
+func (m *Model) sidebarContextMenu(target ui.Box, compact bool) {
+	label := "收起侧栏"
+	if compact {
+		label = "展开侧栏"
+	}
+	ui.ContextMenu(target, func(items *ui.MenuItems) {
+		if items.Item(label).Clicked() {
+			_ = m.setSidebarCollapsed(!compact)
 		}
 	})
 }
@@ -86,13 +98,15 @@ func (m *Model) secondaryRail() {
 	metrics := theme.Metrics
 	gap := metrics.GapItem / 2
 	selected := set.Tab()
-	ui.Column().Width(sidebarSecondaryWidth).MinWidth(sidebarSecondaryWidth).Shrink(0).FillHeight().
+	ui.Key("secondary-sidebar-menu")
+	card := ui.Column().Width(sidebarSecondaryWidth).MinWidth(sidebarSecondaryWidth).Shrink(0).FillHeight().
 		MarginSides(0, contentCardMargin, contentCardMargin, 0).
 		// The 1px border takes the first pixel of the surface's inset; one
 		// fewer pixel of top padding puts the first icon on the same line as
 		// the primary rail's first icon.
 		PadX(metrics.GapItem).PadY(metrics.GapItem-1).Gap(gap).
 		Radius(metrics.RadiusSurface).Border(1, theme.Border).Background(theme.Background).
+		HitWith(ui.ID(), "二级导航", gfx.HitOptions{Role: gfx.RoleGroup, SkipFocus: true}).
 		Children(func() {
 			ui.Scroll().Grow(1).Children(func() {
 				// The list is keyed apart from the primary rows, as its expanded
@@ -113,6 +127,7 @@ func (m *Model) secondaryRail() {
 				})
 			})
 		})
+	m.sidebarContextMenu(card, true)
 }
 
 // navList declares the rail's sections and the sub-functions of the one that is
@@ -230,31 +245,6 @@ func (m *Model) compactNavButton(label string, icon gfx.Icon, active, filled, ti
 		ui.Icon(icon).Color(foreground)
 	})
 	return row
-}
-
-// sidebarToggle is the button above 设置 that enters or leaves the compact
-// rail. It has one stable identity across both labels, so collapsing does not
-// drop keyboard focus.
-func (m *Model) sidebarToggle(compact bool) {
-	theme := ui.PageTheme()
-	metrics := theme.Metrics
-	label, glyph := "收起侧栏", icons.PanelLeftClose
-	if compact {
-		label, glyph = "展开侧栏", icons.PanelLeftOpen
-	}
-	ui.Key("sidebar-toggle")
-	button := ui.ButtonBase(label).Size(metrics.ControlHeight, metrics.ControlHeight).
-		Radius(metrics.RadiusItem()).
-		Hover(ui.Look{}.Background(state.Hover(*theme))).
-		Pressed(ui.Look{}.Background(state.Pressed(*theme))).
-		Focus(ui.Look{}.Ring(3, theme.Ring)).
-		Tooltip(label).TooltipOn(ui.TooltipRight)
-	button.Children(func() {
-		ui.Icon(glyph).Size(16, 16)
-	})
-	if button.Clicked() {
-		_ = m.setSidebarCollapsed(!compact)
-	}
 }
 
 // setSidebarCollapsed persists the user's rail preference. It changes only the

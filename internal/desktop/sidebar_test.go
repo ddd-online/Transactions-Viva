@@ -28,15 +28,36 @@ func sidebarHit(t *testing.T, driver *app.Driver, label string, x float32) gfx.H
 	return gfx.Hit{}
 }
 
-func namedHit(t *testing.T, driver *app.Driver, label string) gfx.Hit {
+// sidebarMenuPoint returns the middle of a blank-area menu target. The primary
+// surface is labelled 侧栏; the compact second-level card is labelled 二级导航.
+func sidebarMenuPoint(t *testing.T, driver *app.Driver, label string) (float32, float32) {
 	t.Helper()
 	for _, hit := range driver.Snapshot().Hits {
-		if hit.Label == label && !hit.IsLabel {
-			return hit
+		if hit.Label == label && hit.Role == gfx.RoleGroup {
+			return hit.Bounds.X + hit.Bounds.Width/2, hit.Bounds.Y + hit.Bounds.Height/2
 		}
 	}
-	t.Fatalf("no control named %q", label)
-	return gfx.Hit{}
+	t.Fatalf("no sidebar menu target %q", label)
+	return 0, 0
+}
+
+func openSidebarMenu(t *testing.T, driver *app.Driver, label string) {
+	t.Helper()
+	x, y := sidebarMenuPoint(t, driver, label)
+	if err := driver.ClickButton(x, y, gfx.PointerButtonSecondary); err != nil {
+		t.Fatal(err)
+	}
+	settle(t, driver)
+}
+
+func collapseSidebar(t *testing.T, driver *app.Driver) {
+	t.Helper()
+	openSidebarMenu(t, driver, "侧栏")
+	if !pagetest.HasControl(driver, "收起侧栏") {
+		t.Fatal("right-clicking the blank sidebar did not open its menu")
+	}
+	click(t, driver, "收起侧栏")
+	settle(t, driver)
 }
 
 func clickSidebarItem(t *testing.T, driver *app.Driver, label string, x float32) {
@@ -82,6 +103,62 @@ func secondaryCard(driver *app.Driver, theme gfx.Theme) (gfx.Rect, bool) {
 	return gfx.Rect{}, false
 }
 
+// TestSidebarToggleLivesOnTheEmptySurface checks the right-click contract: no
+// permanent toggle button, a secondary press on a real row belongs to that
+// row, and the blank primary rail and second-level card both open the menu.
+func TestSidebarToggleLivesOnTheEmptySurface(t *testing.T) {
+	driver, model := open(t)
+	if pagetest.HasControl(driver, "收起侧栏") {
+		t.Fatal("the sidebar still has a permanent toggle button")
+	}
+	nav, ok := controlBounds(driver, "记账")
+	if !ok {
+		t.Fatal("the expanded sidebar has no 记账 row")
+	}
+	if err := driver.ClickButton(nav.X+nav.Width/2, nav.Y+nav.Height/2, gfx.PointerButtonSecondary); err != nil {
+		t.Fatal(err)
+	}
+	settle(t, driver)
+	if pagetest.HasControl(driver, "收起侧栏") {
+		t.Fatal("right-clicking a navigation row opened the sidebar toggle menu")
+	}
+
+	openSidebarMenu(t, driver, "侧栏")
+	if !pagetest.HasControl(driver, "收起侧栏") {
+		t.Fatal("right-clicking the blank sidebar did not open 收起侧栏")
+	}
+	click(t, driver, "收起侧栏")
+	settle(t, driver)
+	if !model.config.SidebarCollapsed {
+		t.Fatal("the sidebar menu did not persist the collapsed state")
+	}
+	if pagetest.HasControl(driver, "展开侧栏") {
+		t.Fatal("the compact sidebar still has a permanent expand button")
+	}
+
+	openSidebarMenu(t, driver, "二级导航")
+	if !pagetest.HasControl(driver, "展开侧栏") {
+		t.Fatal("right-clicking the blank second-level card did not open 展开侧栏")
+	}
+	if err := driver.Key(gfx.KeyEscape, 0); err != nil {
+		t.Fatal(err)
+	}
+	settle(t, driver)
+	if pagetest.HasControl(driver, "展开侧栏") {
+		t.Fatal("Escape did not dismiss the sidebar menu")
+	}
+
+	openSidebarMenu(t, driver, "侧栏")
+	if !pagetest.HasControl(driver, "展开侧栏") {
+		t.Fatal("right-clicking the blank compact rail did not open 展开侧栏")
+	}
+	click(t, driver, "展开侧栏")
+	settle(t, driver)
+	if model.config.SidebarCollapsed {
+		t.Fatal("the sidebar menu did not expand the rail")
+	}
+}
+
 // TestSidebarCollapsesIntoCompactIconNavigation covers the whole compact rail:
 // the primary buttons shrink to 32px icon keys with no painted label, the
 // active section and tab both carry selection, the second-level card is a card
@@ -92,32 +169,10 @@ func TestSidebarCollapsesIntoCompactIconNavigation(t *testing.T) {
 	if !ok {
 		t.Fatal("the content toolbar has no ledger selector")
 	}
-	toggle := namedHit(t, driver, "收起侧栏")
-	if err := driver.Move(toggle.Bounds.X+toggle.Bounds.Width/2, toggle.Bounds.Y+toggle.Bounds.Height/2); err != nil {
-		t.Fatal(err)
-	}
-	settle(t, driver)
-	if got, _ := tooltipLabel(driver); got != "收起侧栏" {
-		t.Fatalf("tooltip over the expanded toggle = %q", got)
-	}
-	click(t, driver, "收起侧栏")
-	settle(t, driver)
+	collapseSidebar(t, driver)
 	if !model.config.SidebarCollapsed {
 		t.Fatal("收起侧栏 did not persist the collapsed state")
 	}
-	expanded := namedHit(t, driver, "展开侧栏")
-	if expanded.ID != toggle.ID {
-		t.Fatalf("the toggle changed identity across collapse: %v -> %v", toggle.ID, expanded.ID)
-	}
-	if got := driver.Snapshot().Focused; got != expanded.ID {
-		t.Fatalf("collapsing moved focus off the toggle: %v", got)
-	}
-	// A click suppresses its button's tooltip until the pointer leaves it; move
-	// away once before checking every icon's tooltip.
-	if err := driver.Move(5, 5); err != nil {
-		t.Fatal(err)
-	}
-	settle(t, driver)
 	compactLedger, ok := controlBounds(driver, "账本")
 	if !ok {
 		t.Fatal("the content toolbar lost its ledger selector")
@@ -175,7 +230,6 @@ func TestSidebarCollapsesIntoCompactIconNavigation(t *testing.T) {
 	for label, hit := range primary {
 		tooltips[label] = hit.Bounds
 	}
-	tooltips["展开侧栏"] = expanded.Bounds
 	for _, label := range []string{"记录", "分析", "标签", "模板"} {
 		tooltips[label] = sidebarHit(t, driver, label, secondary).Bounds
 	}
@@ -197,22 +251,6 @@ func TestSidebarCollapsesIntoCompactIconNavigation(t *testing.T) {
 			t.Fatalf("left-rail tooltip %q does not open to the right: tip=%v, icon=%v", label, tip, bounds)
 		}
 	}
-
-	// Focus is still on the toggle after the pointer tour; Enter expands it
-	// again and keeps the same identity and focus.
-	if err := driver.Key(gfx.KeyEnter, 0); err != nil {
-		t.Fatal(err)
-	}
-	settle(t, driver)
-	if model.config.SidebarCollapsed {
-		t.Fatal("Enter on the focused expand button did not expand the rail")
-	}
-	if hit := namedHit(t, driver, "收起侧栏"); hit.ID != toggle.ID {
-		t.Fatalf("expanding changed the toggle identity to %v", hit.ID)
-	}
-	if got := driver.Snapshot().Focused; got != toggle.ID {
-		t.Fatalf("expanding moved focus off the toggle: %v", got)
-	}
 }
 
 // TestCompactSidebarFollowsSectionAndOmitsEmptyCards switches through sections
@@ -221,8 +259,7 @@ func TestSidebarCollapsesIntoCompactIconNavigation(t *testing.T) {
 // extra card out.
 func TestCompactSidebarFollowsSectionAndOmitsEmptyCards(t *testing.T) {
 	driver, model := open(t)
-	click(t, driver, "收起侧栏")
-	settle(t, driver)
+	collapseSidebar(t, driver)
 	leading := model.theme.Metrics.GapItem
 	secondary := float32(driver.Snapshot().Width) - contentCardMargin - sidebarSecondaryWidth + 1 + leading
 
@@ -290,8 +327,7 @@ func TestSidebarCollapseIsRemembered(t *testing.T) {
 		t.Fatal(err)
 	}
 	driver, _ := openModel(t, first)
-	click(t, driver, "收起侧栏")
-	settle(t, driver)
+	collapseSidebar(t, driver)
 	reloaded := config.Load(path).Config()
 	if !reloaded.SidebarCollapsed {
 		t.Fatal("the collapsed preference was not written to the configuration file")
@@ -303,7 +339,8 @@ func TestSidebarCollapseIsRemembered(t *testing.T) {
 		t.Fatal(err)
 	}
 	secondDriver, _ := openModel(t, second)
-	if !pagetest.HasControl(secondDriver, "展开侧栏") {
+	hit := sidebarHit(t, secondDriver, "记账", second.theme.Metrics.GapItem)
+	if hit.Bounds.Width != second.theme.Metrics.ControlHeight {
 		t.Fatal("a new model did not start with the compact rail remembered")
 	}
 	if !second.config.SidebarCollapsed {
