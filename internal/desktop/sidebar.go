@@ -85,14 +85,11 @@ func (m *Model) sidebarContextMenu(target ui.Box, compact bool) {
 // card is a surface like the main card, separated from it by the same 7px
 // content-card gutter.
 func (m *Model) secondaryRail() {
-	if !m.config.SidebarCollapsed {
+	if !m.hasSecondaryRail() {
 		return
 	}
 	set := m.pageFor(m.section)
 	labels := set.Tabs()
-	if len(labels) == 0 {
-		return
-	}
 	glyphs := set.TabIcons()
 	theme := ui.PageTheme()
 	metrics := theme.Metrics
@@ -128,6 +125,12 @@ func (m *Model) secondaryRail() {
 			})
 		})
 	m.sidebarContextMenu(card, true)
+}
+
+// hasSecondaryRail reports whether the compact second-level card is present
+// for the current section.
+func (m *Model) hasSecondaryRail() bool {
+	return m.config.SidebarCollapsed && len(m.pageFor(m.section).Tabs()) > 0
 }
 
 // navList declares the rail's sections and the sub-functions of the one that is

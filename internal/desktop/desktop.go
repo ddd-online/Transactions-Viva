@@ -506,6 +506,11 @@ func (m *Model) windowControls() app.WindowControlsStyle {
 // filling the window.
 const contentCardMargin = float32(7)
 
+// secondaryRailGap is the tighter space between the workspace card and the
+// compact second-level navigation card. It uses the spacing scale's 4px step;
+// the 7px card margin is for the window edge, not between two parallel cards.
+const secondaryRailGap = float32(4)
+
 // MinimumWindowWidth and MinimumWindowHeight keep the navigation, titlebar
 // controls and accounting content usable at this size. Viva reduces a minimum
 // only when the display's work area is smaller.
@@ -583,7 +588,7 @@ func (m *Model) titlebar(leading, trailing float32) {
 func (m *Model) content() {
 	theme := ui.PageTheme()
 	ui.Column().Grow(1).
-		MarginSides(0, contentCardMargin, contentCardMargin, 0).
+		MarginSides(0, m.contentTrailingMargin(), contentCardMargin, 0).
 		Radius(theme.Metrics.RadiusSurface).
 		Border(1, theme.Border).
 		Background(theme.Background).
@@ -599,6 +604,16 @@ func (m *Model) content() {
 			m.pageFor(m.section).View()
 		})
 	m.closeModal()
+}
+
+// contentTrailingMargin keeps the outer card margin, unless the compact
+// second-level card is beside the workspace card; then the right margin becomes
+// the tighter inter-card gap.
+func (m *Model) contentTrailingMargin() float32 {
+	if m.hasSecondaryRail() {
+		return secondaryRailGap
+	}
+	return contentCardMargin
 }
 
 // toggleTheme switches between the light and dark palettes, as an explicit

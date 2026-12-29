@@ -225,6 +225,9 @@ func TestSidebarCollapsesIntoCompactIconNavigation(t *testing.T) {
 		card.Y != 36 || card.Y+card.Height != float32(driver.Snapshot().Height)-contentCardMargin {
 		t.Fatalf("secondary card = %v, want the compact card inset from the titlebar and bottom edge", card)
 	}
+	if got := model.contentTrailingMargin(); got != secondaryRailGap {
+		t.Fatalf("gap between the cards = %v, want %v", got, secondaryRailGap)
+	}
 
 	tooltips := make(map[string]gfx.Rect, len(primaryLabels)+5)
 	for label, hit := range primary {
@@ -260,6 +263,9 @@ func TestSidebarCollapsesIntoCompactIconNavigation(t *testing.T) {
 func TestCompactSidebarFollowsSectionAndOmitsEmptyCards(t *testing.T) {
 	driver, model := open(t)
 	collapseSidebar(t, driver)
+	if got := model.contentTrailingMargin(); got != secondaryRailGap {
+		t.Fatalf("compact rail gap = %v, want %v", got, secondaryRailGap)
+	}
 	leading := model.theme.Metrics.GapItem
 	secondary := float32(driver.Snapshot().Width) - contentCardMargin - sidebarSecondaryWidth + 1 + leading
 
@@ -295,6 +301,9 @@ func TestCompactSidebarFollowsSectionAndOmitsEmptyCards(t *testing.T) {
 		}
 		if _, ok := secondaryCard(driver, model.theme); ok {
 			t.Fatalf("%s kept an empty second-level card", test.label)
+		}
+		if got := model.contentTrailingMargin(); got != contentCardMargin {
+			t.Fatalf("%s: outer margin = %v, want %v", test.label, got, contentCardMargin)
 		}
 		if !sidebarHit(t, driver, test.label, leading).Selected {
 			t.Fatalf("%s is not marked selected", test.label)
