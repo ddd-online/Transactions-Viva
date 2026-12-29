@@ -36,7 +36,7 @@ var tabs = [...]tab{
 var tabLabels = [...]string{"账户", "记录", "观察", "心得", "天梯"}
 
 var tabIcons = [...]gfx.Icon{
-	icons.WalletCards, icons.BookOpenText, icons.Eye, icons.NotebookPen, icons.ListOrdered,
+	icons.WalletCards, icons.BookOpenText, icons.Eye, icons.NotebookPen, icons.CirclePile,
 }
 
 // panel is one screen of the section: what it declares, how it rereads the

@@ -1,5 +1,6 @@
 The line icons under svg/ come from Lucide static v0.469.0
-(https://lucide.dev), which is ISC licensed. They are compiled to Go by
+(https://lucide.dev), except circle-pile.svg from Lucide static v1.96.0;
+both are ISC licensed. They are compiled to Go by
 `viva icons`; the SVG sources are the editable form and the generated
 icons.go must not be edited by hand.
 
