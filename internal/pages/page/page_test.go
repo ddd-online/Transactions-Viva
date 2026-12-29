@@ -24,10 +24,13 @@ type withCapabilities struct {
 	tab      int
 }
 
-func (p *withCapabilities) CloseOverlays()      { p.closed++ }
-func (p *withCapabilities) ReloadOnEnter()      { p.entered++ }
-func (p *withCapabilities) Leave() error        { p.left++; return p.leaveErr }
-func (p *withCapabilities) Tabs() []string      { return []string{"一", "二"} }
+func (p *withCapabilities) CloseOverlays() { p.closed++ }
+func (p *withCapabilities) ReloadOnEnter() { p.entered++ }
+func (p *withCapabilities) Leave() error   { p.left++; return p.leaveErr }
+func (p *withCapabilities) Tabs() []string { return []string{"一", "二"} }
+func (p *withCapabilities) TabIcons() []gfx.Icon {
+	return []gfx.Icon{{ViewBox: 24, Stroke: 2}, {ViewBox: 24, Stroke: 2}}
+}
 func (p *withCapabilities) Tab() int            { return 1 }
 func (p *withCapabilities) SelectTab(index int) { p.tab = index }
 func (p *withCapabilities) Scroll(gfx.ScrollEvent) gfx.EventResult {
@@ -92,6 +95,9 @@ func TestSetDispatchesTheCapabilitiesThePageDeclares(t *testing.T) {
 	}
 	if got := set.Tabs(); len(got) != 2 || got[1] != "二" {
 		t.Fatalf("Tabs = %v", got)
+	}
+	if got := set.TabIcons(); len(got) != 2 || got[0].ViewBox != 24 {
+		t.Fatalf("TabIcons = %v", got)
 	}
 	if got := set.Tab(); got != 1 {
 		t.Fatalf("Tab = %d, want 1", got)

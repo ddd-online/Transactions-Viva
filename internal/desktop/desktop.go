@@ -523,6 +523,7 @@ func (m *Model) page() {
 		m.titlebar(leading, trailing)
 		ui.Row().Grow(1).FillWidth().Children(func() {
 			m.sidebar()
+			m.secondaryRail()
 			m.content()
 		})
 	})
@@ -581,8 +582,12 @@ func (m *Model) titlebar(leading, trailing float32) {
 // navigation rail, with room on the right and at the bottom.
 func (m *Model) content() {
 	theme := ui.PageTheme()
+	leading := float32(0)
+	if m.config.SidebarCollapsed {
+		leading = contentCardMargin
+	}
 	ui.Column().Grow(1).
-		MarginSides(0, contentCardMargin, contentCardMargin, 0).
+		MarginSides(0, contentCardMargin, contentCardMargin, leading).
 		Radius(theme.Metrics.RadiusSurface).
 		Border(1, theme.Border).
 		Background(theme.Background).

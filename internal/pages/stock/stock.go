@@ -10,6 +10,7 @@ import (
 	"github.com/vivaui/viva/ui"
 
 	"transactions/internal/domain"
+	"transactions/internal/icons"
 	"transactions/internal/pages/page"
 	"transactions/internal/repository"
 	"transactions/internal/stocklimit"
@@ -33,6 +34,10 @@ var tabs = [...]tab{
 // tabLabels are the section's second-level entries. 账户 and 记录 each carry a
 // merged screen: one sub-function, switched inside its toolbar.
 var tabLabels = [...]string{"账户", "记录", "观察", "心得", "天梯"}
+
+var tabIcons = [...]gfx.Icon{
+	icons.WalletCards, icons.BookOpenText, icons.Eye, icons.NotebookPen, icons.ListOrdered,
+}
 
 // panel is one screen of the section: what it declares, how it rereads the
 // workspace, and the floating panels the navigation closes when it leaves.
@@ -474,6 +479,9 @@ func (m *Model) ResetAccount() error {
 
 // Tabs are the section's second-level navigation entries.
 func (m *Model) Tabs() []string { return tabLabels[:] }
+
+// TabIcons are the glyphs shown in the compact rail for the second-level entries.
+func (m *Model) TabIcons() []gfx.Icon { return tabIcons[:] }
 
 // Tab is the index of the chosen sub-function.
 func (m *Model) Tab() int { return int(m.tab) }

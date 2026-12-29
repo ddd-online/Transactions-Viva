@@ -194,6 +194,7 @@ type AppConfig struct {
 	WorkspaceDir       string        `json:"workspaceDir"`
 	CloseBehavior      CloseBehavior `json:"closeBehavior"`
 	Appearance         Appearance    `json:"appearance"`
+	SidebarCollapsed   bool          `json:"sidebarCollapsed"`
 	Proxy              ProxySetting  `json:"proxy"`
 	Features           FeatureFlags  `json:"features"`
 	KeyEventLinkedOpen bool          `json:"keyEventLinkedOpen"`
@@ -381,6 +382,9 @@ func normalize(raw map[string]json.RawMessage) AppConfig {
 	}
 	if value, ok := stringValue(raw["appearance"]); ok {
 		cfg.Appearance = normalizeAppearance(value)
+	}
+	if value, ok := boolValue(raw["sidebarCollapsed"]); ok {
+		cfg.SidebarCollapsed = value
 	}
 	if proxy, ok := objectValue(raw["proxy"]); ok {
 		cfg.Proxy = normalizeProxy(proxy)

@@ -80,8 +80,10 @@ config 不依赖 UI；domain 不依赖 UI、数据库或操作系统；repositor
 调用会让同一次点击被嵌套重绘再投递一次，甚至结束窗口。
 
 导航是 Sidebar 的两级结构：一级功能项展开自己的子功能，同时收起其他一级项；没有子功能的功能
-（事件、日记）就是单独一项。页面用 `Tabs() []string` / `Tab() int` / `SelectTab(int)` 暴露子功能，
-内容里不再画 `ui.Tabs`。
+（事件、日记）就是单独一项。页面用 `Tabs() []string` / `TabIcons() []gfx.Icon` / `Tab() int` /
+`SelectTab(int)` 暴露子功能，内容里不再画 `ui.Tabs`。设置上方有收起 / 展开按钮，状态记在配置
+`sidebarCollapsed`：展开时一级列 204px；收起时一级列 48px 只留 32px 图标键，当前分区有二级项时
+在右侧显示同卡片的 50px 二级图标卡，与主卡隔 7px，无二级项时不画空卡。图标键都有 tooltip。
 
 ## 数据契约
 

@@ -29,6 +29,8 @@ var tabs = [...]tab{tabBoard, tabHistory}
 
 var tabLabels = [...]string{"待办", "历史"}
 
+var tabIcons = [...]gfx.Icon{icons.ListTodo, icons.History}
+
 type view uint8
 
 const (
@@ -112,6 +114,9 @@ func New() *Model {
 
 // Tabs are the section's second-level navigation entries.
 func (m *Model) Tabs() []string { return tabLabels[:] }
+
+// TabIcons are the glyphs shown in the compact rail for the second-level entries.
+func (m *Model) TabIcons() []gfx.Icon { return tabIcons[:] }
 
 // Tab is the index of the chosen sub-function.
 func (m *Model) Tab() int { return int(m.tab) }

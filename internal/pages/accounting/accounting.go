@@ -15,6 +15,7 @@ import (
 
 	"transactions/internal/components"
 	"transactions/internal/domain"
+	"transactions/internal/icons"
 	"transactions/internal/pages/accounting/analysis"
 	"transactions/internal/pages/accounting/ledger"
 	"transactions/internal/pages/accounting/records"
@@ -37,6 +38,8 @@ const (
 var tabs = [...]tab{tabRecords, tabAnalysis, tabTags, tabTemplates}
 
 var tabLabels = [...]string{"记录", "分析", "标签", "模板"}
+
+var tabIcons = [...]gfx.Icon{icons.ReceiptText, icons.ChartLine, icons.Tags, icons.LayoutTemplate}
 
 var notes = [...]string{
 	"记录表格、筛选与收支合计，以及一笔记录的新增 / 编辑 / 删除。",
@@ -240,6 +243,9 @@ func (m *Model) ledgerChanged() {
 
 // Tabs are the section's second-level navigation entries.
 func (m *Model) Tabs() []string { return tabLabels[:] }
+
+// TabIcons are the glyphs shown in the compact rail for the second-level entries.
+func (m *Model) TabIcons() []gfx.Icon { return tabIcons[:] }
 
 // Tab is the index of the chosen sub-function.
 func (m *Model) Tab() int { return int(m.tab) }

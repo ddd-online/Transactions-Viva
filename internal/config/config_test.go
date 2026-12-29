@@ -34,6 +34,7 @@ func TestLoadNormalizesEveryFieldIndependently(t *testing.T) {
   "workspaceDir": "/books",
   "closeBehavior": "nonsense",
   "appearance": "sepia",
+  "sidebarCollapsed": true,
   "proxy": {"mode": "manual", "url": "http://127.0.0.1:7890", "extra": true},
   "features": {"stock": false, "diary": "yes"},
   "ledgerFeatures": {"ledger-1": {"accounting": false}, "bad": 3},
@@ -59,6 +60,9 @@ func TestLoadNormalizesEveryFieldIndependently(t *testing.T) {
 	}
 	if cfg.Appearance != AppearanceSystem {
 		t.Fatalf("appearance = %q", cfg.Appearance)
+	}
+	if !cfg.SidebarCollapsed {
+		t.Fatal("sidebarCollapsed was not loaded")
 	}
 	if cfg.Proxy.Mode != ProxyManual || cfg.Proxy.URL != "http://127.0.0.1:7890" {
 		t.Fatalf("proxy = %+v", cfg.Proxy)
@@ -117,7 +121,7 @@ func TestLoadNormalizesEveryFieldIndependently(t *testing.T) {
 	}
 
 	reloaded := Load(path).Config()
-	if reloaded.Appearance != AppearanceDark || reloaded.Width != 1200 ||
+	if reloaded.Appearance != AppearanceDark || !reloaded.SidebarCollapsed || reloaded.Width != 1200 ||
 		len(reloaded.RecentWorkspaces) != 5 {
 		t.Fatalf("reloaded = %+v", reloaded)
 	}

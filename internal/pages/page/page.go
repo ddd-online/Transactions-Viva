@@ -44,9 +44,12 @@ type Pointer interface {
 	Pointer(event gfx.PointerEvent) gfx.EventResult
 }
 
-// Tabs is the section's second-level navigation.
+// Tabs is the section's second-level navigation. TabIcons returns one glyph
+// per label in the same order; the compact rail shows those glyphs instead of
+// the labels.
 type Tabs interface {
 	Tabs() []string
+	TabIcons() []gfx.Icon
 	Tab() int
 	SelectTab(index int)
 }
@@ -139,6 +142,15 @@ func (s Set) Tabs() []string {
 		return nil
 	}
 	return s.tabs.Tabs()
+}
+
+// TabIcons are the glyphs for the section's second-level entries. They sit
+// beside Tabs in the same order; the shell uses them when the rail is compact.
+func (s Set) TabIcons() []gfx.Icon {
+	if s.tabs == nil {
+		return nil
+	}
+	return s.tabs.TabIcons()
 }
 
 // Tab is the section's chosen second-level entry, or 0 when it has none.
