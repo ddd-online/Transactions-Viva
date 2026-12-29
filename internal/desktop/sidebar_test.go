@@ -88,10 +88,15 @@ func secondaryCard(driver *app.Driver, theme gfx.Theme) (gfx.Rect, bool) {
 // like the main surface, and every icon key has its name on hover.
 func TestSidebarCollapsesIntoCompactIconNavigation(t *testing.T) {
 	driver, model := open(t)
+	ledger, ok := controlBounds(driver, "账本")
+	if !ok {
+		t.Fatal("the content toolbar has no ledger selector")
+	}
 	toggle := namedHit(t, driver, "收起侧栏")
 	if err := driver.Move(toggle.Bounds.X+toggle.Bounds.Width/2, toggle.Bounds.Y+toggle.Bounds.Height/2); err != nil {
 		t.Fatal(err)
 	}
+	settle(t, driver)
 	if got, _ := tooltipLabel(driver); got != "收起侧栏" {
 		t.Fatalf("tooltip over the expanded toggle = %q", got)
 	}
@@ -106,6 +111,19 @@ func TestSidebarCollapsesIntoCompactIconNavigation(t *testing.T) {
 	}
 	if got := driver.Snapshot().Focused; got != expanded.ID {
 		t.Fatalf("collapsing moved focus off the toggle: %v", got)
+	}
+	// A click suppresses its button's tooltip until the pointer leaves it; move
+	// away once before checking every icon's tooltip.
+	if err := driver.Move(5, 5); err != nil {
+		t.Fatal(err)
+	}
+	settle(t, driver)
+	compactLedger, ok := controlBounds(driver, "账本")
+	if !ok {
+		t.Fatal("the content toolbar lost its ledger selector")
+	}
+	if got, want := ledger.X-compactLedger.X, sidebarWidth-sidebarCompactWidth; got != want {
+		t.Fatalf("the main card moved by %vpx when collapsing, want the whole %vpx rail difference", got, want)
 	}
 
 	metrics := model.theme.Metrics
@@ -166,6 +184,7 @@ func TestSidebarCollapsesIntoCompactIconNavigation(t *testing.T) {
 		if err := driver.Move(bounds.X+bounds.Width/2, bounds.Y+bounds.Height/2); err != nil {
 			t.Fatal(err)
 		}
+		settle(t, driver)
 		got, tip := tooltipLabel(driver)
 		if got != label {
 			t.Fatalf("tooltip over %s = %q", label, got)
