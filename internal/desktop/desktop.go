@@ -523,8 +523,8 @@ func (m *Model) page() {
 		m.titlebar(leading, trailing)
 		ui.Row().Grow(1).FillWidth().Children(func() {
 			m.sidebar()
-			m.secondaryRail()
 			m.content()
+			m.secondaryRail()
 		})
 	})
 	m.exitOverlay()

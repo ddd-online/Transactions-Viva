@@ -48,20 +48,32 @@ func clickSidebarItem(t *testing.T, driver *app.Driver, label string, x float32)
 	settle(t, driver)
 }
 
-func tooltipText(driver *app.Driver) string {
+func tooltipLabel(driver *app.Driver) (string, gfx.Rect) {
 	var out strings.Builder
+	var bounds gfx.Rect
+	found := false
 	for _, label := range driver.Snapshot().Labels {
-		if label.Layer == ui.TooltipLayer {
-			out.WriteString(label.Value)
+		if label.Layer != ui.TooltipLayer {
+			continue
 		}
+		out.WriteString(label.Value)
+		b := label.Bounds
+		if !found {
+			bounds, found = b, true
+			continue
+		}
+		left, top := min(bounds.X, b.X), min(bounds.Y, b.Y)
+		right, bottom := max(bounds.X+bounds.Width, b.X+b.Width), max(bounds.Y+bounds.Height, b.Y+b.Height)
+		bounds = gfx.Rect{X: left, Y: top, Width: right - left, Height: bottom - top}
 	}
-	return out.String()
+	return out.String(), bounds
 }
 
 func secondaryCard(driver *app.Driver, theme gfx.Theme) (gfx.Rect, bool) {
 	for _, primitive := range driver.Snapshot().Primitives {
 		bounds := primitive.Bounds
-		if bounds.X == sidebarCompactWidth && bounds.Width == sidebarSecondaryWidth &&
+		if bounds.X == float32(driver.Snapshot().Width)-contentCardMargin-sidebarSecondaryWidth &&
+			bounds.Width == sidebarSecondaryWidth &&
 			bounds.Height > 200 && primitive.Radius == theme.Metrics.RadiusSurface &&
 			primitive.Color == theme.Border {
 			return bounds, true
@@ -80,7 +92,7 @@ func TestSidebarCollapsesIntoCompactIconNavigation(t *testing.T) {
 	if err := driver.Move(toggle.Bounds.X+toggle.Bounds.Width/2, toggle.Bounds.Y+toggle.Bounds.Height/2); err != nil {
 		t.Fatal(err)
 	}
-	if got := tooltipText(driver); got != "收起侧栏" {
+	if got, _ := tooltipLabel(driver); got != "收起侧栏" {
 		t.Fatalf("tooltip over the expanded toggle = %q", got)
 	}
 	click(t, driver, "收起侧栏")
@@ -98,7 +110,8 @@ func TestSidebarCollapsesIntoCompactIconNavigation(t *testing.T) {
 
 	metrics := model.theme.Metrics
 	leading := metrics.GapItem
-	secondary := sidebarCompactWidth + 1 + metrics.GapItem
+	windowWidth := float32(driver.Snapshot().Width)
+	secondary := windowWidth - contentCardMargin - sidebarSecondaryWidth + 1 + leading
 	primaryLabels := []string{"记账", "股票", "待办", "事件", "日记", "笔记", "设置"}
 	primary := map[string]gfx.Hit{}
 	for _, label := range primaryLabels {
@@ -134,7 +147,8 @@ func TestSidebarCollapsesIntoCompactIconNavigation(t *testing.T) {
 	if !ok {
 		t.Fatal("the compact sidebar did not paint its second-level card")
 	}
-	if card.X != sidebarCompactWidth || card.Width != sidebarSecondaryWidth ||
+	if card.X != windowWidth-contentCardMargin-sidebarSecondaryWidth ||
+		card.Width != sidebarSecondaryWidth ||
 		card.Y != 36 || card.Y+card.Height != float32(driver.Snapshot().Height)-contentCardMargin {
 		t.Fatalf("secondary card = %v, want the compact card inset from the titlebar and bottom edge", card)
 	}
@@ -147,12 +161,21 @@ func TestSidebarCollapsesIntoCompactIconNavigation(t *testing.T) {
 	for _, label := range []string{"记录", "分析", "标签", "模板"} {
 		tooltips[label] = sidebarHit(t, driver, label, secondary).Bounds
 	}
+	leftward := map[string]bool{"记录": true, "分析": true, "标签": true, "模板": true}
 	for label, bounds := range tooltips {
 		if err := driver.Move(bounds.X+bounds.Width/2, bounds.Y+bounds.Height/2); err != nil {
 			t.Fatal(err)
 		}
-		if got := tooltipText(driver); got != label {
+		got, tip := tooltipLabel(driver)
+		if got != label {
 			t.Fatalf("tooltip over %s = %q", label, got)
+		}
+		if leftward[label] {
+			if tip.X+tip.Width > bounds.X+0.5 {
+				t.Fatalf("secondary tooltip %q runs right of its icon: tip=%v, icon=%v", label, tip, bounds)
+			}
+		} else if tip.X < bounds.X+bounds.Width-0.5 {
+			t.Fatalf("left-rail tooltip %q does not open to the right: tip=%v, icon=%v", label, tip, bounds)
 		}
 	}
 
@@ -182,7 +205,7 @@ func TestCompactSidebarFollowsSectionAndOmitsEmptyCards(t *testing.T) {
 	click(t, driver, "收起侧栏")
 	settle(t, driver)
 	leading := model.theme.Metrics.GapItem
-	secondary := sidebarCompactWidth + 1 + leading
+	secondary := float32(driver.Snapshot().Width) - contentCardMargin - sidebarSecondaryWidth + 1 + leading
 
 	clickSidebarItem(t, driver, "股票", leading)
 	if model.section != SectionStock {

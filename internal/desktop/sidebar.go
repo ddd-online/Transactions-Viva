@@ -67,10 +67,11 @@ func (m *Model) sidebar() {
 	})
 }
 
-// secondaryRail is the compact rail's second-level card: the open section's
-// tabs as icon buttons. Sections without tabs do not paint an empty card, so
-// the main card keeps the room instead. The card is a surface like the main
-// card, separated from it by the same 7px content-card gutter.
+// secondaryRail is the compact rail's second-level card, on the trailing edge
+// of the window: the open section's tabs as icon buttons. Sections without
+// tabs do not paint an empty card, so the main card keeps the room instead. The
+// card is a surface like the main card, separated from it by the same 7px
+// content-card gutter.
 func (m *Model) secondaryRail() {
 	if !m.config.SidebarCollapsed {
 		return
@@ -86,7 +87,7 @@ func (m *Model) secondaryRail() {
 	gap := metrics.GapItem / 2
 	selected := set.Tab()
 	ui.Column().Width(sidebarSecondaryWidth).MinWidth(sidebarSecondaryWidth).Shrink(0).FillHeight().
-		MarginSides(0, 0, contentCardMargin, 0).
+		MarginSides(0, contentCardMargin, contentCardMargin, 0).
 		// The 1px border takes the first pixel of the surface's inset; one
 		// fewer pixel of top padding puts the first icon on the same line as
 		// the primary rail's first icon.
@@ -104,7 +105,7 @@ func (m *Model) secondaryRail() {
 							glyph = glyphs[index]
 						}
 						ui.KeyInt(index)
-						row := m.compactNavButton(label, glyph, index == selected, index == selected)
+						row := m.compactNavButton(label, glyph, index == selected, index == selected, true)
 						if row.Clicked() {
 							m.openTab(m.section, index)
 						}
@@ -173,7 +174,7 @@ func (m *Model) navRow(key int, label string, icon gfx.Icon, active, filled, com
 	metrics := theme.Metrics
 	ui.KeyInt(key)
 	if compact {
-		return m.compactNavButton(label, icon, active, filled)
+		return m.compactNavButton(label, icon, active, filled, false)
 	}
 	row := ui.Row().Height(metrics.ControlHeight).FillWidth().
 		PadX(metrics.GapItem).Gap(metrics.GapItem).Items(ui.Center).
@@ -199,9 +200,10 @@ func (m *Model) navRow(key int, label string, icon gfx.Icon, active, filled, com
 }
 
 // compactNavButton is one icon-only entry of the compact rail. The same 32px
-// hit area and state recipe as a full row keep the targets stable; the tooltip
-// opens to the right so its label is not clipped by the narrow column.
-func (m *Model) compactNavButton(label string, icon gfx.Icon, active, filled bool) ui.Box {
+// hit area and state recipe as a full row keep the targets stable. The primary
+// rail's tooltip opens to the right and the trailing card's opens to the left,
+// always toward the room it has to show the full label.
+func (m *Model) compactNavButton(label string, icon gfx.Icon, active, filled, tipsLeft bool) ui.Box {
 	theme := ui.PageTheme()
 	metrics := theme.Metrics
 	row := ui.Row().Height(metrics.ControlHeight).Width(metrics.ControlHeight).
@@ -211,7 +213,12 @@ func (m *Model) compactNavButton(label string, icon gfx.Icon, active, filled boo
 		Hover(ui.Look{}.Background(state.Hover(*theme))).
 		Pressed(ui.Look{}.Background(state.Pressed(*theme))).
 		Focus(ui.Look{}.Ring(3, theme.Ring)).
-		Tooltip(label).TooltipOn(ui.TooltipRight)
+		Tooltip(label)
+	if tipsLeft {
+		row = row.TooltipOn(ui.TooltipLeft)
+	} else {
+		row = row.TooltipOn(ui.TooltipRight)
+	}
 	if filled {
 		row = row.Background(theme.Accent)
 	}

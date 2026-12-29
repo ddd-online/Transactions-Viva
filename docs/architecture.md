@@ -63,10 +63,11 @@ Viva 的 Select 用被编辑值的**地址**做状态的键：绑的是页面、
 
 `internal/desktop/sidebar.go` 是外壳导航的唯一实现。展开时一级列 204px，当前分区的二级项在列内
 直接展开；收起时一级列 48px（8px 内边距 + 32px 图标键 + 8px 内边距，只留 16px 图标），当前
-分区有二级项时右侧再排一张 50px 的图标卡（与主卡同样的 `RadiusSurface` / `Border` / 背景，底部
-同留 7px），二级卡与主卡以 7px 的 `contentCardMargin` 相隔；无二级项的分区不画空卡。一级列与
-二级卡的图标键都沿用导航行的 Hover / Pressed / Focus / Accent，tooltip 以 `TooltipRight` 打开，
-并带同名可访问名。设置上方的收起键用稳定 key 保留焦点，切换只改变布局，不离开页面。
+分区有二级项时在主卡右侧再排一张 50px 的图标卡（与主卡同样的 `RadiusSurface` / `Border` / 背景，
+底部和右侧各留 7px），二级卡与主卡以 7px 的 `contentCardMargin` 相隔；无二级项的分区不画空卡。
+一级列与二级卡的图标键都沿用导航行的 Hover / Pressed / Focus / Accent，左侧图标键的 tooltip 向右、
+右侧二级卡的向左，并带同名可访问名。设置上方的收起键用稳定 key 保留焦点，切换只改变布局，
+不离开页面。
 
 二级页面的标签和图标成对由 `page.Tabs` 声明：`Tabs()` 与 `TabIcons()` 同序同长，外壳只按
 当前分区读取两者，不在 `desktop` 里按索引另写一份映射。没有二级项的页面只返回空标签与空图标。
