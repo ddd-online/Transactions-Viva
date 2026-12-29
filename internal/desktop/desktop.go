@@ -501,9 +501,9 @@ func (m *Model) windowControls() app.WindowControlsStyle {
 	}
 }
 
-// contentCardMargin is the room the workspace card keeps from the window's
-// right and bottom edges: the card sits on the shell surface instead of
-// filling the window.
+// contentCardMargin is the outer room a card keeps from the window's right and
+// bottom edges. The workspace card's right margin becomes secondaryRailGap
+// while the compact second-level card is beside it.
 const contentCardMargin = float32(7)
 
 // secondaryRailGap is the tighter space between the workspace card and the

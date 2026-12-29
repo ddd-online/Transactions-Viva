@@ -82,8 +82,8 @@ func (m *Model) sidebarContextMenu(target ui.Box, compact bool) {
 // secondaryRail is the compact rail's second-level card, on the trailing edge
 // of the window: the open section's tabs as icon buttons. Sections without
 // tabs do not paint an empty card, so the main card keeps the room instead. The
-// card is a surface like the main card, separated from it by the same 7px
-// content-card gutter.
+// card is a surface like the main card, separated from it by secondaryRailGap;
+// its outer edge keeps the wider contentCardMargin from the window.
 func (m *Model) secondaryRail() {
 	if !m.hasSecondaryRail() {
 		return
